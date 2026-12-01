@@ -1,6 +1,0 @@
-{
-  "url": "https://api.bilibili.com/x/polymer/web-dynamic/desktop/v1/feed/space?host_mid=441833336",
-  "status": 200,
-  "capturedAt": "2026-12-01T09:35:00.000Z",
-  "trim": "只保留解析要用的字段：data.items[].id_str/type/modules[module_author{pub_ts,user{name,official}}, module_desc{rich_text_nodes[].text}] + data.has_more/offset。正文是**全文**（12 条，104~681 字），卡池/活动/档期都在里面。"
-}
