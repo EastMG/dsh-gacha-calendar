@@ -1251,7 +1251,7 @@ export default async function runBatch2() {
 	}
 
 	// ═══════════════════ ⑤ 阴阳师（yys）—— 官网公告列表 + 详情 ═══════════════════
-	section("阴阳师 ⑤：官网公告 `/news/update/`（注册 / 维护后锚点 / 卡池+活动 / 请求数 / 反证）");
+	section("阴阳师 ⑤：官网公告 `/news/update/`（注册 / 维护后锚点 / 卡池+活动+今忆轮换池 / 请求数 / 反证）");
 	{
 		const YY = T.parsers.yys;
 		const yysListRaw = fixtureBody("fixture:yys-update-list", { "fixture:yys-update-list": "yys-update-list/response.txt" });
@@ -1300,15 +1300,33 @@ export default async function runBatch2() {
 				!!anchor && anchor.y === 2026 && anchor.mo === 11 && anchor.d === 11 && anchor.h === 9 && anchor.mi === 0,
 				JSON.stringify(anchor));
 			const rows = YY.yysGachaRowsOf(blocks, YY.YYS_TZ, YY.yysRefYearOf(d1, anchor), anchor);
-			check("召唤条解出 1 条：旧枷离解·祸命权现 / 笼梦祸津神 / 11-11 09:00 ~ 11-22 23:59",
-				rows.length === 1 && rows[0].banner === "旧枷离解·祸命权现" && rows[0].roles === "笼梦祸津神"
+			// ── 已批准差异登记（2026-12-01，维护者拍板补「今忆召唤」轮换池）────────────────────
+			//   ① 逐字证明：本段全部外显字段（banner / roles / bannerDates / bannerDatesRaw /
+			//      startTs / endTs）与 gacha[0] 逐字**不变**；只有两处登记项变了：
+			//        · 纯函数 `rows` 1 → 2 条（新增 `12.「今忆召唤」概率UP式神更新` 那条）；
+			//        · 引擎 `gacha[]` 1 → 2 条、`bannerHover` undefined → 4 行。
+			//      （改造前后用同一夹具 + 固定 now 各抓一次对比：其余字段 JSON 逐字相等。）
+			//   ② 反向守卫：下面两条新断言要求今忆行的 banner/角色/档期/ts 逐字命中。
+			//   ③ 反向证明：把 `src/client/30-game-netease.js` 的 `YYS_ROTATING_RE` 临时改成永不匹配
+			//      ⇒ `rows`/`gacha[]` 回到 1 条、`bannerHover` 回到 undefined、「11-23 只有轮换池在期」
+			//      那条由绿变红（人工改前/改后各跑一次留档）。
+			check("【已批准差异】召唤条解出 2 条：旧枷离解·祸命权现（限时）+ 今忆召唤（轮换池）",
+				rows.length === 2 && rows[0].banner === "旧枷离解·祸命权现" && rows[0].roles === "笼梦祸津神"
 				&& rows[0].display === "11-11 09:00 ~ 11-22 23:59",
 				JSON.stringify(rows));
+			check("【反向守卫】轮换池段 `12.「今忆召唤」概率UP式神更新` 被解出（banner / 概率UP式神 / 档期逐字）",
+				!!rows[1] && rows[1].banner === "今忆召唤"
+				&& rows[1].roles === "时曜泷夜叉姬、晴思日和坊、八岐大蛇、雪御前、鬼切、卑弥呼"
+				&& rows[1].display === "11-11 09:00 ~ 11-24 23:59",
+				JSON.stringify(rows[1]));
 			check("起点按锚点补成绝对时刻（UTC 11-11 01:00 = +08 09:00），原文保留「维护后」",
-				rows.length === 1 && rows[0].startTs === Date.UTC(2026, 10, 11, 1, 0)
+				rows.length === 2 && rows[0].startTs === Date.UTC(2026, 10, 11, 1, 0)
 				&& rows[0].endTs === Date.UTC(2026, 10, 22, 15, 59)
-				&& rows[0].raw === "11月11日维护后 ~ 11月22日23:59",
-				JSON.stringify(rows[0] && [rows[0].startTs, rows[0].endTs, rows[0].raw]));
+				&& rows[0].raw === "11月11日维护后 ~ 11月22日23:59"
+				&& rows[1].startTs === Date.UTC(2026, 10, 11, 1, 0)
+				&& rows[1].endTs === Date.UTC(2026, 10, 24, 15, 59)
+				&& rows[1].raw === "11月11日维护后 ~ 11月24日23:59",
+				JSON.stringify(rows.map((x) => [x.startTs, x.endTs, x.raw])));
 			const evRows = YY.yysEventRowsOf(blocks, YY.YYS_TZ, YY.yysRefYearOf(d1, anchor), anchor);
 			check("活动条：`开放时间：…` 与「标签单独一行 + 下一行窗口」两种写法都吃（超鬼王 / 双十一呱呱礼 都在）",
 				evRows.some((x) => x.event === "祸至无日，超鬼王开启！" && x.endTs === Date.UTC(2026, 10, 17, 15, 59))
@@ -1334,12 +1352,21 @@ export default async function runBatch2() {
 				g && g.bannerDates === "11-11 09:00 ~ 11-22 23:59"
 				&& g.bannerDatesRaw === "11月11日维护后 ~ 11月22日23:59",
 				JSON.stringify(g && [g.bannerDates, g.bannerDatesRaw]));
-			check("gacha[] = 1 条（只有这一口池在期；10-27 那期的飞驰天地 11-08 已收）",
-				!!g && Array.isArray(g.gacha) && g.gacha.length === 1
+			check("【已批准差异】gacha[] = 2 条（在期：旧枷离解 + 今忆轮换池；gacha[0] 逐字不变）",
+				!!g && Array.isArray(g.gacha) && g.gacha.length === 2
 				&& g.gacha[0].key === "yys:gacha:0" && g.gacha[0].title === "旧枷离解·祸命权现"
 				&& g.gacha[0].show === "笼梦祸津神",
 				JSON.stringify(g && (g.gacha || []).map((x) => [x.key, x.title, x.show])));
-			check("只有 1 条在期 ⇒ 不设 bannerHover", g && g.bannerHover === void 0, JSON.stringify(g && g.bannerHover));
+			check("【反向守卫】gacha[1] = 今忆召唤（并列条 title 带 6 位概率UP式神，档期 11-11 ~ 11-24）",
+				!!g && !!g.gacha && !!g.gacha[1] && g.gacha[1].key === "yys:gacha:1"
+				&& g.gacha[1].title === "今忆召唤：时曜泷夜叉姬、晴思日和坊、八岐大蛇、雪御前、鬼切、卑弥呼"
+				&& g.gacha[1].startTs === Date.UTC(2026, 10, 11, 1, 0)
+				&& g.gacha[1].endTs === Date.UTC(2026, 10, 24, 15, 59),
+				JSON.stringify(g && g.gacha && g.gacha[1]));
+			check("【已批准差异】2 条在期 ⇒ bannerHover = 4 行（逐条「池名[：角色] ⏎ 原文档期」）",
+				!!g && g.bannerHover === "旧枷离解·祸命权现：笼梦祸津神\n11月11日维护后 ~ 11月22日23:59\n"
+					+ "今忆召唤：时曜泷夜叉姬、晴思日和坊、八岐大蛇、雪御前、鬼切、卑弥呼\n11月11日维护后 ~ 11月24日23:59",
+				JSON.stringify(g && g.bannerHover));
 			check("请求数 = 4（1 次列表 + 3 篇详情；只挑「维护更新公告」，违规处罚稿不抓）",
 				calls.length === 4
 				&& calls[0].url === YY.YYS_LIST_URL
@@ -1351,6 +1378,33 @@ export default async function runBatch2() {
 			check("全部请求走宿主代理并带 `Referer: https://yys.163.com/`（该站无 ACAO）",
 				calls.every((c) => c.via === "proxy" && c.referer === "https://yys.163.com/"),
 				JSON.stringify(calls[0]));
+		}
+
+		// ── 轮换池在期 / 过期两种场景（2026-12-01 补：限时池结束后由今忆续上）──
+		{
+			// 11-23：限时池 11-22 已收、今忆 11-11~11-24 仍在期 ⇒ 外显必须切到今忆。
+			// 改造前这里返回 null（审计「卡池侧未命中」就是这个形态），现在由轮换池供数据。
+			const callsIn = [];
+			const eIn = engineAt(Date.parse("2026-11-23T00:00:00+08:00"), callsIn);
+			const sIn = eIn.__test.SOURCES.find((x) => x.id === "yys");
+			const gIn = await eIn.__test.GACHA_FETCHERS["yys"](sIn.url, undefined, sIn.tz);
+			check("【反向证明】11-23 只有轮换池在期 ⇒ 外显 = 今忆召唤 / 6 位概率UP / 11-11 09:00 ~ 11-24 23:59",
+				!!gIn && gIn.banner === "今忆召唤"
+				&& gIn.roles === "时曜泷夜叉姬、晴思日和坊、八岐大蛇、雪御前、鬼切、卑弥呼"
+				&& gIn.bannerDates === "11-11 09:00 ~ 11-24 23:59"
+				&& gIn.bannerDatesRaw === "11月11日维护后 ~ 11月24日23:59",
+				JSON.stringify(gIn && [gIn.banner, gIn.roles, gIn.bannerDates]));
+			check("11-23 只有 1 条在期 ⇒ gacha[] = 1 条（今忆当主条，key = yys:gacha:0）/ 不设 bannerHover",
+				!!gIn && Array.isArray(gIn.gacha) && gIn.gacha.length === 1
+				&& gIn.gacha[0].title === "今忆召唤" && gIn.bannerHover === void 0,
+				JSON.stringify(gIn && gIn.gacha));
+			// 11-25：今忆 11-24 已收、下一期还没发 ⇒ 如实 null（过期不硬凑）
+			const callsOut = [];
+			const eOut = engineAt(Date.parse("2026-11-25T00:00:00+08:00"), callsOut);
+			const sOut = eOut.__test.SOURCES.find((x) => x.id === "yys");
+			const gOut = await eOut.__test.GACHA_FETCHERS["yys"](sOut.url, undefined, sOut.tz);
+			check("【反向守卫·过期】11-25 轮换池与限时池都已收 ⇒ gacha = null（不拿过期档期顶）",
+				gOut === null, JSON.stringify(gOut && gOut.banner));
 		}
 
 		// ── 活动载荷（引擎路径）──

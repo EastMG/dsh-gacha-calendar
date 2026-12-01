@@ -1,0 +1,6 @@
+{
+  "url": "https://api.bilibili.com/x/polymer/web-dynamic/desktop/v1/feed/space?host_mid=441833336",
+  "status": 200,
+  "capturedAt": "2026-12-01T09:35:00.000Z",
+  "trim": "原样：实测到的「200 + 空 items」限流形态 —— 用来钉「重试一次仍空 ⇒ 抛 hlr-bili-empty，不静默成未公布」。"
+}

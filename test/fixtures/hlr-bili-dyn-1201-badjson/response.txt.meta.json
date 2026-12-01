@@ -1,0 +1,6 @@
+{
+  "url": "https://api.bilibili.com/x/polymer/web-dynamic/desktop/v1/feed/space?host_mid=441833336",
+  "status": 200,
+  "capturedAt": "2026-12-01T09:35:00.000Z",
+  "trim": "原样：B 站风控返回的 `code=-352` 形态（没有 data.items）——用来钉「结构异常抛 hlr-bili-json」。"
+}
