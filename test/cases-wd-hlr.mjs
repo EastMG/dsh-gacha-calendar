@@ -771,4 +771,88 @@ export default async function runWdHlr() {
 			&& realRun.g.startTs === Date.UTC(2026, 10, 17, 1, 30) && realRun.g.endTs === Date.UTC(2026, 10, 25, 21, 0),
 			JSON.stringify(realRun.g && [realRun.g.banner, realRun.g.bannerDates]));
 	}
+
+	// ─────────────────────⑬ 2026-12-01 审计复核：页面没改版，是内容空窗 ─────────────────────
+	// 现场（NOTES 3.11 hlr 段）：2026-12-01 全量审计把两侧 nomatch 记成
+	//   「`/news/official/` 改为 JS 外壳（25KB、无新闻列表）⇒ 旧 DOM 解析拿不到条目」。
+	// 同日 16:45 复核（真抓，夹具 `hlr-official-list-1201`）：页面仍是整页 SSR（29,029 B / 26,039 字符
+	// —— 审计量的"25KB"就是字符数），新闻列表 `<ul class="list">` 6 条在**文件尾部**，
+	//   前 ~20KB 是 topBar/顶栏/页脚骨架 ⇒ 只读头部会误判；`hlrParseList` 逐条 6/6。
+	// 真因 = 内容空窗：最后两条 11-17 通稿（窗口 11-26 05:00 收）与 11-19 公告（窗口最晚 11-26 05:00），
+	//   11/26 的更新公告只发在 B 站/公众号、没发到官网 ⇒ now = 12-01 全部过期 ⇒ 两侧如实 null。
+	// 本节钉三件事：① 真页照旧解析（外壳假说被证伪）；② 同一批真页面把 now 挪回期内照样出数据、
+	//   挪到 12-01 就 null（空窗 ≠ 解析坏了）；③ 反向守卫：真"只剩骨架"的响应 ⇒ 抛 `hlr-list-shell`，
+	//   不静默成「未公布」（2026-12-01 新增的结构守卫）。
+	section("时空中的绘旅人 ⑬：2026-12-01 审计复核（真页仍可解析 / 空窗如实 null / 外壳抛 hlr-list-shell）");
+	{
+		const FULL = FIX("hlr-official-list-1201");            // 2026-12-01 真抓整页（含头尾骨架）
+		const SHELL = FIX("hlr-official-list-1201-shell");     // 同一页去掉 <ul class="list">（模拟"只剩外壳"）
+		const UPDATE = FIX("hlr-update-list-1126");            // 11-26 真抓；与 12-01 真页逐条相同
+		const UPDATE_P2 = FIX("hlr-update-list-1126-p2");
+		const U_P2 = HLR.HLR_UPDATE_LIST_URL + "index_2.html";
+		const NOW_1201 = Date.parse("2026-12-01T16:50:00+08:00");
+		const NOW_1118 = Date.parse("2026-11-18T12:00:00+08:00");
+
+		// ── 纯函数：真页 vs 外壳 ────────────────────────────────────────────────
+		const fullItems = HLR.hlrParseList(FULL);
+		check("⑬ 12-01 真页（整页 29,029 B）：hlrParseList 出 6 条，第 1 条 = 11-17「因爱你所爱」",
+			fullItems.length === 6 && /\/20261117\/30882_1319806\.html$/.test(fullItems[0].url)
+			&& fullItems[0].title === "艾因生日活动「因爱你所爱」现已开启！",
+			JSON.stringify(fullItems.map((x) => x.dateText + " " + x.title)));
+		check("⑬ 反向证明（审计现场形态）：去掉 <ul class=\"list\"> 后同一页 hlrParseList 出 0 条",
+			HLR.hlrParseList(SHELL).length === 0, String(HLR.hlrParseList(SHELL).length));
+		check("⑬ 真页里最新条目 = 20261117（official）/ 20261120（update）——官网自 11-20 起无新通告",
+			fullItems[0].dateText === "20261117" && HLR.hlrParseList(UPDATE)[0].dateText === "20261120",
+			JSON.stringify([fullItems[0].dateText, HLR.hlrParseList(UPDATE)[0].dateText]));
+
+		// ── 端到端：同一批真页面，两个 now ──────────────────────────────────────
+		const mkT = (officialBody, updateBody, sink) => ({
+			async fetchRaw(u) { throw new Error("hlr ⑬ 不该直连：" + u); },
+			async fetchViaProxy(u) {
+				const url = String(u);
+				if (sink) sink.push(url);
+				if (url === HLR.HLR_LIST_URL) return officialBody;
+				if (url === HLR.HLR_UPDATE_LIST_URL) return updateBody;
+				if (url === U_P2) return UPDATE_P2;
+				const m = /\/news\/(?:official|update)\/\d{8}\/3088\d_\d+\.html/.exec(url);
+				if (m) {
+					try { return fixtureBody(url); } catch { throw new Error("http-404"); }   // 缺夹具的 B站公告按 404 跳过
+				}
+				throw new Error("hlr ⑬ 没有这个 URL 的夹具：" + url);
+			}
+		});
+		const runSide = async (now, officialBody, updateBody = UPDATE) => {
+			const e = createEngine({ transport: mkT(officialBody, updateBody), storage: makeStore(), now: () => now, timer: { setTimeout, clearTimeout } });
+			const s = e.__test.SOURCES.find((x) => x.id === "hlr");
+			const out = {};
+			try { out.g = await e.__test.GACHA_FETCHERS["hlr"](s.url, undefined, s.tz); } catch (err) { out.gErr = String((err && err.message) || err); }
+			try { out.ev = await e.__test.EVENT_FETCHERS["hlr"].default(s.eventUrl, undefined, s.tz); } catch (err) { out.evErr = String((err && err.message) || err); }
+			return out;
+		};
+
+		const live = await runSide(NOW_1118, FULL);
+		check("⑬ 同一批真页面 + 期内 now（11-18 12:00）⇒ 卡池出「因爱你所爱」11-17 09:30 ~ 11-26 05:00",
+			!!live.g && live.g.banner === "因爱你所爱" && live.g.bannerDates === "11-17 09:30 ~ 11-26 05:00"
+			&& live.g.startTs === Date.UTC(2026, 10, 17, 1, 30) && live.g.endTs === Date.UTC(2026, 10, 25, 21, 0),
+			JSON.stringify([live.gErr, live.g && [live.g.banner, live.g.bannerDates, live.g.roles]]));
+		check("⑬ 期内 now ⇒ 活动侧同样出「因爱你所爱」（两侧同源，页面解析没坏）",
+			!!live.ev && live.ev.event === "因爱你所爱" && live.ev.eventDates === "11-17 09:30 ~ 11-26 05:00",
+			JSON.stringify([live.evErr, live.ev && [live.ev.event, live.ev.eventDates]]));
+
+		const gap = await runSide(NOW_1201, FULL);
+		check("⑬ 真机 now（12-01 16:50，最后窗口 11-26 05:00 已过期）⇒ 卡池如实 null **且不抛错**（空窗 ≠ 失败）",
+			gap.g === null && gap.gErr === void 0, String(gap.gErr || JSON.stringify(gap.g)));
+		check("⑬ 真机 now ⇒ 活动侧同样如实 null 且不抛错（不拿 11-26 结束的旧活动顶）",
+			gap.ev === null && gap.evErr === void 0, String(gap.evErr || JSON.stringify(gap.ev)));
+
+		// ── 反向守卫：真外壳 ⇒ 抛结构错误，不静默成「未公布」────────────────────
+		// 两类列表都只剩骨架才是"源站改版"；只挂一类时沿用既有口径（另一类照常出条，不整侧作废）
+		const shellRun = await runSide(NOW_1201, SHELL, SHELL);
+		check("⑬ 反向守卫：列表只剩骨架（无 <ul class=\"list\">、无新闻链接）⇒ 卡池侧抛 `hlr-list-shell`（失败 ≠ 未公布）",
+			/^hlr-list-shell/.test(String(shellRun.gErr)) && shellRun.g === void 0,
+			JSON.stringify([shellRun.gErr, shellRun.g]));
+		check("⑬ 反向守卫：同一份外壳响应 ⇒ 活动侧也抛 `hlr-list-shell`，不是 null",
+			/^hlr-list-shell/.test(String(shellRun.evErr)) && shellRun.ev === void 0,
+			JSON.stringify([shellRun.evErr, shellRun.ev]));
+	}
 }

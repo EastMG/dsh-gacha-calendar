@@ -1,0 +1,263 @@
+<!doctype html>
+<html>
+
+<head>
+     
+    <meta charset="utf-8">
+<title>《时空中的绘旅人》官方网站——命运牵引，启程向你</title>
+	<meta name="from" content="git:HLR/hlr-gw-19v1-pc-20190507">
+<meta name="keywords" content="剧情恋爱、平行时空、绘旅人、平行世界、卡牌游戏、女性向、乙女游戏、画手主角、穿梭时空、圣塞西尔、叶塞大陆、艾因、叶瑄、路辰、罗夏、司岚、顶级配音">
+<meta name="description" content="多时空冒险恋爱手游《时空中的绘旅人》精彩活动进行中，互动剧情营造沉浸式体验，赶快下载游戏体验吧！ 游戏由阿杰、夏磊、谢添天、赵路、马正阳等知名声优全程配音，并邀请了国内外优秀画手参与创作。海量唯美原画与精心配乐，营造沉浸恋爱体验。行遍诸多世界与他相遇，故事由此开启。">
+<meta name="author" content="">
+<meta name="copyright" content="">
+<meta name="pmid" content="">
+<meta name="editor" content="">
+<meta name="designer" content="">
+<meta name="front-end technicist" content="">
+<meta name="applicable-device" content="PC">
+<meta name="renderer" content="webkit|ie-comp|ie-stand">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <link rel="dns-prefetch" href="http://res.nie.netease.com">
+    <link rel="stylesheet" type="text/css" href="https://hlr.res.netease.com/pc/gw/20190507103546//css/common_bb31fda.css">
+    <link rel="stylesheet" type="text/css" href="https://hlr.res.netease.com/pc/gw/20190507103546//css/ny_c4fec23.css">
+    <script src="https://nie.res.netease.com/comm/js/jquery(mixNIE).1.11.js"></script>
+    <!--ignore-->
+    <script>/iphone|ios|android|mobile/i.test(navigator.userAgent.toLowerCase())&&(location.href="//hlr.163.com/m/news/");</script>
+
+    <!--[if lt IE 9]>
+        <script src="http://res.nie.netease.com/comm/html5/html5shiv.js"></script>
+        <script type="text/javascript" charset="utf-8" src="https://nie.res.netease.com/comm//js/nie/util/gameorder/es5.js"></script>
+    <![endif]-->
+</head>
+
+<body id="tpl">
+    <!--[if lt IE 10]>
+        <div style="position:absolute;left:0;top:0;width:100%;height:50px;background:rgb(255,255,233);color:rgb(30,84,148);border-bottom:1px solid rgb(230,230,198);text-align:center;line-height:50px;font-size:12px;z-index:1000;">您使用的浏览器版本过低，可能会影响到您浏览本网页，建议您升级您的浏览器。</div>
+    <![endif]-->
+    <h1 style="display:none">时空中的绘旅人 | 时光之外 不期而遇</h1>
+    <!-- 主体内容 -->
+    <div class="wrapper">
+         <link rel="stylesheet" type="text/css" data-fixed="true" href="https://nie.res.netease.com/comm/nie.topBar/css/topBar.v2.last_10c65cb.css">
+<div id="NIE-topBar-include">
+	<div class="NIE-topBar-main" id="NIE-topBar-main">
+
+    <a href="javascript:;" class="NIE-topBar-menu-btn" id="NIE-topBar-menu-btn"><i></i>游戏全目录</a>
+
+    <div id="NIE-topBar-news">
+        <span>
+            <img class="NIE-topBar-abc-s" id="NIE-topBar-abc-s">
+            <a href="#" target="_blank" id="NIE-topBar-news-link"><img id="NIE-topBar-abc-b"></a>
+            <span id="NIE-topBar-news-close">关闭</span>
+        </span>
+    </div>
+
+    <a class="NIE-topBar-logo" href="http://game.163.com/" target="_blank" onclick="window.nie.config.stats.url.add('nietopbar.html?click=top-logo','顶部图标点击')"></a>
+
+    <div class="NIE-topBar-right normal" id="NIE-topBar-right" style="border-left:none;"><a target="_blank">&nbsp;</a></div>
+
+    <div class="NIE-topBar-recommend" id="NIE-topBar-recommend" style="display: none;">
+        <a href="javascript:;"><i></i>热点推荐</a>
+    </div>
+
+    
+<div class="NIE-topBar-recommend-ctn" id="NIE-topBar-recommend-ctn">
+
+    <ul class="NIE-game-list" id="NIE-topBar-recommend-list">
+        <li>
+            <a href="http://game.163.com" target="_blank">
+                <img src="https://nie.res.netease.com/comm/nie.topBar/images/normal_6eb4d48.jpg" alt="推荐图">
+                <div class="NIE-game-name">
+                    <span class="game-title">网易游戏</span>
+                    <span class="game-title">游戏爱好者</span>
+                </div>
+            </a>
+        </li>
+    </ul>
+
+    <div class="NIE-game-foot" id="global_foot" style="display: none;">
+        <span class="prefix">我的足迹：</span>&nbsp;&nbsp;
+    </div>
+
+    <div class="NIE-game-btn" id="global_gp_mid">
+        <a id="global_gp_card" href="$ecardLink$" target="_blank" rel="nofollow"><i class="icon-cz"></i>购卡充值</a>
+        <a href="http://gm.163.com?from=nietop" target="_blank"><i class="icon-kf"></i>客服中心</a>
+        
+        <a href="$zsLink$" target="_blank" id="global_gp_zs" style="display:none;">$zsName$</a>
+
+    </div>
+
+</div>
+
+
+    <div id="NIE-topBar-menu">
+    <span style="display: none;">网易游戏全目录 <em class="NIE-topBar-arrIcon"><i></i></em></span>
+    <div class="NIE-table" id="NIE-table">
+        <ul class="NIE-nav">
+            <li style="width:318px;"><b>客户端游戏</b></li>
+            <li class="mobi" style="width:795px;"><b>手机游戏</b></li>
+            <li class="NIE-topBar-tab-new"><b>新游</b></li>
+            <li style="width:145px;float:right;" class="last_th NIE-topBar-tab-helper"><b>游戏辅助</b></li>
+        </ul>
+
+        <ul class="NIE-list">
+            <li style="width:140px;border-right:0;">
+                <p>角色扮演</p>
+                
+                        <a href="https://xyq.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-1st">梦幻西游电脑版</em></a><a href="https://xy2.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">大话2经典版</em></a><a href="https://yysls.cn/?from=nietop" target="_blank"><em class="NIE-topBar-hot">燕云十六声</em></a><a href="https://tx3.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">天下3</em></a><a href="https://xqn.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">新倩女幽魂</em></a><a href="https://n.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">逆水寒</em></a><a href="https://dh2.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">大话2免费版</em></a><a href="https://www.yjwujian.cn/?from=nietop" target="_blank"><em class="NIE-topBar-hot">永劫无间</em></a><a href="https://mc.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">我的世界</em></a><a href="https://mrzh.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">明日之后</em></a><a href="https://marvelrivals.163.com/?from=nietop" target="_blank"><em class="">漫威争锋</em></a><a href="https://lglr.163.com/?from=nietop" target="_blank"><em class="">星际猎人</em></a><a href="https://ty.163.com/?from=nietop" target="_blank"><em class="">天谕</em></a><a href="https://evepc.163.com/?from=nietop" target="_blank"><em class="">星战前夜：晨曦</em></a><a href="https://xy3.163.com/?from=nietop" target="_blank"><em class="">新大话3经典版</em></a><a href="https://x3.163.com/?from=nietop" target="_blank"><em class="">新大话3免费版</em></a>
+                    
+            </li>
+            <li class="short" id="js_NIE_topbar_xiu" style="width:150px;position: absolute;left: 154px;background-color: #fdfefe;z-index:3;">
+                <p>竞技/休闲</p>
+                
+                        <a href="https://sea.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">遗忘之海</em></a><a href="https://www.blood-message.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">归唐</em></a><a href="https://ananta.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">无限大</em></a><a href="https://xx.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">星绘友晴天</em></a><a href="https://yyq.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">妖妖棋</em></a><a href="https://shql.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">山海奇旅</em></a><a href="https://ying.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">诡影藏锋</em></a><a href="https://skol.163.com/?from=nietop" target="_blank"><em class="">实况足球Online</em></a><a href="https://qrsj.163.com/?from=nietop" target="_blank"><em class="">七日世界</em></a><a href="https://jwkc.163.com/?from=nietop" target="_blank"><em class="">界外狂潮</em></a><a href="https://z.163.com/?from=nietop" target="_blank"><em class="">战意</em></a><a href="https://jl.163.com/?from=nietop" target="_blank"><em class="">精灵传说</em></a><a href="https://zmq.163.com/?from=nietop" target="_blank"><em class="">镇魔曲</em></a><a href="https://dtws.163.com/?from=nietop" target="_blank"><em class="">大唐无双</em></a><a href="https://wh2.163.com/?from=nietop" target="_blank"><em class="">武魂2</em></a><a href="https://ff.163.com/?from=nietop" target="_blank"><em class="">新飞飞</em></a>
+                    
+            </li>
+            <li class="hot" style="width:140px;">
+                <p>热门推荐</p>
+                
+                        <a href="https://party.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">蛋仔派对</em></a><a href="https://my.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">梦幻西游手游</em></a><a href="https://dhxy.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">大话西游手游</em></a><a href="https://id5.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">第五人格</em></a><a href="https://stzb.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">率土之滨</em></a><a href="https://yysls.cn/?from=nietop" target="_blank"><em class="NIE-topBar-hot">燕云十六声</em></a><a href="https://yys.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">阴阳师</em></a><a href="https://sky.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">光·遇</em></a><a href="https://m.yjwujian.cn/?from=nietop" target="_blank"><em class="NIE-topBar-hot">永劫无间手游</em></a><a href="https://h.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">逆水寒手游</em></a><a href="https://qnm.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">倩女幽魂手游</em></a><a href="https://mrzh.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">明日之后</em></a><a href="https://world.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">世界之外</em></a><a href="https://speed.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">巅峰极速</em></a><a href="https://pes.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">实况足球</em></a>
+                    
+            </li>
+            <li class="news" style="width:627px;">
+                <p>新品推荐</p>
+                <div id="NIE-list-news">
+                    <div class="long-news">
+                        
+                                <a href="https://sea.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">遗忘之海</em></a><a href="https://ananta.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">无限大</em></a><a href="https://yyq.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">妖妖棋</em></a><a href="https://shql.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">山海奇旅</em></a><a href="https://ying.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">诡影藏锋</em></a><a href="https://pvp.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">雾海之下</em></a><a href="https://lsdmx.163.com/?from=nietop" target="_blank"><em class="">灵兽大冒险</em></a><a href="https://mc.163.com/?from=nietop" target="_blank"><em class="">我的世界</em></a><a href="https://qrsj.163.com/?from=nietop" target="_blank"><em class="">七日世界</em></a><a href="https://yhtj.163.com/?from=nietop" target="_blank"><em class="">萤火突击</em></a><a href="https://hy.163.com/?from=nietop" target="_blank"><em class="">荒野行动</em></a><a href="https://di.blizzard.cn/?from=nietop" target="_blank"><em class="">暗黑破坏神：不朽</em></a><a href="https://tx.163.com/?from=nietop" target="_blank"><em class="">天下手游</em></a><a href="https://clx.163.com/?from=nietop" target="_blank"><em class="">一梦江湖</em></a><a href="https://langrensha.163.com/?from=nietop" target="_blank"><em class="">狼人杀</em></a>
+                            
+                    </div>
+                    <div class="long-news">
+                        
+                                <a href="https://three.163.com/index.html?from=nietop" target="_blank"><em class="">蛋仔滑滑</em></a><a href="https://xyh5.163.com/?from=nietop" target="_blank"><em class="">梦幻西游网页版</em></a><a href="https://dhgl.163.com/?from=nietop" target="_blank"><em class="">大话西游：归来</em></a><a href="https://moba.163.com/?from=nietop" target="_blank"><em class="">决战！平安京</em></a><a href="https://race.163.com/?from=nietop" target="_blank"><em class="">王牌竞速</em></a><a href="https://vlf.163.com/?from=nietop" target="_blank"><em class="">绿茵信仰</em></a><a href="https://pescc.163.com/?from=nietop" target="_blank"><em class="">实况：王者集结</em></a><a href="https://marvelsnap.163.com/?from=nietop" target="_blank"><em class="">漫威终极逆转</em></a><a href="https://wotb.163.com/?from=nietop" target="_blank"><em class="">坦克世界闪击战</em></a><a href="https://ws.163.com/?from=nietop" target="_blank"><em class="">战舰世界闪击战</em></a><a href="https://www.harrypottermagicawakened.com/cn/?from=nietop" target="_blank"><em class="">哈利波特：魔法觉醒</em></a><a href="https://tym.163.com/?from=nietop" target="_blank"><em class="">天谕手游</em></a><a href="https://ygo.163.com/?from=nietop" target="_blank"><em class="">游戏王：决斗链接</em></a><a href="https://sv.163.com/?from=nietop" target="_blank"><em class="">影之诗</em></a><a href="https://destiny.163.com/?from=nietop" target="_blank"><em class="">命运：群星</em></a>
+                            
+                    </div>
+                    <div class="short-news">
+                        
+                                <a href="https://ldxy.163.com/?from=nietop" target="_blank"><em class="">乱斗西游2</em></a><a href="https://lglr.163.com/?from=nietop" target="_blank"><em class="">星际猎人</em></a><a href="https://dt.163.com/?from=nietop" target="_blank"><em class="">大唐无双唯美篇</em></a><a href="https://langrensha.163.com/ppl/?from=nietop" target="_blank"><em class="">跑跑狼人杀</em></a><a href="https://yysygw.163.com/?from=nietop" target="_blank"><em class="">阴阳师：妖怪屋</em></a><a href="https://hlr.163.com/?from=nietop" target="_blank"><em class="">时空中的绘旅人</em></a><a href="https://xy3d.163.com/?from=nietop" target="_blank"><em class="">梦幻西游三维版</em></a><a href="https://tom.163.com/?from=nietop" target="_blank"><em class="">猫和老鼠官方手游</em></a><a href="https://zm.163.com/?from=nietop" target="_blank"><em class="">镇魔曲手游</em></a><a href="https://uno.163.com/?from=nietop" target="_blank"><em class="">一起优诺</em></a><a href="https://idol.163.com/?from=nietop" target="_blank"><em class="">代号：OIP</em></a><a href="https://yysworld.163.com/?from=nietop" target="_blank"><em class="">代号·世界</em></a><a href="https://ssr.163.com/?from=nietop" target="_blank"><em class="">阴阳师：百闻牌</em></a><a href="https://qllr.163.com/?from=nietop" target="_blank"><em class="">歧路旅人:大陆的霸者</em></a><a href="https://md.163.com/?from=nietop" target="_blank"><em class="">漫威对决</em></a>
+                            
+                    </div>
+                    <div class="short-news">
+                        
+                                <a href="https://qmx.163.com/?from=nietop" target="_blank"><em class="">全明星街球派对</em></a><a href="https://djs.163.com/?from=nietop" target="_blank"><em class="">第九所</em></a><a href="https://beatsaber.163.com/?from=nietop" target="_blank"><em class="">节奏空间</em></a><a href="https://ysl.163.com/?from=nietop" target="_blank"><em class="">隐世录</em></a><a href="https://f7.163.com/?from=nietop" target="_blank"><em class="">永远的7日之都</em></a><a href="https://evem.163.com/?from=nietop" target="_blank"><em class="">星战前夜:无烬星河</em></a><a href="https://lh.163.com/?from=nietop" target="_blank"><em class="">猎魂觉醒</em></a><a href="https://tank.163.com/?from=nietop" target="_blank"><em class="">坦克连</em></a><a href="https://dhh.163.com/?from=nietop" target="_blank"><em class="">大航海之路</em></a><a href="https://show.163.com/?from=nietop" target="_blank"><em class="">绝对演绎</em></a><a href="https://yujian.163.com/?from=nietop" target="_blank"><em class="">遇见逆水寒</em></a><a href="https://banzhuan.163.com/?from=nietop" target="_blank"><em class="">超凡先锋</em></a><a href="https://dream.163.com/?from=nietop" target="_blank"><em class="">忘川风华录</em></a><a href="https://czsz.163.com/?from=nietop" target="_blank"><em class="">重装上阵</em></a>
+                            
+                    </div>
+                    <div class="short-news">
+                        
+                                
+                            
+                    </div>
+                    <div class="short-news">
+                        
+                                
+                            
+                    </div>
+                </div>
+
+                <a href="javascript:void(0)" hidefocus="true" class="NIE-topBar-more" id="NIE-topBar-more-mobi" style="display: none;">更多热门手游</a>
+            </li>
+            <li class="short NIE-topBar-tab-new">
+                
+                        <a href="https://sea.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">遗忘之海<i class="NIE-topBar-plat-pc"></i><i class="NIE-topBar-plat-m"></i></em></a><a href="https://www.blood-message.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">归唐<i class="NIE-topBar-plat-pc"></i></em></a><a href="https://ananta.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">无限大<i class="NIE-topBar-plat-pc"></i><i class="NIE-topBar-plat-m"></i></em></a><a href="https://xx.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">星绘友晴天<i class="NIE-topBar-plat-pc"></i></em></a><a href="https://yyq.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">妖妖棋<i class="NIE-topBar-plat-pc"></i><i class="NIE-topBar-plat-m"></i></em></a><a href="https://shql.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">山海奇旅<i class="NIE-topBar-plat-pc"></i><i class="NIE-topBar-plat-m"></i></em></a><a href="https://ying.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">诡影藏锋<i class="NIE-topBar-plat-pc"></i><i class="NIE-topBar-plat-m"></i></em></a><a href="https://pvp.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">雾海之下<i class="NIE-topBar-plat-m"></i></em></a>
+                    
+            </li>
+            <li class="short NIE-topBar-tab-helper" style="width:132px;border-right:0;float:right;">
+                <a href="https://uu.163.com?from=nietop" target="_blank"><em class="NIE-topBar-hot">网易UU加速器</em></a>
+                <a href="https://buff.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">网易BUFF</em></a>
+                <a href="http://mumu.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">网易MuMu</em></a>
+                <a href="https://fever.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">网易发烧游戏</em></a>
+                <a href="https://cg.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-new">网易云游戏</em></a>
+                <a href="https://mumu.163.com/mac/" target="_blank"><em class="NIE-topBar-new">MuMu模拟器Pro</em></a>
+                <a href="https://ds.163.com/?from=nietop" target="_blank"><em class="NIE-topBar-hot">网易大神</em></a>
+                <a href="https://avg.163.com/home" target="_blank" rel="nofollow"><em class="NIE-topBar-hot">易次元</em></a>
+                <a href="https://cbg.163.com?from=nietop" target="_blank">藏宝阁</a>
+                <a href="https://game.163.com/fangwei" target="_blank">商品防伪查询</a>
+                <a href="https://yxzs.163.com/?from=nietop" target="_blank">网易游戏助手</a>
+                <a href="https://box.gm.163.com/?fromnietop" target="_blank">自助百宝箱</a>
+                <a href="https://gm.163.com?from=nietop" target="_blank">客服中心</a>
+                <a class="NIE-topBar-btn" style="text-indent: 25px;margin-left: 1px;" href="https://game.163.com/?from=nietop" target="_blank">网易游戏</a>
+            </li>
+        </ul>
+
+    </div>
+</div>
+
+</div>
+<div class="NIE-topBar-bottom"></div>
+
+</div>
+<script type="text/javascript">
+    ~function(){
+    	var cdn = 'https://nie.res.netease.com/comm/nie.topBar/js/v3/topBar.last.source.js';
+    	cdn = cdn.replace('js/v3/topBar.last.source.js','');
+    	var __script = document.createElement("script");
+    	__script.charset = "utf-8";
+    	__script.src = cdn+'js/topBar.v3.last.js';
+    	document.body.appendChild(__script);
+    }();
+</script>
+<!--This is Git Project From NIE-COMM-A/nie-top-bar(21)-->
+        <a href="//hlr.163.com/" class="logo" title="进入官网"></a>
+        <!-- 装饰 -->
+        <div class="zs1"></div>
+        <!-- 列表内容 -->
+        <div class="list_section">
+            <div class="tit"></div>
+            <div class="tab">
+<!-- 
+                <a class="on" href="/news/" title="最新">最新</a>
+                <a href="/news/official/" title="新闻">新闻</a>
+                <a href="/news/update/" title="公告">公告</a>
+                <a href="/news/activity/" title="活动">活动</a>
+                 -->
+                <a href="/news/" title="最新">最新</a>
+                <a href="/news/update/" title="公告">公告</a>
+                <a class="on" href="/news/official/" title="新闻">新闻</a>
+                <a href="/news/activity/" title="相册">相册</a>
+            </div>
+            
+            
+
+            <!-- 分页 -->
+                        <div class="pager">
+                                                                                <i>1</i> 
+                                                                <a href="https://hlr.163.com/news/official/index_2.html"><i>2</i></a> 
+                                                                <a href="https://hlr.163.com/news/official/index_3.html"><i>3</i></a> 
+                                                                <a href="https://hlr.163.com/news/official/index_4.html"><i>4</i></a> 
+                                                                <a href="https://hlr.163.com/news/official/index_5.html"><i>5</i></a> 
+                                                                <a href="https://hlr.163.com/news/official/index_2.html" class="next">
+                    <span>下一页</span>
+                </a>
+                <a class="end" href="https://hlr.163.com/news/official/index_280.html">
+                    <span>尾页</span>
+                </a> 
+                                <span class="choose_page">
+                        第<input type="text" class="goPage">页
+                        <button class="submit" data-page="280">跳转</button>
+                </span>
+                <span>第 1 页 共<b id="total" style="font-weight:normal;"> 280 </b>页</span>
+            </div>
+                        <!-- 分页 -->
+        </div>
+    </div>
+    <div class="footer">
+        <div class="share"></div>
+        <div id="NIE-copyRight"></div>
+    </div>
+    <!-- 分享 -->
+    <div id="share_content" style="display:none">
+    <div id="share_title" pub-name="分享标题">《时空中的绘旅人》带给你沉浸式体验——命运牵引，启程向你！</div>
+    <div id="share_url" pub-name="分享链接"></div>
+    <img id="share_pic" pub-name="分享图片" data-src="https://hlr.res.netease.com/pc/gw/20190507103546//data/share.png">
+    <div id="share_desc" pub-name="分享内容">多时空冒险恋爱手游《时空中的绘旅人》精彩活动进行中，互动剧情营造沉浸式体验，赶快下载游戏体验吧！ 游戏由阿杰、夏磊、谢添天、赵路、马正阳等知名声优全程配音，并邀请了国内外优秀画手参与创作。海量唯美原画与精心配乐，营造沉浸恋爱体验。行遍诸多世界与他相遇，故事由此开启。</div>
+    <img id="qr_icon" pub-name="二维码图标" alt="二维码图标" data-src="">
+</div>
+
+
+    <script src="https://hlr.res.netease.com/pc/gw/20190507103546//js/app/ny_9835d55.js"></script>
+</body>
+
+</html>
+<!--This is Git Project From HLR/hlr-gw-19v1-pc-20190507(11868)-->
+<!--stamp:94c7b023-ef1e-4625-b2c4-4df2f613cfbc,tplId:22224,pageId:24544,tplName:时空中的绘旅人-官网19v1-PC[list][Pub][11868]-->

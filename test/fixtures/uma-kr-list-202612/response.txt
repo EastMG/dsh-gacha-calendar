@@ -1,0 +1,968 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	
+
+
+
+
+
+
+
+
+<!doctype html>
+<html lang="ko" class="os_windows chrome pc version_130_0_0_0">
+<head>
+	<title>공지사항 - 우마무스메 프리티 더비 공식 카페</title>
+		<meta name="viewport" content="user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, shrink-to-fit=no">
+	<meta http-equiv="content-type" content="text/html; charset=utf-8">
+	<meta name="format-detection" content="telephone=no"> 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	
+	<link rel="shortcut icon" href="/favicon.ico"> 	<link rel="apple-touch-icon-precomposed" href="//t1.daumcdn.net/cafe_image/mobile/ico_favicon_mw.png">
+	<link rel="stylesheet" type="text/css" href="//t1.daumcdn.net/cafe_cj/mobileweb/build/css/mobile_cafe-c503af4908.min.css">
+	<link rel="stylesheet" type="text/css" href="//t1.daumcdn.net/cafe_cj/mobileweb/build/css/custom-735928fd70.min.css">
+	<link rel="stylesheet" type="text/css" href="//t1.daumcdn.net/cafe_cj/mobileweb/build/css/mobile_cafe_invite-5d31fd3e64.min.css">
+	<script>
+		var CAFEAPP = {
+			CONTEXT_PATH: "/umamusume-kor/Z4os",
+			GRPID:"1ZK1D",
+			GRPCODE:"umamusume-kor",
+			GRPNAME: "우마무스메 프리티 더비 공식 카페",
+			IS_PUBLIC:"true",
+			FLDID:"Z4os",
+			BOARDNAME: "공지사항",
+			BOARDTYPE:"",
+			DATAID:"",
+			IS_MEMBER: "false",
+			LOGIN_URL: "https://logins.daum.net",
+			MEMBER_URL: "https://member.daum.net",
+			DAUMID:"",
+			DAUMNAME: '',
+            // [신규회원]  KAKAOEMAIL:"",
+			IS_GAMECAFE: "true",
+			IS_FANCAFE: 'false',
+			DID_LOGIN: 'false',
+			IS_DEV: 'false'
+		};
+	</script>
+	<script src="//t1.daumcdn.net/cafe_cj/mobileweb/js/2.1.3/lib/jquery-2.1.3.min.js"></script>
+	<script src="//t1.daumcdn.net/cafe_cj/mobileweb/js/1.4.1/lib/jquery.cookie.js"></script>
+	<script src="//t1.daumcdn.net/cafe_cj/mobileweb/js/1.7.2/lib/jquery.storageapi.min.js"></script>
+	<script src="//t1.daumcdn.net/cafe_cj/mobileweb/build/js/cafe_util-18ee72da3b.min.js"></script>
+	<script src="//t1.daumcdn.net/cafe_cj/mobileweb/build/js/cafe_common-804546953d.min.js"></script>
+	
+
+    <meta property="og:url" content="/umamusume-kor/Z4os">
+	<meta property="og:title" content="우마무스메 프리티 더비 공식 카페">
+	<meta property="og:article:author" content="우마무스메 프리티 더비 공식 카페">
+	<meta property="og:image" content="https://t1.daumcdn.net/cafe_image/cafe_meta_image_260813.png">
+	<meta property="og:description" content="우마무스메 프리티 더비 공식 게임 카페입니다.">
+	<meta name="description" content="모든 이야기의 시작, Daum 카페">
+</head>
+
+<body>
+
+<div id="daumWrap" class="cafe_type3 general">
+	<header id="daumHead" class="daum_head daum_head--fixed">
+		<div class="cafe_head">
+		<!-- 네비게이션바 -->
+			<div class="d_head #cafe_home_gnb">
+		<div class="wrap_tit">
+			<h1 class="tit_daum">
+				<a href="/?t__nil_logo=cafe" id="daumServiceLogo" class="tit_service">
+					<span class="cafe_logo"><span class="sr_only">cafe</span></span>
+				</a>
+			</h1>
+			<h2 class="tit_cafename"><a href="/umamusume-kor" class="link_cafename">우마무스메 프리티 더비 공식 카페</a></h2>
+		</div>
+		<div class="wrap_util">
+							<a href="javascript:;" id="btn_cafe_profile" class="link_info #cafe_profile"><span class="ico_cafe ico_info"><span class="sr_only">카페 정보 보기</span></span></a>
+							<a href="javascript:;" id="btn_cafe_search" class="link_search #search_btn"><span class="ico_cafe ico_search"><span class="sr_only">개별 카페 검색</span></span></a>
+				</div>
+	</div><!-- end d_head -->
+	<script type="text/javascript">
+		jQuery(function () {
+			CafeProfileViewController.init();
+		});
+	</script>
+		<!-- 카페 프로필 -->
+				<div class="d_visual" aria-hidden="true" style="background-image:url(https://img1.daumcdn.net/thumb/R600x0/?fname=https%3A%2F%2Ft1.daumcdn.net%2Fcafeattach%2F1ZK1D%2F592dcc104220c17d7f4aa894c0b8fbd378ec3816)">
+		<div class="inner_visual">
+			<div class="cont_visual">
+				<span class="visual_img">
+					<span class="ico_cafe cafe_img"><img src="https://img1.daumcdn.net/thumb/C100x100/?fname=https%3A%2F%2Ft1.daumcdn.net%2Fcafeattach%2F1ZK1D%2F12a3244dd43d31439377acb5248e3965556865dc" width="50" height="50" class="thumb_cafe" alt=""></span>
+				</span>
+				<strong class="tit_visual">우마무스메 프리티 더비 공식 카페</strong>
+				<span class="desc_visual">
+					회원<span class="num_info member_number">45,337</span>
+																</span>
+												<span class="emblem_visual">
+					<img src="//t1.daumcdn.net/cafe_image/cafetop/svg/gamecafe_emblem_20190705.svg" class="thumb_cafe" width="23" height="23" alt="">
+					<span class="sr_only">공식게임카페</span>
+				</span>
+																			</div>
+		</div>
+	</div>
+			<!-- 툴바 -->
+			
+	<div class="cafe_navi" id="cafe_navi_default" >
+					<span class="tab_btns">
+				<button class="link_refresh" id="board_refesh"><span class="ico_cafe ico_refresh">새로고침</span></button>
+																	<a href="javascript:" id='boardNoticeYn' class="link_btns link_set link_noti">공지</a>
+														<a href="/umamusume-kor/_newmember" class="link_btns" onclick="accountUtil.checkHasEmail(event);"><span class="kor">가입하기</span><span class="eng">Join</span></a>
+						</span>
+			<h2><a href="/umamusume-kor" class="link_pre"><strong class="tit_pre"><span class="ico_cafe ico_arr"></span>공지사항</strong></a></h2>
+			</div>
+	<script>
+		jQuery(function () {
+			var boardType = '';
+			var NoticeToggleManager = createNoticeToggleManager(boardType);
+
+			NoticeToggleManager.init(parseInt('1'));
+
+			NoticeToggleManager.bindEventTo({
+				selector: '#boardNoticeYn',
+				eventName: 'click'
+			});
+		});
+	</script>
+		</div>
+	</header>
+						
+	<div id="daumContent" class="cont_cafe">
+		<article id="mArticle">
+						<div class="cafe_group cafe_all">
+				<h3 class="sr_only">내부 리스트</h3>
+
+						<div id="noticeContainer" class="boardtype_readnotice readnotice_open" >
+				<div id="mustReadNotices" data-page="1" class="head_readnotice">
+			<ul class="list_head">
+																																																																						</ul>
+		</div>
+				<div id="notices" class="cont_readnotice" >
+			<strong class="screen_out">공지 목록</strong>
+			<ul class="list_cafe">
+								<li class="cmt_on notice ">
+										<a href="/umamusume-kor/Z4os/810?" class="link_cafe">
+						<span class="article_info">
+							<strong class="tit_info">
+								<span class="txt_state txt_notice">공지</span><!--
+							--><span class="txt_detail">12월 3일(목) 무점검 업데이트 안내</span>
+																<span class="ico_new">
+									<span class="sr_only">new</span>
+									<img src="//t1.daumcdn.net/cafe_image/mobile/svg/15_new.svg" width="15" height="15" alt="">
+								</span>
+															</strong>
+							<span class="txt_info">
+																<span class="sr_only">작성자</span>
+								<span class="username">CM게이트</span>
+																<span class="sr_only">작성시간</span>
+								<span class="created_at">12:04</span>
+								<span class="sr_only">조회수</span>
+								<span class="view_count">383</span>
+							</span>
+						</span>
+					</a>
+									</li>
+								<li class="cmt_on notice ">
+										<a href="/umamusume-kor/Z4os/809?" class="link_cafe">
+						<span class="article_info">
+							<strong class="tit_info">
+								<span class="txt_state txt_notice">공지</span><!--
+							--><span class="txt_detail">우마무스메 프리티 더비 12월 스케줄</span>
+															</strong>
+							<span class="txt_info">
+																<span class="sr_only">작성자</span>
+								<span class="username">CM게이트</span>
+																<span class="sr_only">작성시간</span>
+								<span class="created_at">26.11.26</span>
+								<span class="sr_only">조회수</span>
+								<span class="view_count">5,506</span>
+							</span>
+						</span>
+					</a>
+										<a href="/umamusume-kor/Z4os/809/comments?" class="link_cmt">
+						<span class="sr_only">댓글수</span>
+						<span class="num_cmt">2</span>
+					</a>
+									</li>
+								<li class="cmt_on notice ">
+										<a href="/umamusume-kor/Z4os/806?" class="link_cafe">
+						<span class="article_info">
+							<strong class="tit_info">
+								<span class="txt_state txt_notice">공지</span><!--
+							--><span class="txt_detail">4.5th Anniversary 조기 도입 등 예정사항 안내</span>
+															</strong>
+							<span class="txt_info">
+																<span class="sr_only">작성자</span>
+								<span class="username">CM게이트</span>
+																<span class="sr_only">작성시간</span>
+								<span class="created_at">26.11.18</span>
+								<span class="sr_only">조회수</span>
+								<span class="view_count">7,675</span>
+							</span>
+						</span>
+					</a>
+										<a href="/umamusume-kor/Z4os/806/comments?" class="link_cmt">
+						<span class="sr_only">댓글수</span>
+						<span class="num_cmt">14</span>
+					</a>
+									</li>
+								<li class="cmt_on notice ">
+										<a href="/umamusume-kor/Z4os/804?" class="link_cafe">
+						<span class="article_info">
+							<strong class="tit_info">
+								<span class="txt_state txt_notice">공지</span><!--
+							--><span class="txt_detail">7th EVENT WORLD TOUR 「THE STAGE」서울, 요코하마 개최 시기 공개! </span>
+															</strong>
+							<span class="txt_info">
+																<span class="sr_only">작성자</span>
+								<span class="username">CM게이트</span>
+																<span class="sr_only">작성시간</span>
+								<span class="created_at">26.11.12</span>
+								<span class="sr_only">조회수</span>
+								<span class="view_count">5,040</span>
+							</span>
+						</span>
+					</a>
+										<a href="/umamusume-kor/Z4os/804/comments?" class="link_cmt">
+						<span class="sr_only">댓글수</span>
+						<span class="num_cmt">22</span>
+					</a>
+									</li>
+								<li class="cmt_on notice ">
+										<a href="/umamusume-kor/Z4os/790?" class="link_cafe">
+						<span class="article_info">
+							<strong class="tit_info">
+								<span class="txt_state txt_notice">공지</span><!--
+							--><span class="txt_detail">확인된 오류 현상 안내 (10월 30일(금) 12:04 수정)</span>
+															</strong>
+							<span class="txt_info">
+																<span class="sr_only">작성자</span>
+								<span class="username">CM게이트</span>
+																<span class="sr_only">작성시간</span>
+								<span class="created_at">26.08.27</span>
+								<span class="sr_only">조회수</span>
+								<span class="view_count">7,114</span>
+							</span>
+						</span>
+					</a>
+										<a href="/umamusume-kor/Z4os/790/comments?" class="link_cmt">
+						<span class="sr_only">댓글수</span>
+						<span class="num_cmt">3</span>
+					</a>
+									</li>
+								<li class="cmt_on notice ">
+										<a href="/umamusume-kor/Z4os/19?" class="link_cafe">
+						<span class="article_info">
+							<strong class="tit_info">
+								<span class="txt_state txt_notice">공지</span><!--
+							--><span class="txt_detail">비정상 결제 관련 안내</span>
+															</strong>
+							<span class="txt_info">
+																<span class="sr_only">작성자</span>
+								<span class="username">CM게이트</span>
+																<span class="sr_only">작성시간</span>
+								<span class="created_at">22.06.29</span>
+								<span class="sr_only">조회수</span>
+								<span class="view_count">62,237</span>
+							</span>
+						</span>
+					</a>
+										<a href="/umamusume-kor/Z4os/19/comments?" class="link_cmt">
+						<span class="sr_only">댓글수</span>
+						<span class="num_cmt">13</span>
+					</a>
+									</li>
+								<li class="cmt_on notice ">
+										<a href="/umamusume-kor/Z4os/6?" class="link_cafe">
+						<span class="article_info">
+							<strong class="tit_info">
+								<span class="txt_state txt_notice">공지</span><!--
+							--><span class="txt_detail">(추가) 우마무스메 프리티 더비 2차 창작 가이드라인 안내</span>
+															</strong>
+							<span class="txt_info">
+																<span class="sr_only">작성자</span>
+								<span class="username">CM게이트</span>
+																<span class="sr_only">작성시간</span>
+								<span class="created_at">22.06.20</span>
+								<span class="sr_only">조회수</span>
+								<span class="view_count">69,211</span>
+							</span>
+						</span>
+					</a>
+										<a href="/umamusume-kor/Z4os/6/comments?" class="link_cmt">
+						<span class="sr_only">댓글수</span>
+						<span class="num_cmt">6</span>
+					</a>
+									</li>
+							</ul>
+		</div>
+	</div>
+	
+				<div id="slideArticleList">
+					<ul class="list_cafe after_articles #article_area"></ul>
+				</div>
+			</div>
+				</article>
+	</div>
+
+		<footer id="daumFoot" class="d_foot">
+	<ul class="list_foot">
+		<li id="daumMinidaum"></li>
+		<li><a href="https://m.daum.net/site.daum?t__nil_footer=sitemap">전체보기</a></li>
+		<li><a href="https://cafe.daum.net/umamusume-kor/_c21_/bbs_list?grpid=1ZK1D&fldid=Z4os"
+			   onclick="Utils.goPcUrl('https://cafe.daum.net/umamusume-kor/_c21_/bbs_list?grpid=1ZK1D&fldid=Z4os'); return false;">PC화면</a></li>
+		<li><a href="https://search.daum.net/search?w=tot&amp;DA=BESE&amp;q=다음카페앱" id="footLinkApp">카페앱</a></li>
+		<li><a href="https://policy.daum.net/policy/info">서비스 약관</a></li>
+	</ul>
+	<ul class="list_foot">
+		<li><a href="https://policy.daum.net/policy/youthpolicy">청소년보호정책</a></li>
+		<li><a href="https://m.cafe.daum.net/_agreement?svc=webview">카페 이용 약관</a></li>
+		<li><a href="https://top.cafe.daum.net/_c21_/conflict">상거래피해구제신청</a></li>
+		<li><a href="https://policy.daum.net/policy/privacy"><strong>개인정보처리방침</strong></a></li>
+	</ul>
+	<small class="copr_info"><a href="https://daumcorp.com/" class="link_daumcorp">&copy; <b>Daum Corp.</b></a></small>
+</footer>
+
+<h2 class="sr_only">카페 검색</h2>
+
+    <div id="cafeSearchLayer" class="sch_wrap hide">
+        <div class="sch_inner_wrap">
+                                                <button type="button" id="btn_close_cafesearch" class="link_prev">
+                <span class="ico_table ico_prev">취소</span>
+            </button>
+            <form id="cafeSearchForm" action="/umamusume-kor/Z4os/search" class="inner_schall">
+                <fieldset>
+                    <legend class="sr_only">카페 검색어 입력폼</legend>
+                    <div class="box_search">
+                        <button type="submit" id="btn_search_cafesearch_top" class="search_top_btn">
+                            <span class="sr_only">검색</span>
+                            <span class="ico_table ico_search"></span>
+                        </button>
+                        <input type="hidden" id="return_url_value" name="r" value="" class="input_return_value">
+                        <input type="search" id="query_cafesearch" class="inp_sch tf_keyword" value="" name="query"
+                               title="검색어 입력"
+                               autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                               placeholder='현재 게시판 내용 검색'>
+                        <button type="button" id="btn_reset_cafesearch" class="search_reset_btn">
+                            <span class="ico_table ico_del">검색어 지우기</span>
+                        </button>
+                    </div>
+                </fieldset>
+            </form>
+        </div>
+    </div>
+
+
+<script>
+	document.domain = "daum.net"
+</script>
+<script src="//developers.kakao.com/sdk/js/kakao.min.js" charset="UTF-8"></script>
+<script src='//t1.daumcdn.net/cafe_cj/mobileweb/build/js/cafe_common-804546953d.min.js'></script>
+<script src='//t1.daumcdn.net/cafe_cj/mobileweb/build/js/cafe_board-db52c203ca.js'></script>
+<script src="https://t1.daumcdn.net/cssjs/slide/slide-1.2.13.standalone.min.js"></script>
+<script src="https://t1.daumcdn.net/cssjs/coco/coco-1.0.27.min.js"></script>
+<script src="//search1.daumcdn.net/search/suggest_pc/suggest-1.2.16.min.js" charset="utf-8"></script>
+<script src="//t1.daumcdn.net/axz_keditor/attachmap-viewer/attachmap.view.js"></script>
+<!--[if lte IE 8]>
+<script src="https://t1.daumcdn.net/cssjs/sizzle/sizzle-1.10.7.min.js"></script>
+<script src="https://t1.daumcdn.net/cssjs/JSON-js/fc535e9cc8/json2.min.js"></script>
+<![endif]-->
+<script>
+	// init coco library 
+	var initWeb2App = function () {
+		coco.configure = {
+			totalSearch: ["daumHead", "daumContent", "daumAd", "daumFoot", "realIssuWrap"],
+			navigation: {
+				type: "layer"
+			}
+		};
+		coco.start();
+	};
+
+	initWeb2App();
+
+	var svcParam = '';
+	var isMobileTop = '' === 'true' || 'umamusume-kor' === '';
+	var isArticleView = '' === 'true';
+
+	if (isMobileTop) {
+		CafeSearchController.init({
+			viewType: "search",
+			totalSearch: ["#daumHead", "#daumContent", "#mAside", "#daumFoot", "#footContent", "#realIssuWrap"],
+			searchId: "#btn_cafe_search",
+			searchFormId: '#cafeTopSearchForm',
+			layerId: "#cafeTopSearchLayer",
+			inputId: "#query_cafesearch_top",
+			resetId: "#btn_reset_cafesearch_top",
+			closeId: "#btn_close_cafesearch_top",
+			suggest: {
+				inputEl: 'query_cafesearch_top',
+				suggestBoxEl: 'suggest_box',
+				searchLayer: '#cafeTopSearchLayer',
+				searchForm: '#cafeTopSearchForm',
+				searchInnerLayer: '.sch_inner_wrap'
+			}
+		});
+	} else {
+		CafeSearchController.init({
+			viewType: "search",
+			totalSearch: ["#daumHead", "#daumContent", "#mAside", "#daumFoot", "#footContent", "#realIssuWrap"],
+			searchId: "#btn_cafe_search",
+			searchFormId: '#cafeSearchForm',
+			layerId: "#cafeSearchLayer",
+			inputId: "#query_cafesearch",
+			resetId: "#btn_reset_cafesearch",
+			closeId: "#btn_close_cafesearch"
+		});
+		VisitCafeManager.add('1ZK1D');
+	}
+
+	// 
+	var minidaum_options = {
+		disableTracker: true
+	};
+	if (isMobileTop) {
+		minidaum_options.returnUrl = 'https://m.cafe.daum.net/';
+	}
+</script>
+	
+<!-- 토스트, 스낵바 컨테이너 -->
+<div id="extra-info-viewer">
+	<div class="toast-container"></div>
+	<div class="snackbar-container"></div>
+</div>
+
+<script type="text/javascript" src="//t1.daumcdn.net/kas/static/ba.min.js"></script>
+<script src="https://go.daum.net/minidaum_mobile.daum" charset="utf-8" async></script>
+
+<aside id="gamecafe_regacy" style="display:none">
+	<script>
+				(function($){
+			var iframe = createIFrameElement({ frameId: '#temp', frameName: 'temp' });
+			iframe.srcdoc = '<p>just dummy</p>';
+			var interval = setInterval(function() {
+				if (hasCookie()) {
+					$('#gamecafe_regacy').append(iframe);
+					clearInterval(interval);
+				}
+			}, 200);
+
+			if (!hasCookie()) {
+				var img = new Image(1, 1);
+				img.onload = function() {};
+				img.src = 'https://webid.ad.daum.net/sync?v=0.0.1';
+				var date = new Date();
+				date.setTime(date.getTime() + 60 * 60 * 24 * 1000);
+				document.cookie = 'cafeDummy=dummy;expires=' + date.toUTCString();
+			}
+
+			function hasCookie() {
+				return document.cookie !== '';
+			}
+
+			function createIFrameElement(_ref2) {
+				var frameId = _ref2.frameId,
+					frameName = _ref2.frameName;
+
+				var el = document.createElement('IFRAME');
+
+				el.setAttribute('frameBorder', 0);
+				el.setAttribute('scrolling', 'no');
+				el.setAttribute('marginWidth', 0);
+				el.setAttribute('marginHeight', 0);
+				el.setAttribute('vSpace', 0);
+				el.setAttribute('hSpace', 0);
+				el.setAttribute('allowTransparency', 'true');
+				el.style.border = '0';
+
+				if (frameId) {
+					el.setAttribute('id', frameId);
+				}
+
+				if (frameName) {
+					el.setAttribute('name', frameName);
+				}
+
+				return el;
+			}
+		})(jQuery);
+	</script>
+</aside>
+	<div class="dimmed_layer dimmed_invite_layer" id="dimmed_invite_layer" style="display: none;" onclick="displayNoneInviteLayer();"></div>
+<div class="invite_layer" id="invite_layer" style="display: none;">
+	<div class="inner_layer">
+		<div class="layer_head">
+			<strong class="tit_popup">초대하기</strong>
+			<p class="txt_popup">초대 링크로 가입하면 가입 신청서 없이 <br> 바로 가입할 수 있습니다.</p>
+		</div>
+		<div class="layer_body">
+			<strong class="screen_out">sns 공유하기</strong>
+			<ul class="list_share2">
+				<li class="on">
+					<a href="javascript:" onclick="shareUsingKakaoTalk();" class="link_share" id="share2_talk">
+						<span class="ico_share ico_talk"></span>카카오톡 공유하기
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" onclick="showCopyLayer();" class="link_share" id="share2_link">
+						<span class="ico_share ico_link"></span>초대링크 복사하기
+					</a>
+				</li>
+				<li>
+					<a href="javascript:" onclick="sendSmsInviteLink();" class="link_share" id="share2_mms">
+						<span class="ico_share ico_mms"></span>문자로 공유하기
+					</a>
+				</li>
+			</ul>
+		</div>
+	</div>
+</div>
+
+<div class="copyurl_layer" id="copyurl_layer" style="display: none;">
+	<div class="innner_body">
+		<strong class="tit_copyurl">초대링크를 복사한 후<br>원하는 곳에 공유해보세요.</strong>
+		<div class="sns_copyurl">
+			<a href="javascript:" class="link_copyurl">
+				<span class="screen_out">현재페이지 URL복사</span>
+				<span class="txt_url" id="inviteLinkCopy"></span>
+				<span class="txt_copy" onclick="copyInviteLink();">URL복사</span>
+			</a>
+		</div>
+	</div>
+	<div class="popup_foot">
+		<a href="javascript:" class="btn_close" onclick="displayNoneInviteLayer();">
+			<span class="ico_close">닫기</span>
+		</a>
+	</div>
+</div>
+
+<div class="toast_popup" style="display: none;">
+	<div class="inner_popup">
+		<p class="txt_popup">복사되었습니다.</p>
+	</div>
+</div>
+
+<script>
+	Utils = Utils || {};
+	Utils.kakaoAPIKey = '53e566aa17534bc816eb1b5d8f7415ee';
+	Utils.kakaoAPIExtraKey = '290e3fe0b2d63e49088831bdbadb4fe5';
+
+	if (!Kakao.Share) {
+		Kakao.Share = Kakao.Link;
+	}
+</script>
+<script src='//t1.daumcdn.net/cafe_cj/mobileweb/build/js/invite-63d721f4ad.js'></script>
+</div>
+	<script src="//t1.daumcdn.net/cafe_cj/mobileweb/build/js/general_articles-12a4468383.min.js"></script>
+	<script>
+		var articles = [];
+																			articles.push({
+				dataid: 810,
+				fldid: "Z4os",
+				title: "12월 3일(목) 무점검 업데이트 안내",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/68e9543662bf5f209146d5adff8971c0653db8eb",
+				viewCount: Number("383"),
+				commentCount: Number("0"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "12:04",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: true,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000D4zzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 809,
+				fldid: "Z4os",
+				title: "우마무스메 프리티 더비 12월 스케줄",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/14f192b7cc1aacbfb30502a95e4978f56b3f4380",
+				viewCount: Number("5506"),
+				commentCount: Number("2"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.11.26",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000D3zzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 808,
+				fldid: "Z4os",
+				title: "11월 25일(수) 임시 점검 안내 [완료]",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/235db7cdc2624312f7669d8c456998d795a2faf9",
+				viewCount: Number("4275"),
+				commentCount: Number("3"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.11.24",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000D2zzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 807,
+				fldid: "Z4os",
+				title: "11월 19일(목) PHP 보안 취약점 대응을 위한 임시 점검 안내 [완료]",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/fdb8a76d5ba61da53b34f195ba51e2c275223f43",
+				viewCount: Number("6476"),
+				commentCount: Number("14"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.11.19",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000D1zzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 806,
+				fldid: "Z4os",
+				title: "4.5th Anniversary 조기 도입 등 예정사항 안내",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/acc7dae4c4c08e2e4bbcf7314cb5157fb6083d98",
+				viewCount: Number("7675"),
+				commentCount: Number("14"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.11.18",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "CM소식",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000D0zzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 805,
+				fldid: "Z4os",
+				title: "11월 19일(목) 점검 안내 [완료]",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/28b47bb63ff3d1e58ea3f8c806eb966a52bb64cf",
+				viewCount: Number("4510"),
+				commentCount: Number("1"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.11.17",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Czzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 804,
+				fldid: "Z4os",
+				title: "7th EVENT WORLD TOUR 「THE STAGE」서울, 요코하마 개최 시기 공개! ",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/251cc0f63b0ed181dc60b351d95844d2fd94fc36",
+				viewCount: Number("5040"),
+				commentCount: Number("22"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.11.12",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "CM소식",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Cyzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 803,
+				fldid: "Z4os",
+				title: "11월 11일(수) 임시 점검 안내 [완료]",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/5d5dcca355c304aa10d9217aeffc17eb4c04e5f1",
+				viewCount: Number("3696"),
+				commentCount: Number("3"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.11.10",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Cxzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 802,
+				fldid: "Z4os",
+				title: "무인 야호~! 🏝️ 당첨자 안내",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/4c7aadf5646288a2dc1157c606d9680de2996a23",
+				viewCount: Number("2637"),
+				commentCount: Number("11"),
+				writerNickname: "CM캐럿",
+				articleElapsedTime: "26.11.09",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "당첨 안내",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Cwzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 801,
+				fldid: "Z4os",
+				title: "11월 10일(화) 점검 안내",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/f82ed4fe796a6cf30a5990511dd79aa72e3d8acf",
+				viewCount: Number("4705"),
+				commentCount: Number("1"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.11.06",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Cvzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 800,
+				fldid: "Z4os",
+				title: "트레이닝 패스 갱신 안내",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/c4bb9a65fe19ee95f8a70d8c95a07d68306f5c72",
+				viewCount: Number("2267"),
+				commentCount: Number("0"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.11.05",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Cuzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 799,
+				fldid: "Z4os",
+				title: "(수정) 우마무스메 프리티 더비 11월 스케줄",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/40051c3c7f05fd55d0b9221c1fc17bb7f31f80d3",
+				viewCount: Number("9279"),
+				commentCount: Number("0"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.10.29",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Ctzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 798,
+				fldid: "Z4os",
+				title: "10월 30일(금) 무점검 업데이트 안내 [완료]",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/306f01eb0dec749ddd94672a9c611f6a31f107fc",
+				viewCount: Number("3125"),
+				commentCount: Number("1"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.10.28",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Cszzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 797,
+				fldid: "Z4os",
+				title: "10월 21일(수) PHP 보안 취약점 대응을 위한 임시 점검 안내 [완료]",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/ec5efe36279cab91cb74167a5a7ef08a67bf1be4",
+				viewCount: Number("10362"),
+				commentCount: Number("18"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.10.21",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Crzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 796,
+				fldid: "Z4os",
+				title: "제4 회 트레이너 요리 콘테스트🍱 당첨자 안내",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/3a9290f43510c370c3a15c0378d9b681a3caa342",
+				viewCount: Number("2379"),
+				commentCount: Number("17"),
+				writerNickname: "CM캐럿",
+				articleElapsedTime: "26.10.20",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "당첨 안내",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Cqzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 795,
+				fldid: "Z4os",
+				title: "(추가 안내) [5~6주 차] 콜라보 카페 방문 후기 이벤트☕ 당첨자 안내",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/e4605f6878f8bba66b5cf5961ada213db89e29c2",
+				viewCount: Number("3636"),
+				commentCount: Number("10"),
+				writerNickname: "CM캐럿",
+				articleElapsedTime: "26.10.20",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "당첨 안내",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Cpzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 794,
+				fldid: "Z4os",
+				title: "10월 19일(월) 임시 점검 안내 [완료]",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/9db337560aaad03f512b30cd4ba9677b9332f533",
+				viewCount: Number("4266"),
+				commentCount: Number("2"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.10.19",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Cozzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 793,
+				fldid: "Z4os",
+				title: "트레이너 기능 시험 내 랭킹이 집계 중으로 표기되는 현상 안내 [정상화]",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/9a58302db9a7f025e4f09e592b7c12d481248518",
+				viewCount: Number("2130"),
+				commentCount: Number("3"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.10.17",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Cnzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 791,
+				fldid: "Z4os",
+				title: "10월 16일(금) 점검 안내 [완료]",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/dc2ddae0175a8d8ba5fccadc401123a381486948",
+				viewCount: Number("7006"),
+				commentCount: Number("4"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.10.14",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Clzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+																			articles.push({
+				dataid: 790,
+				fldid: "Z4os",
+				title: "확인된 오류 현상 안내 (10월 30일(금) 12:04 수정)",
+				thumbnailImageUrl: "https://img1.kakaocdn.net/thumb/C52x52/?fname=https://t1.daumcdn.net/cafeattach/1ZK1D/78c2b753400991fa155e89656944b50aaa5af429",
+				viewCount: Number("7114"),
+				commentCount: Number("3"),
+				writerNickname: "CM게이트",
+				articleElapsedTime: "26.08.27",
+				hasMovie: false,
+				hasParentArticle:  false,
+				articleWriter:  false,
+				newArticle: false,
+				headCont: "공지사항",
+				escrow:  false,
+				hasSoldItem:  false,
+				bbsDepth: "000Ckzzzzzzzzzzzzzzzzzzzzzzzzz"
+			});
+				window.initGeneralArticles(document.querySelector('.after_articles'), {
+			grpId: '1ZK1D',
+			grpCode: 'umamusume-kor',
+			fldId: 'Z4os',
+			pageSize: '20' || 20,
+			initialArticles: articles,
+			bannerAdUnitId: CAFEAPP.IS_GAMECAFE == 'false' ? 'DAN-S4tqZa8f3dJuZZWA' : ''
+		});
+
+		boardManage.setBoardRefreshEvent();
+	</script>
+<script src="//t1.kakaocdn.net/tiara/js/v1/tiara-1.2.0.min.js"></script>
+<script src="//t1.daumcdn.net/cafe_cj/mobileweb/build/js/cafe-tiara-9851bcc4fb.min.js"></script>
+<script>
+	window.registerTiara('generalArticleList');
+</script>
+</body>
+</html>
+

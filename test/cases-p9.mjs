@@ -688,12 +688,17 @@ export default async function run() {
 		check("偏好序只作用于卡池侧：活动候选**顺序与旧版逐字相同**（= 列表原序，不做偏好排序）",
 			JSON.stringify(umaCnCandidatesOf(SYNTH, "event").map((x) => x.id)) === JSON.stringify([4, 7, 8]),
 			JSON.stringify(umaCnCandidatesOf(SYNTH, "event").map((x) => x.id)));
-		check("候选窗口仍是 list.slice(0, 8)（最多抓同样多的详情，不扩请求面）",
-			umaCnCandidatesOf(SYNTH.concat([{ id: 9, title: "养成优俊少女&协助卡新登场！精选招募开放！" }]), "gacha")
-				.every((x) => x.id !== 9),
+		// ⚠️ 2026-12-01 行为变更（已登记，见下面 P9-5c）：候选窗口从「先 slice(0, 8) 再分流」改为
+		//   「先按本侧分流 + 黑名单 + 偏好序，再按**本侧候选计数**截到 8 条」——理由：单一 feed 是
+		//   卡池/活动混排，活动公告一多就把卡池公告挤出前 8 条。逐字证明：本段只有下面这两条预期值变了，
+		//   其余（SYNTH 的偏好序 / 活动侧顺序 / 真夹具请求记账）一条未动。
+		check("候选按**本侧**计数截断到 8 条：第 9 条卡池公告也能进候选（旧版先 slice 会漏 —— 反向守卫）",
+			JSON.stringify(umaCnCandidatesOf(SYNTH.concat([{ id: 9, title: "养成优俊少女&协助卡新登场！精选招募开放！" }]), "gacha").map((x) => x.id))
+				=== JSON.stringify([5, 6, 9, 2, 3]),
 			JSON.stringify(umaCnCandidatesOf(SYNTH.concat([{ id: 9, title: "养成优俊少女&协助卡新登场！精选招募开放！" }]), "gacha").map((x) => x.id)));
-		check("真夹具偏好序：11-18 列表窗口内**只剩 18596 一个卡池候选**（18598 免费活动被黑名单剔除、18591 预告在窗口外）",
-			JSON.stringify(umaCnCandidatesOf(list1118, "gacha").map((x) => x.id)) === JSON.stringify([18596]),
+		check("真夹具偏好序（2026-11-18）：候选 = [18596, 18591, 18590, 18576, 18551, 18536, 18521, 18516]（18598 免费活动被黑名单剔除）",
+			JSON.stringify(umaCnCandidatesOf(list1118, "gacha").map((x) => x.id))
+				=== JSON.stringify([18596, 18591, 18590, 18576, 18551, 18536, 18521, 18516]),
 			JSON.stringify(umaCnCandidatesOf(list1118, "gacha").map((x) => [x.id, x.title])));
 		check("偏好档位：标题含「新登场|精选招募」= 0，其余 = 1",
 			umaGachaTitleRank("养成优俊少女&协助卡新登场！精选招募开放！") === 0
@@ -770,6 +775,120 @@ export default async function run() {
 		check("示例段（`例` 单独成段）**不成为下一段的 prevLabel**（裸窗口段标签留空 → 「（无标签）」而不是「例」）",
 			exItems.length === 1 && exItems[0].label === "" && exItems[0].name === "（无标签）",
 			JSON.stringify(exItems.map((x) => [x.label, x.name, x.raw])));
+	}
+	//#endregion
+
+	//#region P9-5c 闪耀优俊少女 卡池侧：候选窗口按**本侧**计数截断（2026-12-01 修）
+	// 现场（真夹具 `uma-cn-list-202612`，抓取时刻 2026-12-01T08:47:53.708Z = 16:47 +08，第一页 50 条）：
+	//   前 8 条混排公告里**只有第 2 条**是卡池，且它是「【预告】…即将开放」——
+	//   正文窗口 `12/2 12:00 ～ 12/14 11:59` 尚未开始；
+	//   在期卡池「养成优俊少女新登场！自定义精选 协助卡招募同时开放中！」
+	//   （正文 `11/23 12:00 ～ 12/3 11:59`）在列表**第 10 条** ⇒ 旧版先 `slice(0, 8)` 再分流
+	//   ⇒ 卡池候选只剩那条预告 ⇒ 卡池侧 null（同一刻活动侧正常）。
+	// 修法：卡池候选先在**整页**分流（黑名单 + 偏好序不变），再按本侧候选计数截到 DETAIL_LIMIT ——
+	//   详情请求上限不变（本现场 2 篇：预告 + 在期池）。
+	// 反向证明（AGENTS §6）：把源里改成「先 slice 再分流」，本节 ②③ 两条主断言必红
+	//   （候选里没有 18626 / 抓取器返回 null）。
+	section("P9-5c 闪耀优俊少女 卡池侧：候选窗口按本侧计数截断（真夹具 2026-12-01）+ 反向守卫");
+	{
+		const META_1201 = meta("uma-cn-list-202612/response.txt");
+		const NOW_1201 = Date.parse(META_1201.capturedAt);
+		const list1201 = parseBiligameList(fixtureJson("uma-cn-list-202612/response.txt"));
+		const D18651 = biligameDetailUrl(UMA_CN_LIST_URL, 18651);
+		const D18626 = biligameDetailUrl(UMA_CN_LIST_URL, 18626);
+		const D18652 = biligameDetailUrl(UMA_CN_LIST_URL, 18652);
+
+		// ── ⓪ 夹具守卫：四份都是真抓、url 与解析器实际请求的地址逐字一致 ──
+		check("真夹具 2026-12-01：50 条 + meta.url 就是注册表里的列表地址 / status=200 / capturedAt=16:47 +08",
+			list1201.length === 50 && META_1201.url === UMA_CN_LIST_URL && META_1201.status === 200
+			&& META_1201.capturedAt === "2026-12-01T08:47:53.708Z",
+			JSON.stringify([list1201.length, META_1201.url, META_1201.capturedAt]));
+		check("详情夹具的 meta.url = biligameDetailUrl(列表 URL, id)（逐字一致，否则夹具命中不到）",
+			meta("uma-cn-d18651/response.txt").url === D18651
+			&& meta("uma-cn-d18626/response.txt").url === D18626
+			&& meta("uma-cn-d18652/response.txt").url === D18652,
+			JSON.stringify([meta("uma-cn-d18651/response.txt").url, meta("uma-cn-d18626/response.txt").url]));
+
+		// ── ① 反向守卫：旧的「前 8 条再分流」窗口在这个现场确实只剩一条**未开始**的预告 ──
+		const oldWindow = list1201.slice(0, 8).filter((x) => classifyUmaCnTitle(x.title) === "gacha");
+		const hint18651 = sourceWallParts(list1201.find((x) => x.id === 18651).dateTs, TZ);
+		const d18651 = parseUmaCnAnnouncement(fixtureJson("uma-cn-d18651/response.txt").data.content, TZ, hint18651);
+		check("旧的「前 8 条再分流」窗口只剩 18651（【预告】），且它没有任何覆盖 now 的窗口 ⇒ 旧版必 null",
+			JSON.stringify(oldWindow.map((x) => x.id)) === JSON.stringify([18651])
+			&& d18651.items.length === 1 && d18651.items.every((x) => x.startTs > NOW_1201),
+			JSON.stringify([oldWindow.map((x) => x.id), d18651.items.map((x) => [x.raw, x.startTs > NOW_1201])]));
+
+		// ── ② 新口径：整页分流 → 黑名单 + 偏好序 → 按本侧计数截 8 条；在期卡池 18626 进候选 ──
+		const cands1201 = umaCnCandidatesOf(list1201, "gacha");
+		check("新候选 = [18651, 18626, 18625, 18596, 18591, 18590, 18576, 18551]（偏好序在前，截 8 条）",
+			JSON.stringify(cands1201.map((x) => x.id)) === JSON.stringify([18651, 18626, 18625, 18596, 18591, 18590, 18576, 18551]),
+			JSON.stringify(cands1201.map((x) => [x.id, x.title])));
+		check("在期卡池 18626 在列表第 10 条（索引 ≥ 8）却进了候选 —— 旧窗口会漏掉它（反向守卫）",
+			cands1201.some((x) => x.id === 18626) && list1201.findIndex((x) => x.id === 18626) >= 8,
+			String(list1201.findIndex((x) => x.id === 18626)));
+		const manyGacha = Array.from({ length: 12 }, (_, i) => ({ id: 1000 + i, title: `选定${i} 协助卡招募开放！` }));
+		check("候选上限仍是 DETAIL_LIMIT(8) 条（按本侧计数截断；活动侧不受影响）",
+			umaCnCandidatesOf(manyGacha, "gacha").length === 8 && umaCnCandidatesOf(manyGacha, "event").length === 0,
+			JSON.stringify([umaCnCandidatesOf(manyGacha, "gacha").length, umaCnCandidatesOf(manyGacha, "event").length]));
+
+		// ── ③ 抓取器（同一 now）：卡池侧出在期池，活动侧行为不变 ──
+		const seen = [];
+		const normUrl = (u) => String(u).replace(/[?&]origin=\*/, "");
+		T.setCoreEnv({
+			transport: {
+				async fetchRaw(u) { seen.push(normUrl(u)); throw new Error("不该直连：" + u); },
+				async fetchViaProxy(u) {
+					const t = normUrl(u);
+					seen.push(t);
+					if (t === UMA_CN_LIST_URL) return fixtureText("uma-cn-list-202612/response.txt");
+					if (t === D18651) return fixtureText("uma-cn-d18651/response.txt");
+					if (t === D18626) return fixtureText("uma-cn-d18626/response.txt");
+					if (t === D18652) return fixtureText("uma-cn-d18652/response.txt");
+					throw new Error("proxy-bad:404 " + u);
+				}
+			},
+			timer: { setTimeout, clearTimeout }
+		});
+		try {
+			const g1201 = await grab(() => gachaUmaCnOfficial(UMA_CN_LIST_URL, undefined, TZ, NOW_1201));
+			check("卡池抓取成功且非 null（修复前=null）", g1201.ok && g1201.data !== null, g1201.err || "null");
+			assertContract("闪耀优俊少女 12-01", "gacha", g1201.ok ? g1201.data : null);
+			check("外显 = 「养成优俊少女新登场！自定义精选 协助卡招募同时」(18626 去尾) / 11-23 12:00 ~ 12-03 11:59",
+				g1201.ok && g1201.data && g1201.data.banner === "养成优俊少女新登场！自定义精选 协助卡招募同时"
+				&& g1201.data.bannerDates === "11-23 12:00 ~ 12-03 11:59"
+				&& g1201.data.bannerDatesRaw === "11/23 12:00 ～ 12/3 11:59",
+				JSON.stringify(g1201.ok && g1201.data && [g1201.data.banner, g1201.data.bannerDates, g1201.data.bannerDatesRaw]));
+			check("绝对时刻 = 2026-11-23T04:00Z ~ 2026-12-03T03:59Z（tz=Asia/Shanghai）",
+				g1201.ok && g1201.data && g1201.data.startTs === sourceInstant(2026, 11, 23, 12, 0, TZ)
+				&& g1201.data.endTs === sourceInstant(2026, 12, 3, 11, 59, TZ),
+				JSON.stringify(g1201.ok && g1201.data && [g1201.data.startTs, g1201.data.endTs]));
+			check("UP 角色 = 优秀素质（正文 ★★★ 行；与 Bwiki 备选源当期池一致）",
+				g1201.ok && g1201.data && g1201.data.roles === "优秀素质",
+				JSON.stringify(g1201.ok && g1201.data && g1201.data.roles));
+			check("gacha 数组 / 悬停：同窗口的 2 条期间折叠成 1 条（角色带上，档期只在末尾写一遍）",
+				g1201.ok && g1201.data && g1201.data.gacha.length === 1
+				&& g1201.data.gacha[0].startTs === g1201.data.startTs
+				&& g1201.data.gacha[0].roles.join("、") === "优秀素质"
+				&& (g1201.data.bannerHover || "") === "开放期间：优秀素质\n角色剧情开放期间：优秀素质\n11-23 12:00 ~ 12-03 11:59",
+				JSON.stringify(g1201.ok && g1201.data && [g1201.data.gacha.length, g1201.data.bannerHover]));
+			check("详情只请求 18651（预告未开始）→ 18626（在期池）；活动公告一条都没抓（≤8 篇上限内）",
+				JSON.stringify(seen) === JSON.stringify([UMA_CN_LIST_URL, D18651, D18626]),
+				JSON.stringify(seen));
+
+			const e1201 = await grab(() => eventsUmaCnOfficial(UMA_CN_LIST_URL, undefined, TZ, NOW_1201));
+			check("**活动侧行为不变**：同一夹具同一时刻仍 = 「“养成奖励”碎片追加活动」/ 12-01 05:00 ~ 12-03 04:59",
+				e1201.ok && e1201.data && e1201.data.event === "“养成奖励”碎片追加活动"
+				&& e1201.data.eventDates === "12-01 05:00 ~ 12-03 04:59"
+				&& e1201.data.eventDatesRaw === "12/1 5:00 ～ 12/3 4:59",
+				JSON.stringify(e1201.ok && e1201.data && [e1201.data.event, e1201.data.eventDates]));
+
+			// ── ④ 反向守卫：所有候选窗口都不覆盖 now 时仍如实 null（不硬凑）──
+			const gLate = await grab(() => gachaUmaCnOfficial(UMA_CN_LIST_URL, undefined, TZ, sourceInstant(2026, 12, 20, 12, 0, TZ)));
+			check("now=2026-12-20（候选公告全部过期）→ null（未公布），不硬凑",
+				gLate.ok && gLate.data === null, gLate.err || JSON.stringify(gLate.data && gLate.data.banner));
+		} finally {
+			useFixtures(OVERRIDES);   // 还原（后续 section 只用本批夹具）
+		}
 	}
 	//#endregion
 

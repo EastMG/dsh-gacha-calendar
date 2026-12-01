@@ -311,6 +311,9 @@ export default async function runUmaTw() {
 //   ⑤ 引擎整轮：两侧**共用同一份载荷**（同 URL + 载荷带 `event`）⇒ 仍然只有 2 次请求；
 //   ⑥ 反向证明：抹掉日期锚点 ⇒ 一条都进不了外显；`{}` / 空 HTML ⇒ **抛错**（不是 nomatch）；
 //      跨年 / 带年份 / 池类型剥离 / 角色小节 各一条反证。
+//   ⑦ 跨月当期池（2026-12-01 修复）：看板置顶只剩 12 月帖时，从**页尾内联 articles 索引**找上一月帖，
+//      只补卡池侧 ⇒ 3 次请求选出 11-19 12:00 ~ 12-03 11:59 的当期池；附三条反向守卫
+//      （bug 现场 null / 抹掉索引 ⇒ 回到 null / 上一月帖失败 ⇒ 降级不 down）与去重键反证。
 //
 // 时间断言一律写 `Date.UTC(...)` 手算的绝对毫秒（源站 tz = UTC+9）：
 // UTC 与 +08 两道门禁跑的是**同一份期望值**，不存在"本机时区对了才绿"。
@@ -583,6 +586,165 @@ export async function runUmaKr() {
 			!!badRec.gachaFail && badRec.gachaFail.kind === "down" && !!badRec.gachaFail.reason,
 			JSON.stringify([badRec.gachaFail, badRec.eventFail]));
 	}
+
+	// ════════════════════════════════════════════════════════════════════════════
+	section("赛马娘·韩服 ⑦：跨月当期池（2026-12-01 修复：最新 12 月帖 + 上一月 11 月帖，只补卡池侧）");
+	// ── 本段守什么 ──
+	//   ① 看板置顶列表 7 条里只有 12 月帖 809（11 月帖 799 已撤下置顶槽，**只在页尾 articles 索引里**）
+	//      ⇒ 「上一月帖」只能从索引找（同一份列表响应内，不多发请求）；
+	//   ② bug 现场反证：只看 12 月帖 ⇒ 4 个卡池块全部 12-03 起，12-01 的当期池 = `null`；
+	//   ③ 修复后整轮 **3 次请求**（看板 → 809 → 799）选出的当期池 = 11-19 12:00 ~ 12-03 11:59
+	//      （池名/档期/原文逐字）；活动侧**口径不动**（仍只用 12 月帖，4 条，不含 11 月帖的 서머 데이즈）；
+	//   ④ 反向守卫 A：把看板夹具里 799 那条索引抹掉 ⇒ 只发 2 次请求、当期池回到 `null`（nomatch 不是 down）
+	//      —— 证明"能选出来"真的是合并逻辑在起作用，不是夹具自带；
+	//   ⑤ 反向守卫 B：上一月帖抓取失败 ⇒ 降级为只用最新帖、整侧**不判 down**（最新帖失败才抛）；
+	//   ⑥ 去重键 = 块标题 + 两端时刻（同一份重复喂不增条；同名不同窗不误并）。
+	{
+		// 真夹具：2026-12-01 16:2x +08 抓（跨月现场）
+		// ⚠️ 这三份**不登记 test/map.json**（与 cases-batch4 的 1126 列表同一处置）：
+		//     · 809/799 是**每月会换的文章 id**，不是生产链路的固定 URL（fetcher 也不写死），
+		//       登记进共享 map 只会让"夹具 = 某个固定地址"的假象扩散；
+		//     · 看板 URL 已被既有 `uma-kr-list`（11-14 快照）占用，这里按"用例显式 override"取 12-01 快照
+		//       （`fixtureBody(url, overrides)`），两份快照都保留、互不覆盖。
+		const LIST_NEW = KK.UMA_KR_BOARD_URL;
+		const ART_809 = LIST_NEW + "/809";
+		const MAP_NEW = {
+			[LIST_NEW]: "uma-kr-list-202612/response.txt",
+			[ART_809]: "uma-kr-schedule-202612/response.txt",
+			[ART_URL]: "uma-kr-schedule/response.txt"                     // 11 月帖：沿用既有真夹具
+		};
+		const FILES = {
+			[LIST_NEW]: fixtureBody(LIST_NEW, MAP_NEW),
+			[ART_809]: fixtureBody(ART_809, MAP_NEW),
+			[ART_URL]: fixtureBody(ART_URL, MAP_NEW)
+		};
+		const NOW_MONTH = Date.parse("2026-12-01T17:26:00+09:00");        // 夹具抓取时刻（KST）
+		const BANNER_1119 = "픽업 프리티 더비 뽑기 & 픽업 서포트 카드 뽑기（[맑은 섬에 핀 아름다운 꽃] 사토노 크라운、[잔잔한 여름의 네이비 드롭] 슈발 그랑）";
+
+		// ① 看板：置顶 7 条（无 799）+ 页尾索引 20 条（有 799）
+		const noticesNew = KK.umaKrNoticesOf(FILES[LIST_NEW]);
+		const rowNew = KK.umaKrScheduleRowOf(noticesNew);
+		const indexNew = KK.umaKrArticleIndexOf(FILES[LIST_NEW]);
+		check("12-01 看板：置顶 7 条，最新帖 = 12 月帖 809「우마무스메 프리티 더비 12월 스케줄」",
+			noticesNew.length === 7 && !!rowNew && rowNew.id === "809" && rowNew.board === "Z4os"
+			&& rowNew.title === "우마무스메 프리티 더비 12월 스케줄",
+			JSON.stringify([noticesNew.length, rowNew]));
+		check("12-01 看板：11 月帖 799 已不在置顶列表（跨月后被撤下置顶槽）",
+			!noticesNew.some((n) => n.id === "799"), JSON.stringify(noticesNew.map((n) => n.id)));
+		check("页尾内联 articles 索引 = 20 条（最新在前），含 809 与 799",
+			indexNew.length === 20 && indexNew[0].id === "810" && indexNew.some((r) => r.id === "809")
+			&& indexNew.some((r) => r.id === "799"),
+			JSON.stringify(indexNew.map((r) => r.id)));
+		const prevNew = KK.umaKrPreviousScheduleRowOf(FILES[LIST_NEW], rowNew);
+		check("上一月日程帖 = 索引里比 809 更旧的最近一条日程稿 ⇒ 799「(수정) … 11월 스케줄」",
+			!!prevNew && prevNew.id === "799" && prevNew.board === "Z4os"
+			&& prevNew.title === "(수정) 우마무스메 프리티 더비 11월 스케줄",
+			JSON.stringify(prevNew));
+
+		// ② bug 现场反证：只看 12 月帖时 12-01 的当期池确实为空（4 个卡池块全是 12-03 起的未来池）
+		const g809 = KK.umaKrItemsOf(KK.umaKrBlocksOf(FILES[ART_809]), "gacha", TZK, KK.umaKrHintOf(FILES[ART_809]));
+		check("反向守卫（bug 现场）：只看 12 月帖 ⇒ 4 个卡池块 / 12-01 当期池 = null",
+			g809.length === 4 && KK.umaKrPayloadOf(g809, "gacha", TZK, NOW_MONTH) === null,
+			JSON.stringify([g809.length, g809.map((x) => x.display)]));
+
+		// ③ 修复后整轮：3 次请求（看板 → 809 → 799），卡池侧选出跨月当期池；活动侧不变
+		const sinkFixed = [];
+		const eFixed = createEngine({
+			transport: makeKrFilesTransport(sinkFixed, FILES),
+			storage: makeKrStore(),
+			now: () => NOW_MONTH,
+			timer: { setTimeout, clearTimeout }
+		});
+		const recFixed = (await eFixed.refresh()).games["uma-kr"] || {};
+		const krFixed = krCallsOf(sinkFixed);
+		check("修复后整轮 = 3 次请求：看板 → 最新帖 809 → 上一月帖 799",
+			krFixed.length === 3 && krFixed[0].url === LIST_NEW && krFixed[1].url === ART_809 && krFixed[2].url === ART_URL,
+			JSON.stringify(krFixed.map((x) => x.url)));
+		check("3 次都走宿主代理（源站没有 ACAO）", krFixed.length === 3 && krFixed.every((x) => x.via === "proxy"),
+			JSON.stringify(krFixed.map((x) => x.via)));
+		check("两侧都不 fail（12-01：卡池 = 跨月补全的 11-19 池 / 活动 = 12 月帖当期）",
+			recFixed.gachaFail == null && recFixed.eventFail == null,
+			JSON.stringify([recFixed.gachaFail, recFixed.eventFail]));
+		check("卡池外显 = 11-19 池（池类型 + 角色名逐字）",
+			recFixed.banner === BANNER_1119, JSON.stringify(recFixed.banner));
+		check("卡池档期 = `11-19 12:00 ~ 12-03 11:59` / 原文 = 11 月帖韩文原句",
+			recFixed.bannerDates === "11-19 12:00 ~ 12-03 11:59"
+			&& recFixed.bannerDatesRaw === "11월 19일(목) 12:00 ~ 12월 3일(목) 11:59",
+			JSON.stringify([recFixed.bannerDates, recFixed.bannerDatesRaw]));
+		check("`gacha[]` 1 条（12-03 起的那口池还没开始，不进在期数组）",
+			Array.isArray(recFixed.gacha) && recFixed.gacha.length === 1 && recFixed.gacha[0].title === BANNER_1119,
+			JSON.stringify(recFixed.gacha && recFixed.gacha.map((x) => x.title)));
+		check("活动侧口径不动：外显仍是 12 月帖的 가을의 GI 캠페인 제3 탄（12-01 12:00 ~ 12-08 04:59）",
+			recFixed.event === "가을의 GI 캠페인 제3 탄" && recFixed.eventDates === "12-01 12:00 ~ 12-08 04:59",
+			JSON.stringify([recFixed.event, recFixed.eventDates]));
+		check("**反向证明**（活动侧不合并）：`events[]` 4 条、不含 11 月帖里仍在期的 서머 데이즈",
+			Array.isArray(recFixed.events) && recFixed.events.length === 4
+			&& !recFixed.events.some((x) => /서머 데이즈/.test(x.title)),
+			JSON.stringify(recFixed.events && recFixed.events.map((x) => x.title)));
+
+		// ④ 反向守卫 A：抹掉索引里的 799 ⇒ 上一月帖找不到（只发 2 次请求），当期池回到 null = 原 bug 现场
+		const boardOnlyDec = FILES[LIST_NEW].split(/(?=articles\.push\()/)
+			.filter((chunk) => !/dataid:\s*799,/.test(chunk)).join("");
+		const rowStripped = KK.umaKrScheduleRowOf(KK.umaKrNoticesOf(boardOnlyDec));
+		check("反向守卫 A：抹掉 799 那条索引后，上一月帖 = null（索引里没有更旧的日程稿）",
+			KK.umaKrArticleIndexOf(boardOnlyDec).length === 19
+			&& KK.umaKrPreviousScheduleRowOf(boardOnlyDec, rowStripped) === null,
+			JSON.stringify([KK.umaKrArticleIndexOf(boardOnlyDec).length, KK.umaKrPreviousScheduleRowOf(boardOnlyDec, rowStripped)]));
+		const sinkOnly = [];
+		const eOnly = createEngine({
+			transport: makeKrFilesTransport(sinkOnly, Object.assign({}, FILES, { [LIST_NEW]: boardOnlyDec })),
+			storage: makeKrStore(),
+			now: () => NOW_MONTH,
+			timer: { setTimeout, clearTimeout }
+		});
+		const recOnly = (await eOnly.refresh()).games["uma-kr"] || {};
+		check("反向守卫 A：只剩 12 月帖 ⇒ 2 次请求 / 卡池侧 nomatch（不是 down）/ 活动侧照常",
+			krCallsOf(sinkOnly).length === 2
+			&& !!recOnly.gachaFail && recOnly.gachaFail.kind === "nomatch"
+			&& !recOnly.banner && !recOnly.bannerDates
+			&& recOnly.eventFail == null && recOnly.event === "가을의 GI 캠페인 제3 탄",
+			JSON.stringify([krCallsOf(sinkOnly).map((x) => x.url), recOnly.gachaFail, recOnly.banner, recOnly.bannerDates, recOnly.eventFail, recOnly.event]));
+
+		// ⑤ 反向守卫 B：上一月帖抓取失败 ⇒ 降级只用最新帖，**不把整侧判 down**
+		const sinkPrevFail = [];
+		const ePrevFail = createEngine({
+			transport: makeKrFilesTransport(sinkPrevFail, FILES, { failUrls: [ART_URL] }),
+			storage: makeKrStore(),
+			now: () => NOW_MONTH,
+			timer: { setTimeout, clearTimeout }
+		});
+		const recPrevFail = (await ePrevFail.refresh()).games["uma-kr"] || {};
+		check("反向守卫 B：上一月帖抓取失败 ⇒ 仍是 3 次请求、卡池 nomatch、整侧不 down、活动照常",
+			krCallsOf(sinkPrevFail).length === 3
+			&& !!recPrevFail.gachaFail && recPrevFail.gachaFail.kind === "nomatch"
+			&& recPrevFail.eventFail == null && recPrevFail.event === "가을의 GI 캠페인 제3 탄",
+			JSON.stringify([krCallsOf(sinkPrevFail).length, recPrevFail.gachaFail, recPrevFail.eventFail, recPrevFail.event]));
+
+		// ⑥ 去重键 = 块标题 + 两端时刻
+		const g799 = KK.umaKrItemsOf(KK.umaKrBlocksOf(ART_BODY), "gacha", TZK, HINT);
+		check("去重：同一份 11 月帖卡池条目重复喂两次，条数不变（键 = 块标题 + 两端时刻）",
+			g799.length === 2 && KK.umaKrMergeItems(g799, g799).length === 2,
+			JSON.stringify(KK.umaKrMergeItems(g799, g799).map((x) => x.display)));
+		check("去重：同名不同窗（块标题相同、endTs 不同）**不**误并",
+			KK.umaKrMergeItems(
+				[{ key: "같은 제목", startTs: 1, endTs: 2 }],
+				[{ key: "같은 제목", startTs: 1, endTs: 3 }]
+			).length === 2,
+			JSON.stringify(KK.umaKrMergeItems(
+				[{ key: "같은 제목", startTs: 1, endTs: 2 }],
+				[{ key: "같은 제목", startTs: 1, endTs: 3 }]
+			)));
+
+		// ⑦ 交棒：12-03 12:00 跨月池结束后，合并后的载荷不能还留着上一月的池
+		const mergedItems = KK.umaKrMergeItems(g809, g799);
+		const afterHandoff = KK.umaKrPayloadOf(mergedItems, "gacha", TZK, Date.parse("2026-12-03T12:00:00+09:00"));
+		check("交棒：12-03 12:00 起外显换 12 月帖第一口池（`12-03 12:00 ~ 12-13 11:59`），旧池不残留",
+			!!afterHandoff
+			&& afterHandoff.banner === "픽업 프리티 더비 뽑기 & 4.5th Anniv. 셀렉트 픽업 서포트 카드 뽑기（[Éclat d'été] 비블로스）"
+			&& afterHandoff.bannerDates === "12-03 12:00 ~ 12-13 11:59"
+			&& afterHandoff.gacha.length === 1 && !/사토노 크라운/.test(afterHandoff.gacha[0].title),
+			JSON.stringify(afterHandoff && [afterHandoff.banner, afterHandoff.bannerDates, afterHandoff.gacha.length]));
+	}
 }
 
 // 记账 transport（uma-kr 专用）：只认置顶列表与当月日程帖两条 URL，其余 404
@@ -598,6 +760,24 @@ function makeKrTransport(sink) {
 			if (u === T.parsers.umakr.UMA_KR_BOARD_URL) return fixtureBody(u);
 			if (u === T.parsers.umakr.UMA_KR_SCHEDULE_URL) return fixtureBody(u);
 			throw new Error("proxy-bad:404 " + u);
+		}
+	};
+}
+
+/** 跨月段的记账 transport：body 由用例显式给（url → 夹具文本），`failUrls` 里的 URL 抛错。 */
+function makeKrFilesTransport(sink, files, opts = {}) {
+	const failUrls = Array.isArray(opts.failUrls) ? opts.failUrls : [];
+	return {
+		async fetchRaw(url) {
+			sink.push({ url: String(url), via: "raw" });
+			return { ok: false, status: 404, headers: { get: () => null }, text: async () => "", json: async () => ({}) };
+		},
+		async fetchViaProxy(url) {
+			const u = String(url);
+			sink.push({ url: u, via: "proxy" });
+			if (failUrls.includes(u)) throw new Error("proxy-bad:500 " + u);
+			if (!Object.prototype.hasOwnProperty.call(files, u)) throw new Error("proxy-bad:404 " + u);
+			return files[u];
 		}
 	};
 }

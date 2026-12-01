@@ -69,6 +69,21 @@
 //  （2026-11-10 起上面「增抓学院公告」已补上这个空窗：官网通稿仍是稀疏的，但学院公告里有长窗口。
 //    旧结论仅作为历史记录保留；回归 `test/cases-wd-hlr.mjs` ⑧ 现在钉的是"活动出缱绻假日、画廊如实 null"。）
 //
+//  ★ 2026-12-01 全量审计复核（审计记「官网新闻页改为 JS 外壳」——**该结论不成立**）────────────
+//  审计现场（2026-12-01 16:1x +08）：hlr 两侧 nomatch。当时归因为「`/news/official/` 改为 JS 外壳、
+//  25KB 无新闻列表 ⇒ 解析拿不到条目」。同日 16:45 复核（node 直抓 + 宿主代理同等头）：
+//    · `/news/official/` 200 / 29,029 B（26,039 字符 ≈ 25.4 KiB —— 审计量到的"25KB"就是**字符数**）；
+//    · 列表**在**文件里：`<ul class="list">` 6 条 `<li>`，位于文件**尾部**（前 ~20KB 是 topBar/顶栏/
+//      页脚等骨架）⇒ 只读头部会误判成"只剩外壳"，但 `hlrParseList` 逐条命中 6/6；
+//    · `/news/update/` 同样 6 条；`/m/news/`（移动站）与 PC 同源同数据（10 条链接，最新同一条）；
+//      两类列表页都不存在 JSON API / feed / sitemap（`/api`、`index_0`、`list.json`、`index_1` 全 404）。
+//  真因 = **内容空窗**：官网最后两条是 official/20261117（窗口 11-17 09:30 ~ 11-26 05:00）与
+//  update/20261120（11-19 公告，窗口最晚 11-26 05:00），now = 2026-12-01 已全部过期；
+//  11/26 那次不停服更新公告只发在 B 站/公众号，**没有发到官网**（列表里没有任何 ≥ 11-21 的条目）。
+//  ⇒ 按全仓「不拿旧活动顶」口径，两侧同时 null 是**正确结果**，不是解析坏了。
+//  （自证：同一天把 now 挪回 11-18 12:00，同一批真页面照样出「因爱你所爱」卡池与活动。
+//    回归 `test/cases-wd-hlr.mjs` ⑬ 钉住这条对照，并加外壳 ⇒ `hlr-list-shell` 的反向守卫。）
+//
 // ── 2026-11-26 修（审计 A）：公告标题不能当活动名（活动外显错位）──────────────────────────
 //  现场（11-17 06:00 +08 真机）：活动外显 = 「学院公告 | 11月12日不停服更新公告」/ 11-14 09:30 ~ 11-26 05:00。
 //  那个窗口是 11/12 公告正文里「往期生日画灵复刻」子项的窗口；真活动「因爱你所爱」
@@ -147,6 +162,24 @@
 				});
 			}
 			return out;
+		}
+
+		// ── 列表页「是不是新闻列表」的结构守卫（2026-12-01）────────────────────────────────
+		// 来由：2026-12-01 全量审计把 hlr 两侧未命中记成「官网新闻页改为 JS 外壳（25KB、无新闻列表）」。
+		// 复核（同一天真抓）：`/news/official/` 仍是**整页 SSR**，新闻列表在文件**尾部**的
+		// `<ul class="list">` 里（页面前 20KB 全是 topBar / 顶栏 / 装饰，列表块是最后 6 条 `<li>`）——
+		// 只读文件头部会误判成"只剩外壳"。真正的未命中原因见文件顶 2026-12-01 段。
+		// 这条守卫保留下来是为了**将来**：真出现只剩框架、连一条新闻链接都没有的响应时，
+		// 抛 `hlr-list-shell`（抓取失败），不静默成「未公布」。判据只认"有没有列表本身"：
+		//   · 有 `/news/(official|update)/YYYYMMDD/…html` 链接 或 `.lside` 条目 ⇒ 是列表（哪怕 0 条候选）；
+		//   · 都没有、但带着本站骨架（topBar / `id="tpl"` / 移动端跳转脚本）⇒ 外壳。
+		const HLR_LIST_ITEM_RE = /\/news\/(?:official|update)\/\d{8}\//;
+		function hlrListLooksLikeShell(html) {
+			const s = String(html == null ? "" : html);
+			if (!s.trim()) return false;
+			if (HLR_LIST_ITEM_RE.test(s)) return false;
+			if (/class="[^"]*\blside\b[^"]*"/.test(s)) return false;
+			return /NIE-topBar|id="tpl"|hlr\.163\.com\/m\/news\//.test(s);
 		}
 
 		// 详情页 → { title, dateText, contentHtml }
@@ -380,6 +413,7 @@
 			const quota = HLR_DETAIL_QUOTA[want] || HLR_DETAIL_QUOTA.event;
 			const lists = [];
 			let firstListErr = null;
+			let shellHit = false;                 // 至少一页拿回来的是"只剩骨架、没有列表"（见 hlrListLooksLikeShell）
 			for (const plan of hlrListPlanOf(listUrl)) {
 				// 配额按类取：没标 kind 的自定义地址用活动侧的学院公告配额（最多，最保险）
 				const cap = plan.kind === "official" ? quota.official : quota.update;
@@ -396,6 +430,9 @@
 						break;
 					}
 					items = items.concat(hlrParseList(html).filter((it) => HLR_EVENT_TITLE_RE.test(it.title)));
+					// 首页就只剩骨架（无列表、无新闻链接）⇒ 这类列表是"改版/外壳"，不用再翻页；
+					// 只在**两类列表都拿不到条目**时才据此抛 `hlr-list-shell`（单类塌不整侧作废）。
+					if (page === 1 && hlrListLooksLikeShell(html)) { shellHit = true; break; }
 					if (items.length >= cap) break;                       // 够用即停（不再多打一页）
 					if (hlrListPageUrlOf(plan.url, page + 1) === pageUrl) break;   // 非目录地址：没有下一页
 				}
@@ -406,7 +443,8 @@
 				}
 				lists.push({ kind: plan.kind, items });
 			}
-			if (lists.length === 0) throw firstListErr || new Error("hlr-list-failed");
+			// 结构信号优先于"第 2 页 404"这类偶发错误：两类列表都只剩骨架 ⇒ 明说改版，不静默成未公布。
+			if (lists.length === 0) throw shellHit ? new Error("hlr-list-shell") : (firstListErr || new Error("hlr-list-failed"));
 			const rows = [];
 			let okCount = 0, firstHardErr = null;
 			for (const list of lists) {

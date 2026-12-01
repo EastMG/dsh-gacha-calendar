@@ -1710,6 +1710,17 @@ async function ns_umapyoi_gachaUmapyoi(url, signal, tz = "Asia/Tokyo", now = now
 		// （实测正文尾部挂着 `imageGrid` 的那段内联脚本，不丢会混进行文本）
 		const UMA_KR_SCRIPT_RE = /<script[\s\S]*?<\/script>/gi;
 
+		// ── 跨月补全（2026-12-01 修复「跨月当期池丢失」）──────────────────────────────
+		// 看板页尾**内联的最近文章索引**（SSR，实测 2026-12-01 共 20 条、最新在前）：
+		//   var articles = []; articles.push({ dataid: 809, fldid: "Z4os", title: "…", … });
+		// 为什么需要它：置顶列表（`link_cafe` 行）只渲染 7~8 条**手工置顶稿**——每月换新帖时
+		// 上一月的日程帖会被撤下置顶槽（实测 2026-12-01：7 条里只有 12 月帖 809，11 月帖 799
+		// 已不在置顶列表、只在页尾索引里）。它是**同一个看板页里**的线索 ⇒ 不多发一次请求。
+		const UMA_KR_ARTICLE_INDEX_RE = /articles\.push\(\{([\s\S]*?)\}\);/g;
+		const UMA_KR_INDEX_ID_RE = /dataid:\s*(\d+)/;
+		const UMA_KR_INDEX_BOARD_RE = /fldid:\s*"([A-Za-z0-9]+)"/;
+		const UMA_KR_INDEX_TITLE_RE = /title:\s*"((?:[^"\\]|\\.)*)"/;
+
 		/** 帖子自己的发布日期（源站墙钟）→ `{ y, mo }`（补年份的唯一线索）。认不出 ⇒ `null`。 */
 		function umaKrHintOf(html) {
 			const m = /작성시간<\/span>\s*<span class="num_subject">\s*(\d{2})\.(\d{1,2})\.(\d{1,2})/.exec(String(html == null ? "" : html));
@@ -1748,6 +1759,54 @@ async function ns_umapyoi_gachaUmapyoi(url, signal, tz = "Asia/Tokyo", now = now
 		/** 置顶稿 → 文章 url（板块前缀跟着源站走，不把 `Z4os` 写死）。 */
 		function umaKrArticleUrlOf(row) {
 			return `https://m.cafe.daum.net/umamusume-kor/${row.board}/${row.id}`;
+		}
+
+		/** 看板页 html → 页尾内联的最近文章索引 `[{ board, id, title }]`（保持源站顺序 = 最新在前）。
+		 *  认不出（裁剪掉脚本的旧夹具 / 源站改版）⇒ `[]`：调用方降级为只用最新帖，**不**因此判失败。
+		 *  `title` 里可能带 `\"` 之类的 JS 转义 ⇒ 先解回转义再压平空白（裁决词用 `일정|스케줄` 判）。
+		 */
+		function umaKrArticleIndexOf(html) {
+			const s = String(html == null ? "" : html);
+			const out = [];
+			UMA_KR_ARTICLE_INDEX_RE.lastIndex = 0;
+			let m;
+			while ((m = UMA_KR_ARTICLE_INDEX_RE.exec(s)) !== null) {
+				const obj = m[1] || "";
+				const id = UMA_KR_INDEX_ID_RE.exec(obj);
+				const titleM = UMA_KR_INDEX_TITLE_RE.exec(obj);
+				if (!id || !titleM) continue;
+				const board = UMA_KR_INDEX_BOARD_RE.exec(obj);
+				const title = titleM[1]
+					.replace(/\\"/g, "\"")
+					.replace(/\\\//g, "/")
+					.replace(/\s+/g, " ")
+					.trim();
+				if (!title) continue;
+				out.push({ board: board ? board[1] : "", id: id[1], title, created: "" });
+			}
+			return out;
+		}
+
+		/** 上一月日程帖 = 页尾索引里**比最新帖更旧**（文章 id 更小）的最近一条日程稿。
+		 *  判据与置顶列表同一套（`UMA_KR_SCHEDULE_TITLE_RE` 命中、`UMA_KR_NOT_SCHEDULE_RE` 不命中）；
+		 *  最新帖 id 拿不到 / 索引为空 / 索引里没有更旧的日程稿 ⇒ `null`（**不猜**，调用方降级）。
+		 *  为什么按文章 id 比先后：Daum 文章 id 在同一板块内随时间递增（实测 790→810 连续），
+		 *  指数组顺序只是源站渲染顺序，用 id 比较才不会被"索引顺序变了"带偏。
+		 */
+		function umaKrPreviousScheduleRowOf(html, latest) {
+			const index = umaKrArticleIndexOf(html);
+			if (index.length === 0) return null;
+			const latestId = latest ? Number(latest.id) : NaN;
+			if (!Number.isFinite(latestId)) return null;
+			let best = null;
+			for (const r of index) {
+				const id = Number(r.id);
+				if (!Number.isFinite(id) || id >= latestId) continue;
+				if (UMA_KR_NOT_SCHEDULE_RE.test(r.title)) continue;
+				if (!UMA_KR_SCHEDULE_TITLE_RE.test(r.title)) continue;
+				if (!best || id > Number(best.id)) best = r;
+			}
+			return best;
 		}
 
 		/** 帖子 html → 正文行文本（`view_subject` 的发布日期 + `#article` 的正文）。
@@ -1902,6 +1961,22 @@ async function ns_umapyoi_gachaUmapyoi(url, signal, tz = "Asia/Tokyo", now = now
 		}
 
 		/**
+		 * 两份帖子解析出的**同侧**条目合并：去重键 = **块标题 + 两端时刻**（跨月补全时同一口池
+		 * 可能两帖都写；键里带两端时刻，同名不同档期的两条不会被误并）。保持 `base` 在前、`extra` 在后。
+		 */
+		function umaKrMergeItems(base, extra) {
+			const out = (Array.isArray(base) ? base : []).slice();
+			const seen = new Set(out.map((x) => `${x.key}|${x.startTs}|${x.endTs}`));
+			for (const x of Array.isArray(extra) ? extra : []) {
+				const k = `${x.key}|${x.startTs}|${x.endTs}`;
+				if (seen.has(k)) continue;
+				seen.add(k);
+				out.push(x);
+			}
+			return out;
+		}
+
+		/**
 		 * 一侧的载荷（卡池 `banner` + `gacha`，或活动 `event` + `events`）：
 		 * 外显只取**两端都明确且覆盖 now** 的条目（起点未知的不进外显）；
 		 * 悬停/数组取 `coveredOrOpen`（在期 + 起点未知但终点未过）。
@@ -1946,19 +2021,49 @@ async function ns_umapyoi_gachaUmapyoi(url, signal, tz = "Asia/Tokyo", now = now
 			return out;
 		}
 
-		/** 抓取器：两次请求（列表页找当月日程帖 → 正文页）；两侧一起解，
-		 *  卡池载荷带 `event` ⇒ `fetchEntry` 复用同一份响应，活动侧不再重复请求。 */
+		/** 抓取器：最多 3 次请求（看板列表 → 最新日程帖 → 上一月日程帖）；两侧一起解，
+		 *  卡池载荷带 `event` ⇒ `fetchEntry` 复用同一份响应，活动侧不再重复请求。
+		 *
+		 * ── 跨月补全（2026-12-01 修复「跨月当期池丢失」）──────────────────────────────
+		 *   **现象**：每月换新帖后，**跨月仍在期**的那口池只写在上一月帖里 —— 实测 2026-12-01：
+		 *   `11-19 12:00 ~ 12-03 11:59` 的池只在 11 月帖（799），12 月帖（809）的 4 个卡池块
+		 *   全部 12-03 起 ⇒ 只读最新帖时卡池侧 `null`（活动侧正常，因为 12 月帖里有当期活动）。
+		 *   **做法**：从**看板页尾内联的 `articles` 索引**（同一份列表响应里就有，见常量区）找
+		 *   **比最新帖更旧**的最近一条日程帖，再抓那一帖；解析后**只补卡池侧**，按
+		 *   「块标题 + 两端时刻」去重（`umaKrMergeItems`）再交给同一个 `umaKrPayloadOf` 选当期。
+		 *   **活动侧口径不动**：仍只用最新帖 —— 上一月帖里未结束的活动（如 11-19~12-03 的
+		 *   `서머 데이즈`）不该因为"补全"而重新算进当期（那不是这次要修的问题）。
+		 *   **预算**：看板 1 + 最新帖 1 + 上一月帖 1 = **最多 3 次**；索引里没有上一月帖 ⇒ 仍是 2 次。
+		 *   **降级**：找不到上一月帖（页尾索引被裁 / 源站改版）或上一月帖**抓取/解析失败**
+		 *   ⇒ 只用最新帖，**不把该侧判失败**（这是同一来源内的补全，不是第二来源，不该让整侧变红）；
+		 *   但**最新帖本身**失败仍按既有语义抛错（`uma-kr-*` 哨兵与 down 语义一个字都不改）。
+		 */
 		async function ns_umakr_fetchUmaKr(url, signal, tz = UMA_KR_TZ) {
 			const tzUse = tz || UMA_KR_TZ;
 			const listHtml = await proxyFetchText(UMA_KR_BOARD_URL);
-			const row = umaKrScheduleRowOf(umaKrNoticesOf(listHtml));
+			const notices = umaKrNoticesOf(listHtml);
+			const row = umaKrScheduleRowOf(notices);
 			// 列表里没有日程帖（置顶槽位换了）⇒ 回退到配置的 url（默认 = 上一个已知的日程帖）
 			const articleUrl = row ? umaKrArticleUrlOf(row) : (url || UMA_KR_SCHEDULE_URL);
 			const html = await proxyFetchText(articleUrl);
 			const hint = umaKrHintOf(html);
 			const blocks = umaKrBlocksOf(html);
+			// 跨月补全：上一月帖只补卡池侧（理由见函数头）；抓取/解析失败一律降级为"只用最新帖"
+			let gachaItems = umaKrItemsOf(blocks, "gacha", tzUse, hint);
+			const prevRow = umaKrPreviousScheduleRowOf(listHtml, row);
+			if (prevRow) {
+				try {
+					const prevHtml = await proxyFetchText(umaKrArticleUrlOf(prevRow));
+					gachaItems = umaKrMergeItems(
+						gachaItems,
+						umaKrItemsOf(umaKrBlocksOf(prevHtml), "gacha", tzUse, umaKrHintOf(prevHtml))
+					);
+				} catch {
+					// 降级：上一月帖失败 ⇒ 只用最新帖（不判整侧失败；最新帖失败仍照常抛，见上）
+				}
+			}
 			const now = nowMs();
-			const gacha = umaKrPayloadOf(umaKrItemsOf(blocks, "gacha", tzUse, hint), "gacha", tzUse, now);
+			const gacha = umaKrPayloadOf(gachaItems, "gacha", tzUse, now);
 			const events = umaKrPayloadOf(umaKrItemsOf(blocks, "event", tzUse, hint), "event", tzUse, now);
 			if (!gacha && !events) return null;
 			return Object.assign({}, gacha || {}, events || {});
@@ -3153,7 +3258,7 @@ function ns_biligame_activity_classifyUmaCnTitle(title) {
 //   ① 黑名单：标题命中 `免费` / `每日1次` / `每天1次` / `每日1回` / `100次免费` / `免费十连`
 //      ⇒ 直接跳过（**不抓详情**，省一次请求）；
 //   ② 偏好序：候选先排「标题含 `新登场|精选招募`」的一组，再排其余（同组内保持列表原序 = 稳定排序）。
-//      候选窗口仍是原来的 `list.slice(0, DETAIL_LIMIT)` ⇒ 最多抓同样多的详情，不扩请求面。
+//      候选**先按本侧分流、再按候选计数截断**到 DETAIL_LIMIT 条 ⇒ 详情请求上限不变（见 2026-12-01 修）。
 const ns_biligame_activity_UMA_GACHA_TITLE_BLOCK_RE = /免费|每日1次|每天1次|每日1回|100次免费|免费十连/;
 const ns_biligame_activity_UMA_GACHA_PREFER_RE = /新登场|精选招募/;
 // 这条公告的标题是不是"免费活动"而不是卡池（黑名单命中 ⇒ 跳过，不抓详情）
@@ -3164,16 +3269,25 @@ function ns_biligame_activity_umaGachaTitleBlocked(title) {
 function ns_biligame_activity_umaGachaTitleRank(title) {
 	return ns_biligame_activity_UMA_GACHA_PREFER_RE.test(String(title == null ? "" : title)) ? 0 : 1;
 }
-// 列表 → 本侧候选公告（保持 `slice` 窗口 = 旧的"最多看前 N 条"；卡池侧再套黑名单 + 偏好序稳定排序）
+// 列表 → 本侧候选公告（详情请求上限 = DETAIL_LIMIT_UMA 篇）
+//   活动侧：先取前 N 条混排公告再看标题 —— 口径与 2026-11-18 版逐字相同（两侧共用同一 feed）。
+//   卡池侧：先在**整页**里按标题分流，再黑名单 + 偏好序，最后把候选截到 N 条（见 2026-12-01 修）。
 function ns_biligame_activity_umaCnCandidatesOf(list, want) {
-	const cands = (Array.isArray(list) ? list : [])
-		.slice(0, ns_biligame_activity_DETAIL_LIMIT_UMA)
-		.filter((it) => ns_biligame_activity_classifyUmaCnTitle(it.title) === want);
-	if (want !== "gacha") return cands;                       // 活动侧：候选顺序与旧版逐字相同
-	return cands
+	const all = Array.isArray(list) ? list : [];
+	const ofWant = (it) => ns_biligame_activity_classifyUmaCnTitle(it.title) === want;
+	if (want !== "gacha") return all.slice(0, ns_biligame_activity_DETAIL_LIMIT_UMA).filter(ofWant);
+	// ⚠️ 2026-12-01 修（卡池侧未命中，实测 16:4x +08）：这个 feed 是卡池/活动**混排**，旧版先
+	//   `slice(0, DETAIL_LIMIT)` 再按标题分流 ⇒ 活动公告一多，卡池公告就被挤出窗口。
+	//   现场：第一页 50 条里前 8 条只有第 2 条卡池**预告**（正文窗口 12/2 12:00 起，尚未开始），
+	//   在期卡池「养成优俊少女新登场！自定义精选 协助卡招募同时开放中！」（11/23 12:00 ~ 12/3 11:59）
+	//   在列表第 10 条 ⇒ 旧窗口取空 → 卡池侧 null（同一刻活动侧正常）。
+	//   截断改为**按本侧候选计数**：详情请求上限仍是 DETAIL_LIMIT 篇，不扩请求面。
+	return all
+		.filter(ofWant)
 		.map((it, i) => ({ it, i, rank: ns_biligame_activity_umaGachaTitleRank(it.title) }))
 		.filter((x) => !ns_biligame_activity_umaGachaTitleBlocked(x.it.title))   // ① 黑名单
 		.sort((a, b) => (a.rank - b.rank) || (a.i - b.i))                        // ② 偏好序（稳定）
+		.slice(0, ns_biligame_activity_DETAIL_LIMIT_UMA)
 		.map((x) => x.it);
 }
 // 正文 HTML → { items:[{ name:标签, label, startTs, endTs, raw, glued }], skipped, paragraphs }

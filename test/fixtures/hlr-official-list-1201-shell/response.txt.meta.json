@@ -1,0 +1,6 @@
+{
+  "url": "https://hlr.163.com/news/official/",
+  "status": 200,
+  "capturedAt": "2026-12-01T08:52:00.000Z",
+  "trim": "同一份真抓页面，去掉 <ul class=\"list\">…</ul> 列表块（模拟 2026-12-01 审计所说的「只剩框架/JS 外壳、没有新闻条目 DOM」）。用来钉外壳 ⇒ 抛 hlr-list-shell，不静默成未公布。"
+}
