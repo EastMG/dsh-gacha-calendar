@@ -149,7 +149,6 @@
 			// 各平台 UI 用它画列表；**不含抓取结果**（结果在 getCached() / refresh() 里）。
 			async function listGames() {
 				const s = await readSettings();
-				const hidden = Array.isArray(s.hidden) ? s.hidden : [];
 				return getAllEntries(s).map((g) => ({
 					id: g.id,
 					name: g.name,
@@ -159,7 +158,7 @@
 					altSources: (g.altSources || []).map((a) => ({ label: a.label, value: altSourceId(a) })),
 					eventAltSources: (g.eventAltSources || []).map((a) => ({ label: a.label, value: altSourceId(a) })),
 					custom: !!g.custom,
-					hidden: hidden.includes(g.id),
+					hidden: isEntryHidden(g, s),
 					defaults: {
 						banner: g.banner || "",
 						roles: g.roles || "",
