@@ -88,6 +88,39 @@ export default async function runCore() {
 		check("本测试环境确实没有 window/document（否则上面那条不算数）", typeof window === "undefined" && typeof document === "undefined");
 	}
 
+	// 原生宿主按 listGames.hidden 画开关，必须与 refresh 的实际可见性一致。
+	{
+		const probe = createEngine({ transport: noopTransport, storage: makeStorage() });
+		const sources = probe.__test.SOURCES;
+		const defaultHidden = sources.find((s) => s.defaultHidden);
+		const defaultShown = sources.find((s) => !s.defaultHidden);
+		check("可见性回归前置：注册表同时含默认隐藏与默认展示条目", !!defaultHidden && !!defaultShown);
+		for (const [label, target, override, expected] of [
+			["默认隐藏", defaultHidden, {}, true],
+			["显式启用", defaultHidden, { shown: [defaultHidden.id] }, false],
+			["显式隐藏优先于启用", defaultHidden, { shown: [defaultHidden.id], hideTarget: true }, true],
+			["非法 shown 按缺省处理", defaultHidden, { shown: defaultHidden.id }, true],
+			["默认展示", defaultShown, {}, false],
+			["关闭默认展示条目", defaultShown, { hideTarget: true }, true]
+		]) {
+			const storage = makeStorage();
+			await storage.set("hidden", sources.filter((s) => s.id !== target.id || override.hideTarget).map((s) => s.id));
+			if (override.shown !== undefined) await storage.set("shown", override.shown);
+			let requests = 0;
+			const transport = {
+				async fetchRaw() { requests++; throw new Error("no-network"); },
+				async fetchViaProxy() { requests++; throw new Error("no-network"); }
+			};
+			const e = createEngine({ storage, transport, now: () => 0 });
+			const meta = (await e.listGames()).find((g) => g.id === target.id);
+			await e.refresh();
+			check(`listGames 可见性：${label}`, meta.hidden === expected, JSON.stringify(meta.hidden));
+			check(`listGames 与 refresh 实际请求一致：${label}`,
+				meta.hidden === (requests === 0),
+				JSON.stringify([meta.hidden, requests]));
+		}
+	}
+
 	// ④ 数据层数组（P1，2026-11-07）：`gacha` / `events`
 	//
 	// ── 为什么需要它 ──
