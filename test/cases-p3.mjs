@@ -86,6 +86,8 @@ export default async function runP3() {
 		genshinSmw: FIX("p3-genshin-smw-events"),
 		akList: FIX("p3-arknights-official-list"),
 		akDetail: FIX("p3-arknights-official-detail-4916"),
+		akBulletin: FIX("p3-arknights-bulletin-empty"),
+		// ↑ 游戏内公告栏：本批只放空列表（非限定池的解析由 cases-sources ① 覆盖），保持本批 golden 不变
 		akSmw: FIX("arknights-smw-events"),
 		wuwaEntry: FIX("p3-wuwa-entry"),
 		wuwaHans: FIX("p3-wuwa-zh-hans")
@@ -96,6 +98,7 @@ export default async function runP3() {
 		if (/wiki\.biligame\.com\/ys\/api\.php\?action=ask/.test(u)) return BODY.genshinSmw;
 		if (/web-news\.hypergryph\.com\/api\/bulletin\/\d+/.test(u)) return BODY.akDetail;
 		if (/web-news\.hypergryph\.com\/api\/bulletin/.test(u)) return BODY.akList;
+		if (/ak-webview\.hypergryph\.com\/api\/game\/bulletinList/.test(u)) return BODY.akBulletin;
 		if (/prts\.wiki\/api\.php\?action=ask/.test(u)) return BODY.akSmw;
 		if (/entrypoint\.json/.test(u)) return BODY.wuwaEntry;
 		if (/zh-Hans\.json/.test(u)) return BODY.wuwaHans;
@@ -294,7 +297,7 @@ export default async function runP3() {
 	});
 	paths.push({
 		key: "arknightsGacha", id: "arknights", side: "gacha", now: NOW_AK, kind: "gacha", field: "gacha",
-		run: () => runPath("arknights", "gacha", (e) => e.__test.GACHA_FETCHERS["arknights"](AK_LIST, undefined, TZ_CN), NOW_AK)
+		run: () => runPath("arknights", "gacha", (e) => e.__test.GACHA_FETCHERS["arknights-official"](AK_LIST, undefined, TZ_CN), NOW_AK)
 	});
 	paths.push({
 		key: "arknightsEvent", id: "arknights", side: "event", now: NOW_AK, kind: "event", field: "events",
@@ -1944,10 +1947,10 @@ const P3D_NOW = Date.parse("2026-11-06T12:00:00.000Z");
 const P3D_NOW_GT = Date.parse("2026-09-10T00:00:00.000Z");
 
 const P3D_PATHS = [
-	// ① 明日方舟·卡池备选：PRTS 卡池一览
+	// ① 明日方舟·卡池（2026-12-01 起 PRTS 卡池一览是**默认源**，不再是备选源）
 	{
 		key: "arknightsPrtsGacha", id: "arknights", side: "gacha", field: "gacha",
-		alt: "arknights-prts", now: P3D_NOW,
+		defaultSource: true, now: P3D_NOW,
 		urlsOf: (alt) => ({ [alt.url]: "p3d-arknights-prts-pool" })
 	},
 	// ② 明日方舟·活动备选：PRTS 活动一览（+ 一次批量 wikitext）
@@ -2063,7 +2066,8 @@ async function runP3d() {
 		}).__test.SOURCES.find((s) => s.id === p.id);
 		if (!src0) throw new Error("P3d 找不到来源：" + p.id);
 		const altFrom = (s) => ((p.side === "event" ? s.eventAltSources : s.altSources) || []).find((a) => a.fetcher === p.alt) || null;
-		const alt0 = altFrom(src0);
+		// `defaultSource: true` = 该来源的**默认**抓取器就是这条路径要测的（2026-12-01 起明日方舟 PRTS 卡池是默认源）
+		const alt0 = p.defaultSource ? { url: src0.url, id: src0.id, label: src0.source, fetcher: p.id } : altFrom(src0);
 		if (!alt0) throw new Error(`P3d 找不到备选源：${p.id} / ${p.alt}`);
 		const overrides = p3bFixtureMapOf(p.urlsOf ? p.urlsOf(alt0) : null);
 		const fixture = useFixtures(overrides);
@@ -2091,7 +2095,7 @@ async function runP3d() {
 		// 在设置页切源后选中它，这里必须证明"它产出的就是能显示的数组"。
 		const fetcher = p.side === "event"
 			? (engine.__test.EVENT_FETCHERS[src.id] || {})[alt.fetcher]
-			: (engine.__test.GACHA_FETCHERS || {})[alt.fetcher];
+			: (engine.__test.GACHA_FETCHERS || {})[p.defaultSource ? src.id : alt.fetcher];
 		if (typeof fetcher !== "function") throw new Error(`P3d 抓取器没登记：${alt.fetcher}`);
 		const payload = await fetcher(alt.url, undefined, src.tz);
 		const rec = engine.__test.mergeEntryRecord({ data: payload || {} }, null, p.now, { id: p.id, tz: src.tz });
@@ -2183,7 +2187,7 @@ async function runP3d() {
 	for (const p of P3D_PATHS) {
 		const r = results[p.key];
 		// 设置页写的就是这个值：备选源的 `url`（老配置里也可能是 `id`，见 altSourceId）
-		const altUrl = r.alt.url || r.alt.id || "";
+		const altUrl = p.defaultSource ? r.src.url : (r.alt.url || r.alt.id || "");
 		const store = makeStore();
 		await store.set("hidden", allIds.filter((x) => x !== p.id));
 		await store.set(p.side === "event" ? "customEventUrls" : "customUrls", JSON.stringify({ [p.id]: altUrl }));
@@ -2202,6 +2206,12 @@ async function runP3d() {
 	section("P3d ⑤：路径与注册表一致（每条路径用的就是设置页会选中的那个 fetcher）");
 	for (const p of P3D_PATHS) {
 		const r = results[p.key];
+		if (p.defaultSource) {
+			check(`P3d 注册（${p.key}）：\`${p.id}\` 的默认抓取器已登记${p.side === "event" ? "活动" : "卡池"}`,
+				typeof (p.side === "event" ? r.engine.__test.EVENT_FETCHERS[r.src.id] : r.engine.__test.GACHA_FETCHERS[r.src.id]) !== "undefined",
+				p.id);
+			continue;
+		}
 		const list = p.side === "event" ? (r.src.eventAltSources || []) : (r.src.altSources || []);
 		const hit = list.find((a) => a.fetcher === p.alt);
 		check(`P3d 注册（${p.key}）：\`${p.id}\` 的${p.side === "event" ? "活动" : "卡池"}备选源里有 ${p.alt}`,
@@ -2445,7 +2455,7 @@ async function runP3e() {
 	for (const p of P3E_PATHS) {
 		const r = results[p.key];
 		if (!r) continue;
-		const altUrl = r.alt.url || r.alt.id || "";
+		const altUrl = p.defaultSource ? r.src.url : (r.alt.url || r.alt.id || "");
 		const store = makeStore();
 		await store.set("hidden", allIds.filter((x) => x !== p.id));
 		await store.set(p.side === "event" ? "customEventUrls" : "customUrls", JSON.stringify({ [p.id]: altUrl }));

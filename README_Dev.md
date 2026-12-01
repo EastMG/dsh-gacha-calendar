@@ -263,11 +263,28 @@ https://prts.wiki/api.php?action=ask&format=json
 
 | 默认源（fetcher） | 摘掉的行为 | 现在怎么拿备选口径 |
 |---|---|---|
-| 明日方舟 卡池 `fetchArknightsGacha` | 官方 CMS 无当期/失败 → PRTS 卡池一览 | 设置页切「PRTS 卡池一览」（`arknights-prts`） |
+| 明日方舟 卡池 | 官方 CMS 无当期/失败 → PRTS 卡池一览 | **2026-12-01 起反过来**：默认源 = 「PRTS 卡池一览」，官方公告降为备选（`fetchArknightsGacha` / `arknights-official`）—— 见下方「明日方舟卡池来源（2026-12-01 调整）」 |
 | 蔚蓝档案·日服 卡池 `fetchBaJpGacha` | 官网新闻 → GameKee 当期卡池 | 切「GameKee 当期卡池」（`ba-jp-gamekee`） |
 | 绝区零 卡池 `fetchZzzGacha` | 官方公告 → Bwiki 往期调频 | 切「Bwiki 往期调频」（`zzz-bwiki`） |
 | 鸣潮 卡池 `fetchWuwaGacha` | 官方公告 → Bwiki 角色轮换池 | 切「Bwiki 角色轮换池」（`wuwa-bwiki`） |
 | 重返未来 1999 卡池 `fetchR99` | 游戏内公告（noticecp）→ 官网公告解析 | 切「官网公告+小米」（`r1999-official`） |
+
+**明日方舟卡池来源（2026-12-01 调整）**：
+
+官方**网页公告 CMS**（`web-news.hypergryph.com`）只对限时 / 庆典类寻访发公告；常驻标准寻访 / 中坚寻访 /
+定向寻访（卫戍寻访）只在**游戏内公告栏**。于是：
+
+- **默认源 = `PRTS 卡池一览`**（`GACHA_FETCHERS["arknights"]` → `selectArknights`）：结构化给齐池名 / 干员 / 起止时间。
+  官方源在常规轮换周恒为空，面板只能挂在已结束的旧池上（2026-12-01 用户报「卡池有问题」的根因）。
+- **备选源 = `官方公告`**（`arknights-official` → `fetchArknightsGacha`），两路合流：
+  1. 网页公告 CMS：限时 / 庆典寻访，有干员名与档期（原逻辑不变）；
+  2. 游戏内公告栏（`https://ak-webview.hypergryph.com/api/game/bulletinList?target=Android`，公开无鉴权）：
+     常驻标准寻访 / 中坚寻访 —— 这类公告详情是**图片**（`displayType=2`，`content` 为空），
+     所以**只出池名、角色留空**（2026-12-01 用户同意「接受无人名、显示池名」）。
+     档期按官方 14 天轮换口径推导（公告日 04:00 起、第 14 天 03:59 止；已用 PRTS 核对
+     2026-11-19~12-03 与 11-26~12-10 两轮）；定向寻访 / 联合行动的时长不固定且官方只给图片 ⇒
+     **不产出**（宁可少一条，也不编造档期）。结构与网页公告同口径：接口改版即抛
+     `arknights-bulletin-no-section`，不静默成「未公布」。
 
 **保留的是"同源容错"（同一站点内的退化，不是换站）**，别一起删：
 
@@ -640,7 +657,7 @@ canmoe 页面 + 它第一轮真的并发抓的 6 份 chunk、FZ Wiki 活动 REST
 **P3d（2026-11-07）：备选来源已全部直出**。P3c 删掉合成器后，`altSources` / `eventAltSources`
 （设置页**手动切源**时才走）里还有一批只产字符串 ⇒ 数组恒 null ⇒ 切过去那一侧显示「该来源无数据」。
 本轮按同一个三段式（条目事实 → `hoverTextFromItems` → `dataArrayProduced*Of`）补齐 11 条备选路径
-（8 组）：`arknights-prts`（PRTS 卡池一览）/ `arknights-event-list`（PRTS 活动一览）/
+（8 组）：`arknights-prts`（PRTS 卡池一览 —— 2026-12-01 起是**默认源**，P3d 里以 `defaultSource` 路径覆盖）/
 `wuwa-bwiki` / `wuwa-event-bwiki` / `zzz-bwiki` / `ba-global-nexon`（卡池+活动）/
 `endfield-gachatracker` / `endfield-wiki-gg` / `endfield-game8` / `r1999-official`（卡池+活动）。
 夹具 13 份（`test/fixtures/p3d-*`，**不进 `map.json`**，用例里用 `urlsOf` 就地映射），12 份真抓、

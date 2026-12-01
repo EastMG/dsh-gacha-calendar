@@ -73,6 +73,11 @@
 		const AK_OFFICIAL_BULLETIN = "https://web-news.hypergryph.com/api/bulletin";
 
 
+		// 明日方舟**游戏内**公告列表（webview API，公开无鉴权）。与上面的网页公告 CMS 是两个体系：
+		// 网页 CMS 只发限时/庆典类寻访；常驻标准寻访 / 中坚寻访 / 定向寻访（卫戍寻访）只在游戏内公告栏。
+		const AK_WEBVIEW_BULLETIN = "https://ak-webview.hypergryph.com/api/game/bulletinList?target=Android";
+
+
 		// ⚠️ 2026-10-03 合并：以下内容原为独立文件 `src/client/43-sources-register.js`，
 		//    现按用户要求（方案 C2）并入本文件。
 		//

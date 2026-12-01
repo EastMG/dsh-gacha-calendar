@@ -2,8 +2,10 @@
 //
 // ── 为什么有这一段 ──
 // 用户原话：「明日方舟卡池默认源彻底摘掉自动兜底，有问题用户自行切换才符合设计，其它所有游戏的
-// 卡池和活动同理」。于是 5 个抓取器里「主源失败/无数据 ⇒ 转身去抓另一个站」的分支被摘掉：
-//   ① 明日方舟 卡池：官方 CMS（web-news.hypergryph.com）→ 曾自动回退 PRTS 卡池一览
+// 卡池和活动同理」。于是 5 个抓取器里「主源失败/无数据 ⇒ 转身去抓另一个站」的分支被摘掉
+// （2026-12-01 起明日方舟反过来：默认源改成 PRTS 卡池一览；这里守的是**官方公告备选源**不再换站）：
+//   ① 明日方舟 卡池「官方公告」（网页 CMS + 游戏内公告栏）：曾自动回退 PRTS 卡池一览；
+//      2026-12-01 起 PRTS 是默认源、官方公告降为备选（本段改为守备选源的行为）
 //   ② 蔚蓝档案·日服 卡池：官网新闻（api-web.bluearchive.jp）→ 曾自动回退 GameKee
 //   ③ 绝区零 卡池：官方公告（api-takumi-static）→ 曾自动回退 Bwiki 往期调频
 //   ④ 鸣潮 卡池：官方公告（aki-gm-resources-back）→ 曾自动回退 Bwiki 角色轮换池
@@ -140,50 +142,93 @@ const R1999_PAST_NOTICE = JSON.stringify({
 export default async function run() {
 	T.setCoreEnv({ now: () => NOW });
 
-	// ─────────────────────────① 明日方舟（官方 CMS → 曾回退 PRTS）─────────────────────────
-	section("来源策略 ①：明日方舟卡池 —— 主源失败/无当期都不换站（PRTS 只在手动切源时用）");
+	// ─────────────────────① 明日方舟（官方公告 = 网页 CMS + 游戏内公告栏）─────────────────────
+	section("来源策略 ①：明日方舟卡池「官方公告」—— 主源失败/无当期都不换站（PRTS 只在手动切源时用）");
 	{
-		const API = srcOf("arknights").url;
+		const src = srcOf("arknights");
+		const ALT = src.altSources[0];
+		const API = ALT.url;                       // 官方网页公告 CMS（2026-12-01 起是**备选源**）
+		const BULLETIN = /ak-webview\.hypergryph\.com\/api\/game\/bulletinList/;
 		const SECOND = /prts\.wiki/;
-		const ALLOWED = /^web-news\.hypergryph\.com$/;
+		const ALLOWED = /^(web-news|ak-webview)\.hypergryph\.com$/;
+		// 游戏内公告栏：常驻标准寻访（公告日 11-06 ⇒ 按 14 天轮换口径 11-06 04:00 ~ 11-20 03:59，覆盖 NOW）
+		const CYCLE_BULLETIN = JSON.stringify({
+			data: { list: [{ cid: "1", title: "常驻标准寻访\n限时出率上升", category: 1, displayTime: "2026-11-06" }] }
+		});
+		const EMPTY_BULLETIN = JSON.stringify({ data: { list: [] } });
 
-		// (a) 官方 CMS 500 → 抛错（不是 null），且一次抓取里没碰过 prts.wiki
+		// (a) 官方网页公告 500 → 抛错（不是 null），且一次抓取里没碰过 prts.wiki
 		{
 			const calls = install([
+				{ match: BULLETIN, body: CYCLE_BULLETIN },
 				{ match: /web-news\.hypergryph\.com/, status: 500, body: "" },
 				{ match: SECOND, body: PRTS_POOL_JSON }
 			]);
-			const r = await grab(() => T.GACHA_FETCHERS["arknights"](API, undefined, TZ_CN));
-			check("明日方舟：官方 CMS 500 ⇒ 抛错（失败就是失败，不装成「未公布」）", !r.ok, r.ok ? JSON.stringify(r.data) : r.err);
+			const r = await grab(() => T.GACHA_FETCHERS["arknights-official"](API, undefined, TZ_CN));
+			check("明日方舟：官方网页公告 500 ⇒ 抛错（失败就是失败，不装成「未公布」）", !r.ok, r.ok ? JSON.stringify(r.data) : r.err);
 			check("明日方舟：主源失败 ⇒ calls 里**没有**第二个站点（prts.wiki）的请求",
 				!calls.some((c) => SECOND.test(c.target)), JSON.stringify(targets(calls)));
-			check("明日方舟：整次抓取的 host 只有官方 CMS 一个",
+			check("明日方舟：整次抓取的 host 只有官方站点（web-news / ak-webview）",
 				hostsOf(calls).every((h) => ALLOWED.test(h)), JSON.stringify(hostsOf(calls)));
 		}
 
-		// (b) 官方 CMS 正常、但没有当期寻访公告（常规轮换周）→ null，仍然不换站
+		// (b) 网页公告没有当期 + 游戏内公告栏有常驻标准寻访 → 出「池名」（无角色名）
 		{
 			const calls = install([
+				{ match: BULLETIN, body: CYCLE_BULLETIN },
 				{ match: /web-news\.hypergryph\.com/, body: JSON.stringify({ data: { list: [] } }) },
 				{ match: SECOND, body: PRTS_POOL_JSON }
 			]);
-			const r = await grab(() => T.GACHA_FETCHERS["arknights"](API, undefined, TZ_CN));
-			check("明日方舟：官方没有当期寻访公告 ⇒ 返回 null（如实「未公布」）", r.ok && r.data === null, JSON.stringify(r.ok ? r.data : r.err));
+			const r = await grab(() => T.GACHA_FETCHERS["arknights-official"](API, undefined, TZ_CN));
+			check("明日方舟：非限定池（常驻标准寻访）由游戏内公告解析出池名，角色留空",
+				r.ok && !!r.data && r.data.banner === "常驻标准寻访" && r.data.roles === "",
+				JSON.stringify(r.ok ? r.data : r.err));
+			check("明日方舟：非限定池档期按官方 14 天轮换口径推导（11-06 04:00 ~ 11-20 03:59）",
+				r.ok && !!r.data && r.data.bannerDates === "11-06 04:00 ~ 11-20 03:59",
+				JSON.stringify(r.ok ? r.data : r.err));
+			check("明日方舟：非限定池路径也**没有**第二个站点的请求",
+				!calls.some((c) => SECOND.test(c.target)), JSON.stringify(targets(calls)));
+		}
+
+		// (b2) 两侧都没有当期 ⇒ null（如实「未公布」），仍然不换站
+		{
+			const calls = install([
+				{ match: BULLETIN, body: EMPTY_BULLETIN },
+				{ match: /web-news\.hypergryph\.com/, body: JSON.stringify({ data: { list: [] } }) },
+				{ match: SECOND, body: PRTS_POOL_JSON }
+			]);
+			const r = await grab(() => T.GACHA_FETCHERS["arknights-official"](API, undefined, TZ_CN));
+			check("明日方舟：网页公告与游戏内公告都没有当期 ⇒ 返回 null（如实「未公布」）", r.ok && r.data === null, JSON.stringify(r.ok ? r.data : r.err));
 			check("明日方舟：无当期时也**没有**第二个站点的请求",
 				!calls.some((c) => SECOND.test(c.target)), JSON.stringify(targets(calls)));
 		}
 
-		// (c) 官方接口结构变了 → 抛结构化错误（不许静默成"未公布"）
+		// (c) 网页公告结构变了 → 抛结构化错误（不许静默成"未公布"）
 		{
-			install([{ match: /web-news\.hypergryph\.com/, body: JSON.stringify({ data: {} }) }]);
-			const r = await grab(() => T.GACHA_FETCHERS["arknights"](API, undefined, TZ_CN));
-			check("明日方舟：官方 CMS 结构异常 ⇒ 抛 arknights-official-no-section（改版要看得见）",
+			install([
+				{ match: BULLETIN, body: EMPTY_BULLETIN },
+				{ match: /web-news\.hypergryph\.com/, body: JSON.stringify({ data: {} }) }
+			]);
+			const r = await grab(() => T.GACHA_FETCHERS["arknights-official"](API, undefined, TZ_CN));
+			check("明日方舟：官方网页公告结构异常 ⇒ 抛 arknights-official-no-section（改版要看得见）",
 				!r.ok && /arknights-official-no-section/.test(r.err), r.ok ? JSON.stringify(r.data) : r.err);
+		}
+
+		// (c2) 游戏内公告结构变了 → 抛结构化错误
+		{
+			install([
+				{ match: BULLETIN, body: JSON.stringify({ data: {} }) },
+				{ match: /web-news\.hypergryph\.com/, body: JSON.stringify({ data: { list: [] } }) }
+			]);
+			const r = await grab(() => T.GACHA_FETCHERS["arknights-official"](API, undefined, TZ_CN));
+			check("明日方舟：游戏内公告结构异常 ⇒ 抛 arknights-bulletin-no-section（改版要看得见）",
+				!r.ok && /arknights-bulletin-no-section/.test(r.err), r.ok ? JSON.stringify(r.data) : r.err);
 		}
 
 		// (d) 主源正常有当期 → 仍能出数据（摘兜底没把正常路径一起摘掉）
 		{
 			const calls = install([
+				{ match: BULLETIN, body: EMPTY_BULLETIN },
 				{
 					match: /web-news\.hypergryph\.com\/api\/bulletin\?/,
 					body: JSON.stringify({
@@ -197,10 +242,10 @@ export default async function run() {
 				},
 				{ match: /web-news\.hypergryph\.com\/api\/bulletin\/1/, status: 500, body: "" }   // 详情失败：同源容错，保留 brief 解析的角色
 			]);
-			const r = await grab(() => T.GACHA_FETCHERS["arknights"](API, undefined, TZ_CN));
+			const r = await grab(() => T.GACHA_FETCHERS["arknights-official"](API, undefined, TZ_CN));
 			check("明日方舟：官方有当期限时寻访 ⇒ 正常返回（banner 取自【】，角色取自 brief）",
 				r.ok && !!r.data && r.data.banner === "测试限定池" && r.data.roles === "测试角色", JSON.stringify(r.ok ? r.data : r.err));
-			check("明日方舟：正常路径同样只请求官方 CMS（详情 500 属同源容错，不换站）",
+			check("明日方舟：正常路径同样只请求官方站点（详情 500 属同源容错，不换站）",
 				hostsOf(calls).every((h) => ALLOWED.test(h)) && !calls.some((c) => SECOND.test(c.target)),
 				JSON.stringify(hostsOf(calls)));
 		}
@@ -350,7 +395,7 @@ export default async function run() {
 	{
 		// 注册表侧：5 个默认源的备选源都还在（label + url + fetcher），且 fetcher 已登记
 		const want = {
-			arknights: "arknights-prts",
+			arknights: "arknights-official",
 			"ba-jp": "ba-jp-gamekee",
 			zzz: "zzz-bwiki",
 			wuwa: "wuwa-bwiki",
@@ -366,13 +411,15 @@ export default async function run() {
 			check(`${id}：备选抓取器已登记（typeof function）`, typeof T.GACHA_FETCHERS[fetcherKey] === "function", fetcherKey);
 		}
 
-		// ① 明日方舟：切到 PRTS 卡池一览 → 能解析出当期池
+		// ① 明日方舟：默认源已是 PRTS 卡池一览 → 走默认抓取器就能出当期池
 		{
 			const src = srcOf("arknights");
-			const alt = src.altSources.find((a) => a.fetcher === "arknights-prts");
+			check("明日方舟：默认源 = PRTS 卡池一览，备选源 = 官方公告",
+				src.source === "PRTS 卡池一览" && src.altSources[0] && src.altSources[0].label === "官方公告" && src.altSources[0].fetcher === "arknights-official",
+				JSON.stringify({ source: src.source, alts: src.altSources }));
 			install([{ match: /prts\.wiki/, body: PRTS_POOL_JSON }]);
-			const r = await grab(() => T.GACHA_FETCHERS["arknights-prts"](alt.url, undefined, TZ_CN));
-			check("手动切源·明日方舟 PRTS：取到当期轮换池（banner / 角色 / 档期都在）",
+			const r = await grab(() => T.GACHA_FETCHERS["arknights"](src.url, undefined, TZ_CN));
+			check("默认源·明日方舟 PRTS 卡池一览：取到当期轮换池（banner / 角色 / 档期都在）",
 				r.ok && !!r.data && r.data.banner === "干员轮换卡池192" && r.data.roles === "测试六星、测试五星",
 				JSON.stringify(r.ok ? r.data : r.err));
 		}

@@ -152,8 +152,13 @@ const KNOWN_EXTRA = new Set([
 	"endfield.hypergryph.com", "api-cdn.gamekee.com", "game.xiaomi.com",
 	"aki-gm-resources-back-huoshan.aki-game.com", "aki-gm-resources.aki-game.com"
 ]);
+// ── 只在抓取器代码里出现、不挂在来源条目上的目标（2026-12-01 起第一条）──
+// ak-webview.hypergryph.com：明日方舟**游戏内公告栏**。常驻标准寻访 / 中坚寻访 / 定向寻访只在
+// 这里发公告，由 `GACHA_FETCHERS["arknights-official"]` 内部拼 URL（`AK_WEBVIEW_BULLETIN`）；
+// 来源条目本身仍以官方网页公告 CMS 为 url。显式登记，避免"白名单里对不上来源"的误报。
+const CODE_ONLY_HOSTS = new Set(["ak-webview.hypergryph.com"]);
 const unused = ALLOW.filter((a) =>
-	!KNOWN_EXTRA.has(a) && ![...targets.keys()].some((h) => h === a || h.endsWith("." + a)));
+	!KNOWN_EXTRA.has(a) && !CODE_ONLY_HOSTS.has(a) && ![...targets.keys()].some((h) => h === a || h.endsWith("." + a)));
 check(
 	"白名单里没有对不上任何来源的陌生域名（可能是笔误）",
 	unused.length === 0,
