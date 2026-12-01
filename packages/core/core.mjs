@@ -27409,7 +27409,7 @@ async function ns_bwiki_eventsBjhl(url, signal, tz = BJHL_TZ, now) {
 // 源：卡池 bwiki SMW ask（默认置空）+ 两个 bwiki 页面手动备选；活动 = TapTap tab 页 SSR
 //   （Nuxt `__NUXT_DATA__`；旧 bwiki 公告为备选）。
 // 复用关系：bwiki 公共层 + 本文件内的 TapTap SSR 解码；符号名 `ns_*` 一个都没改。
-// 请求预算：活动 1~2 次（覆盖当前窗口就停；按 id 缓存 24h），卡池默认 0 次（未配置）。
+// 请求预算：活动最多 2 次；读完分页预算以保留仍在期的旧公告，卡池默认 0 次（未配置）。
 
 //
 // ── 卡池侧（2026-11-13 用户拍板：**默认置空** + 两个 bwiki 手动备选）────────────────
@@ -27987,6 +27987,7 @@ async function ns_bwiki_eventsBjhl(url, signal, tz = BJHL_TZ, now) {
 			const at = nowMs();
 			const base = String(url == null ? "" : url).trim() || PENGPENG_TAPTAP_PAGE_URL;
 			const rows = [];
+			const seen = new Set();
 			let postCount = 0;
 			for (let page = 1; page <= PENGPENG_TAPTAP_MAX_PAGES; page++) {
 				let html;
@@ -28002,9 +28003,14 @@ async function ns_bwiki_eventsBjhl(url, signal, tz = BJHL_TZ, now) {
 				const posts = ns_taptap_topicPostsOf(html);
 				postCount += posts.length;
 				const pageRows = pengpengTaptapActivitiesOf(posts, tz);
-				for (const x of pageRows) rows.push(x);
-				// 第 1 页已经覆盖当前窗口 ⇒ 再往后只会更旧，不再翻（任务口径：覆盖不到才翻，最多 2 页）
-				if (pageRows.some((r) => coversNow(r, at))) break;
+				for (const x of pageRows) {
+					const key = x.name + "|" + x.startTs + "|" + x.endTs;
+					if (seen.has(key)) continue;
+					seen.add(key);
+					rows.push(x);
+				}
+				// 发布时间不代表活动结束时间。第一页有在期活动也要读完两页预算，
+				// 否则第二页仍在期的活动会被静默丢掉；跨页重复公告按名称与窗口去重。
 			}
 			// 有响应但一帖都没解析出来 = 响应结构变了 ⇒ 抛错（抓取失败 ≠ 未公布）
 			if (postCount === 0) throw new Error("taptap-topic:no-post");

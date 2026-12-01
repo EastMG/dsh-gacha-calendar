@@ -1428,8 +1428,8 @@ null，活动侧 2026-11-10 已换 TapTap tab（能出「新风同行」11-05~11
     手动备选卡池仍可用 / 反向证明 / 覆盖不到才翻第 2 页）。
 - **夜幕之下 `pengpeng`**：活动侧默认同样改成 tab 页（`fetchPengpengTaptapEvents` 只换"文本从哪来"，
   `pengpengTaptapWindowsOf` / `pengpengTaptapActivitiesOf` 一行没动）。翻页 = `?page=N`，
-  上限 **2 页**，**第 1 页覆盖当前窗口就停**（与嘟嘟脸同口径）。活动侧用户可见标签仍是「TapTap」。
-  卡池侧（bwiki SMW ask）不动。实测（2026-11-11）：新风同行 `11-05 05:00 ~ 11-19 04:59`，1 个请求；
+  上限 **2 页**，读完分页预算并按活动名与窗口去重；发布时间较早不代表活动已经结束。活动侧用户可见标签仍是「TapTap」。
+  卡池侧（bwiki SMW ask）不动。同一批夹具固定在 2026-11-11：新风同行与第二页的画廊夜游都在期，2 个请求；
   10-30 那天第 1 页无在期活动 ⇒ 翻第 2 页拿到画廊夜游（2 个请求）。
   夹具 `pengpeng-taptap-topic-p{1,2}`；回归 `test/cases-pengpeng-event.mjs`（注册 / SSR 解析 /
   当期逐字 / 反向证明 / 第 2 页抓挂隔离 / bwiki 备选 / 翻页）。

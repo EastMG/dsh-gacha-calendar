@@ -8,13 +8,13 @@
 //      解析逐字断言在 cases-new5 ④）；
 //   ② 解析：两页真夹具（`?page=1` / `?page=2`）各 10 帖；标题 + `topic.summary` 的纯文本行；
 //      活动名取标题里的【…】，窗口取 `▸活动时间：…` 那一行；**只有日期没有年份的不解**（【家族遗藏】）；
-//   ③ 当期（2026-11-11 00:00 +08）：第 1 页就覆盖当前窗口 ⇒ **只发 1 个请求**；
+//   ③ 当期（2026-11-11 00:00 +08）：两页都含在期活动 ⇒ **2 个请求，保留两条活动**；
 //      外显 = 新风同行 11-05 05:00 ~ 11-19 04:59；
 //   ④ 反向证明：删掉「活动时间：」⇒ 解析空、抓取 null；无年份 ⇒ 不是窗口；`__NUXT_DATA__` 缺失 /
 //      SSR 里没有帖子列表 ⇒ 抛错（抓取失败 ≠ 未公布）；
 //   ⑤ 第 2 页抓挂不影响第 1 页（如实 null，不抛错）；
 //   ⑥ 旧 bwiki 源（altSources）仍能手动用：期内 now（09-15）照样出「彷徨往昔」；
-//   ⑦ 翻页策略：第 1 页覆盖不到当前窗口（10-30）才翻第 2 页 ⇒ 画廊夜游，2 个请求。
+//   ⑦ 翻页策略：第 1 页覆盖不到当前窗口（10-30）仍读第 2 页 ⇒ 画廊夜游，2 个请求。
 //   ⑧ 2026-11-26（活网审计 A）：空档期只公布了「下一期预告」（【秘密弹道】11-26 05:00 开）⇒
 //      外显仍 null（不拿未来期冒充），`events[]`/悬停收「起点明确在未来、终点未过」的条目；
 //      同一份夹具过了 05:00 就照常成为当期外显（证明差别只在"什么时候算当期"）。
@@ -214,7 +214,7 @@ export default async function runPengpengEvent() {
 	}
 
 	// ─────────────────────③ 当期外显（活网验收时刻） ─────────────────────
-	section("夜幕之下 ③：当期（2026-11-11）外显 = 新风同行 11-05 05:00 ~ 11-19 04:59；第 1 页覆盖 ⇒ 1 个请求");
+	section("夜幕之下 ③：当期（2026-11-11）外显 = 新风同行 11-05 05:00 ~ 11-19 04:59；两页仍在期的活动都保留");
 	let event = null;
 	{
 		const tr = makeTransport();
@@ -234,22 +234,42 @@ export default async function runPengpengEvent() {
 		check("endTs = 2026-11-19 04:59 +08（UTC 11-18 20:59）",
 			!!event && (event.events.find((x) => x.title === "新风同行") || {}).endTs === Date.UTC(2026, 10, 18, 20, 59),
 			JSON.stringify(event && event.events && event.events.map((x) => [x.title, x.endTs])));
-		check("第 1 页只有 1 条在期活动 ⇒ 不设 eventHover（交回 UI 两行式，不编第二条）",
-			!!event && event.eventHover === void 0, JSON.stringify(event && event.eventHover));
-		check("`eventHoverItems` 与 `events` 同源且都只有 1 条（悬停/数组同一份条目事实）",
-			!!event && Array.isArray(event.eventHoverItems) && event.eventHoverItems.length === 1
-			&& event.eventHoverItems[0].title === "新风同行",
+		check("两页仍在期的活动都保留在悬停，按结束时间排列",
+			!!event && event.eventHover === "画廊夜游   10-29 05:00 ~ 11-12 04:59\n新风同行   11-05 05:00 ~ 11-19 04:59", JSON.stringify(event && event.eventHover));
+		check("`eventHoverItems` 保留第二页仍在期的画廊夜游与第一页的新风同行",
+			!!event && Array.isArray(event.eventHoverItems) && event.eventHoverItems.length === 2
+			&& event.eventHoverItems[0].title === "画廊夜游" && event.eventHoverItems[1].title === "新风同行",
 			JSON.stringify(event && event.eventHoverItems));
-		check("`events[]` 共 1 条（primary = 新风同行）",
-			!!event && Array.isArray(event.events) && event.events.length === 1
-			&& event.events[0].source === "primary" && event.events[0].title === "新风同行",
+		check("`events[]` 两条档期完整保留，primary 仍是新风同行",
+			!!event && Array.isArray(event.events) && event.events.length === 2
+			&& event.events[0].title === "画廊夜游"
+			&& event.events[0].startTs === Date.UTC(2026, 9, 28, 21, 0)
+			&& event.events[0].endTs === Date.UTC(2026, 10, 11, 20, 59)
+			&& event.events[1].source === "primary" && event.events[1].title === "新风同行",
 			JSON.stringify(event && event.events.map((x) => [x.title, x.source])));
 		if (event && event.eventHover) assertHoverConvention("pengpeng 活动", event.eventHover, { requireSet: true });
-		check("第 1 页已覆盖当前窗口 ⇒ **只发 1 个请求**（不再为更旧的帖子翻页）",
-			tr.calls.length === 1 && urlsOf(tr)[0] === TOPIC1,
+		check("第 1 页有当期活动仍读完两页预算，旧公告可以晚于新公告结束",
+			tr.calls.length === 2 && urlsOf(tr)[0] === TOPIC1 && urlsOf(tr)[1] === TOPIC2,
 			JSON.stringify(urlsOf(tr)));
 		check("走宿主代理、并带 tab 页自己的 Referer（tab 页无 ACAO）",
-			tr.calls.length === 1 && tr.calls[0].referer === TOPIC1, JSON.stringify(tr.calls));
+			tr.calls.length === 2 && tr.calls.every((c) => c.referer === TOPIC1), JSON.stringify(tr.calls));
+	}
+
+	// 跨页重复与第二页网络故障：不能多报同一活动，也不能丢掉第一页的已知内容。
+	{
+		const repeated = makeTransport({ [TOPIC2]: B.t1 });
+		const e = engineAt(NOW_LIVE, repeated);
+		const got = await e.__test.EVENT_FETCHERS.pengpeng.default(TOPIC1, undefined, TZ_CN);
+		check("跨页重复公告只保留一条，仍检查两页", repeated.calls.length === 2
+			&& got.events.length === 1 && got.events[0].title === "新风同行"
+			&& got.eventHoverItems.length === 1, JSON.stringify(got.events));
+		const unavailable = makeTransport({}, [TOPIC2]);
+		const e2 = engineAt(NOW_LIVE, unavailable);
+		const partial = await e2.__test.EVENT_FETCHERS.pengpeng.default(TOPIC1, undefined, TZ_CN);
+		check("第二页网络失败时保留第一页在期活动", unavailable.calls.length === 2
+			&& partial.events.length === 1 && partial.events[0].title === "新风同行"
+			&& partial.eventDatesRaw === "2026年11月5日 05:00 ~ 2026年11月19日 04:59",
+			JSON.stringify(partial.events));
 	}
 
 	// ─────────────────────④ 反向证明 ─────────────────────
@@ -333,7 +353,7 @@ export default async function runPengpengEvent() {
 			JSON.stringify(got && [got.event, got.eventDates, got.eventDatesRaw]));
 	}
 
-	// ─────────────────────⑦ 翻页策略（覆盖不到才翻） ─────────────────────
+	// ─────────────────────⑦ 翻页策略（两页预算） ─────────────────────
 	section("夜幕之下 ⑦：第 1 页覆盖不到当前窗口（10-30）⇒ 翻第 2 页拿到画廊夜游（2 个请求）");
 	{
 		const tr = makeTransport();
