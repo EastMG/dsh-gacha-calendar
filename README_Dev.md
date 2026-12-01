@@ -306,7 +306,7 @@ https://prts.wiki/api.php?action=ask&format=json
 - 两条链路都归一到**同一份三态载荷**（`prtsEventPayload` 的可选第 4 参 `pageTimes` 只由一览那条传，SMW 那条不传）：同一时刻、同一批活动，两条来源产出的 `event / eventDates / eventDatesRaw / eventHover / eventHoverExtra / eventClaimDates / eventShow` **逐字相同**（`cases-arknights-claim.mjs` ⑦ 的两条断言），下游显示 / 提醒 / 持久化都不看来源。
 - 一览那条仍带批量时代的候选筛选（`PRTS_CLAIM_LOOKBACK_MS` = 3 天）：兑换期**长于 3 天**时第 4 天起该活动会从一览口径消失（默认 SMW 口径没有这一步，见上面「曾经的已知缺口」）。这是选备选源的已知代价，不是 bug。
 
-**护栏**：`test/cases-sources.mjs`（门禁最后一段）。它对上面 5 个默认源各跑「主源失败」与「主源无当期」两种场景，断言 `calls` 里**没有任何一条请求落在第二个站点**（代理调用会先解出 `url=` 参数再记账），并故意给第二个站点路由一份**能解析出当期池**的响应 —— 只断言"结果为 null"挡不住回归，"换站成功"恰恰会返回有数据的对象。同时它验证手动切源（`GACHA_FETCHERS[alt.fetcher]`）仍能取到数据。活动侧的同款断言在 `test/cases-arknights-claim.mjs` ⑦（SMW 失败 ⇒ `calls` 里没有一览请求，备选侧同样给了能解析出数据的夹具）。
+**护栏**：`test/cases-sources.mjs`（门禁最后一段）。它对上面 5 条来源路径各跑「主源失败」与「主源无当期」两种场景（明日方舟 2026-12-01 起测的是**备选源**「官方公告」），断言 `calls` 里**没有任何一条请求落在第二个站点**（代理调用会先解出 `url=` 参数再记账），并故意给第二个站点路由一份**能解析出当期池**的响应 —— 只断言"结果为 null"挡不住回归，"换站成功"恰恰会返回有数据的对象。同时它验证手动切源（`GACHA_FETCHERS[alt.fetcher]`）仍能取到数据。活动侧的同款断言在 `test/cases-arknights-claim.mjs` ⑦（SMW 失败 ⇒ `calls` 里没有一览请求，备选侧同样给了能解析出数据的夹具）。
 
 **加新来源时**：默认源失败就抛错，别写"再试另一个站"；要多个站点就给 `altSources` 加一条（`label` 写清它是什么站），并记得 `GACHA_FETCHERS` / `EVENT_FETCHERS` 登记（`test/all.mjs` 的聚合守卫会核对）。
 
@@ -579,7 +579,7 @@ events: [{ key, title, show, startTs, endTs, tz, raw, source,
 |---|---|---|---|
 | 原神 `genshin` | 卡池 | `26-parser-hover.js` 的 `bwikiGachaPayload(html, tz, { emitArrays:true, id:"genshin" })`（bwiki 往期祈愿；**星铁仍走老分支**） | 3（主条 + 2 口并列池） |
 | 原神 `genshin` | 活动 | `30-game-hypergryph.js` 的 `parseSmwActivity(json, tz, { emitArrays:true, id:"genshin" })`（bwiki SMW `action=ask`，经 `fetchYsActivity`） | 5（主条 + 4 条并列活动） |
-| 明日方舟 `arknights` | 卡池 | `30-game-hypergryph.js` 的 `fetchArknightsGacha`（官方公告 CMS） | 1（当期只有一口限时寻访） |
+| 明日方舟 `arknights` | 卡池 | **默认**：`30-game-hypergryph.js` 的 `selectArknights`（PRTS 卡池一览，2026-12-01 起）；**备选**：`fetchArknightsGacha`（官方公告 CMS + 游戏内公告栏） | 1（2026-11-07 夹具当天只有一口限时寻访；现默认源 PRTS 一次刷新 1 条请求） |
 | 明日方舟 `arknights` | 活动 | `30-game-hypergryph.js` 的 `prtsEventPayload`（PRTS SMW 单请求；兑换期在 `phase`） | 3（含 1 条 claim 主条） |
 | 鸣潮 `wuwa` | 卡池 | `30-game-kuro.js` 的 `parseWuwaNotice`（官方公告 `recommend` 组） | 4（主条=卡池类型 + 3 口角色池） |
 | 鸣潮 `wuwa` | 活动 | `30-game-kuro.js` 的 `parseWuwaRecommendEvents` | 2 |
