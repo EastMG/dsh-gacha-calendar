@@ -1,0 +1,6 @@
+{
+  "url": "https://bbs-api.miyoushe.com/post/wapi/getPostFull?post_id=79941717",
+  "status": 200,
+  "capturedAt": "2026-12-03T06:31:44.367Z",
+  "note": "该帖详情在被米游社限流时抓到：HTTP 200 + retcode 1034（真实响应，不是合成）。用途 = 单篇详情失败不影响同侧其它候选出数。源站冷却后可重抓为正式正文夹具。"
+}

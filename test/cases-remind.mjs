@@ -1796,7 +1796,7 @@ export default z;
 				JSON.stringify(back.toNotify.map((n) => n.key)));
 		}
 
-		// ⑤ 出厂隐藏 / 出厂展示（2026-11-19 口径）：出厂隐藏 = 至少一侧未配置的 9 条，
+		// ⑤ 出厂隐藏 / 出厂展示（2026-11-19 口径）：出厂隐藏 = 至少一侧未配置的 10 条（含 2026-12-03 加的 bnb），
 		//    它们要靠 shown 打开；cytq 两侧都有来源 ⇒ 已恢复出厂展示。
 		{
 			const cytqByDefault = round([], shownAll, [itemB], {});
@@ -1900,10 +1900,10 @@ export default z;
 				"副本=" + got.join(",") + " ／ SOURCES=" + want.join(","));
 			check("⑨ 那份副本非空（否则「出厂隐藏 ⇒ 不提醒」整条规则会静默失效）", got.length > 0, String(got.length));
 			// 2026-11-19 用户口径：出厂隐藏 = **至少一侧（url / eventUrl）未配置**的条目
-			// ⇒ 隐藏集合必须**恰好**是这 9 个（按字母序），cytq 已恢复出厂展示、不在其中。
+			// ⇒ 隐藏集合必须**恰好**是这 10 个（按字母序；2026-12-03 加 bnb 占位），cytq 已恢复出厂展示、不在其中。
 			// 这条钉的是口径本身：以后谁改了 defaultHidden 或忘了改，这里先红。
-			const WANT_HIDDEN_IDS = ["browndust2", "crashfever", "ddlezj", "gbf", "hl", "kancolle", "pengpeng", "reso", "tof"];
-			check('⑨ SOURCES 里 defaultHidden === true 的 id 集合恰为「至少一侧未配置」的 9 条（2026-11-19 用户口径）',
+			const WANT_HIDDEN_IDS = ["bnb", "browndust2", "crashfever", "ddlezj", "gbf", "hl", "kancolle", "pengpeng", "reso", "tof"];
+			check('⑨ SOURCES 里 defaultHidden === true 的 id 集合恰为「至少一侧未配置」的 10 条（2026-11-19 口径 + 2026-12-03 bnb 占位）',
 				JSON.stringify(want) === JSON.stringify(WANT_HIDDEN_IDS), want.join(","));
 			// 新增守卫：把用户口径本身钉死 —— 出厂隐藏集合必须**恰等于**「至少一侧未配置」的集合。
 			// 以后谁接了新来源 / 清空某一侧却忘了同步 defaultHidden，这条就红。

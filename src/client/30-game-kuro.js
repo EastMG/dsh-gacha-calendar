@@ -1455,3 +1455,20 @@ async function ns_zspms_cdn_events(url, signal, tz = ns_zspms_cdn_TZ, now = nowM
 			"zspms-bwiki-calendar": (url, signal, tz, now) => ns_bwiki_wikitext_eventsZspmsCalendar(url, signal, tz, now),
 			"zspms-bwiki-notice": (url, signal, tz, now) => ns_bwiki_wikitext_eventsZspms(url, signal, tz, now)
 		});
+
+// ── 不完全燃烧（Burn Nor Blaze，库洛；2026-12-03 首曝，尚未上线）─────────────────────────
+// **占位条目**（2026-12-03 用户要求「接入占位」）：游戏未上线、当前没有卡池/活动数据。
+// 已知官方资讯通路（上线后再接，不在本轮启用）：静态 JSON CDN
+//   https://official.nami-game.com/prod/web/nami/json/G290/zh/ArticleMenu.json（+ article/<id>.json），
+//   与 zspms 官方 CDN 同款骨架；2026-12-03 实测全站仅 1 篇「技术性测试招募」公告、无档期字段。
+// ⇒ 现在两侧都**未配置**（url / eventUrl 为空）：面板写「未配置」、不抓取、不计失败；
+//   出厂隐藏（defaultHidden = true），与仓库「至少一侧未配置」的口径一致。
+registerSource({
+	id: "bnb",
+	defaultHidden: true,
+	tz: "Asia/Shanghai",
+	name: "不完全燃烧",
+	icon: "https://bnb.kurogames.com/apple-touch-icon.png",
+	url: "",
+	eventUrl: ""
+});

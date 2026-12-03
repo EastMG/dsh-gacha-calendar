@@ -333,13 +333,17 @@
 			},
 			// 崩坏：因缘精灵 `hna` / 星布谷地 `planet`（2026-12-03 接入，米游社 gid 9/10 + planet 内容中台 1263）。
 			// 回归要点：中文月日档期（`12月4日`）/「即日起」/「公测开服后」锚点 / 跨年 / 外观限定池池名拼装 /
-			// hna 卡池当前无公告 ⇒ null（不拿测试公告冒充）/ 结构异常抛错。
+			// hna 卡池当前无公告 ⇒ null（不拿测试公告冒充）/ 结构异常抛错 /
+			// 活动名前缀清洗（`【有奖活动】`/`【已开奖】`）/ 同名同档期去重 / 卡池列表 page_size=50 /
+			// 开服锚点 = 1264 公告频道 FAQ 原文（`PLANET_ANNOUNCEMENT_URL` 只读夹具、不发请求）。
 			"mihoyo-new": {
 				HNA_EVENT_URL: NS_MN_HNA_EVENT_URL,
 				HNA_GACHA_URL: NS_MN_HNA_GACHA_URL,
 				MAX_DETAILS: NS_MN_MAX_DETAILS,
 				MIYOUSHE_GIDS: NS_MN_GIDS,
 				MIYOUSHE_TYPES: NS_MN_TYPES,
+				// `PLANET_ANNOUNCEMENT_URL`（1264）**不进抓取表**：只给用例读夹具、核对开服锚点原文
+				PLANET_ANNOUNCEMENT_URL: NS_MN_PLANET_ANNOUNCEMENT_URL,
 				PLANET_EVENT_URL: NS_MN_PLANET_EVENT_URL,
 				PLANET_GACHA_URL: NS_MN_PLANET_GACHA_URL,
 				PLANET_LAUNCH_TS: NS_MN_PLANET_LAUNCH_TS,
@@ -348,6 +352,7 @@
 				fetchHnaGacha: ns_mn_fetchHnaGacha,
 				fetchPlanetEvents: ns_mn_fetchPlanetEvents,
 				fetchPlanetGacha: ns_mn_fetchPlanetGacha,
+				hnaEventName: ns_mn_hnaEventName,
 				hnaRolesOf: ns_mn_hnaRolesOf,
 				planetPoolsOf: ns_mn_planetPoolsOf,
 				tokensOf: ns_mn_tokensOf,

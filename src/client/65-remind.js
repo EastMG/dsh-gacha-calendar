@@ -124,7 +124,9 @@
 			"gwdz": "Asia/Shanghai",
 			// 2026-12-03：崩坏：因缘精灵（米游社公告）/ 星布谷地（米游社资讯 + 官网内容中台）—— 国服墙钟 UTC+8
 			"hna": "Asia/Shanghai",
-			"planet": "Asia/Shanghai"
+			"planet": "Asia/Shanghai",
+			// 2026-12-03：不完全燃烧（占位：官网静态 JSON CDN，国服墙钟 UTC+8）
+			"bnb": "Asia/Shanghai"
 		};
 		// 状态键 / 档期文本的两条形态（正则只在这里写一次）
 		const REMIND_KEY_RE = /^[^|]+\|[^|]+\|(?:end|start)\|\d+$/;
@@ -364,6 +366,7 @@
 		// **至少一侧（url / eventUrl）未配置**的条目，恰为下面这 9 条（按字母序）；
 		// cytq（炽焰天穹）两侧都有来源 ⇒ 恢复出厂展示，不再在这张表里。
 		const REMIND_DEFAULT_HIDDEN_IDS = [
+			"bnb",
 			"browndust2",
 			"crashfever",
 			"ddlezj",

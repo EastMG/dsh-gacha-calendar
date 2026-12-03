@@ -66,7 +66,7 @@ export default async function runCore() {
 	{
 		const e = createEngine({ transport: noopTransport, storage: makeStorage(), now: () => 0 });
 		const ids = e.__test.SOURCES.map((s) => s.id);
-		check("core 来源总数 = 65（内置 11 + 另外 17 + 2026-11-09 的 5 + 2026-11-11 的 uma-tw + 2026-11-14 的 pjsk-tc/pjsk-kr/fgo-jp + 2026-11-15 的 bjhl/yys/dhmmr/bh2 + wxnn + 2026-11-15 第三批的 gbf/kancolle + 2026-11-15 第四批的 longhun/nikki4/imas 4 款 + 2026-11-15 的 imas 第 5 款 shanison + 第三方 browndust2 + 第五批 bwiki 4 款 + 2026-12-03 的 hna/planet）", ids.length === 65, String(ids.length));		const builtin = ["genshin", "hsr", "zzz", "wuwa", "arknights", "endfield", "ba-cn", "ba-global", "ba-jp", "r1999", "nte"];		check("内置 11 款都还在", builtin.every((i) => ids.includes(i)), builtin.filter((i) => !ids.includes(i)).join(","));
+		check("core 来源总数 = 66（内置 11 + 另外 17 + 2026-11-09 的 5 + 2026-11-11 的 uma-tw + 2026-11-14 的 pjsk-tc/pjsk-kr/fgo-jp + 2026-11-15 的 bjhl/yys/dhmmr/bh2 + wxnn + 2026-11-15 第三批的 gbf/kancolle + 2026-11-15 第四批的 longhun/nikki4/imas 4 款 + 2026-11-15 的 imas 第 5 款 shanison + 第三方 browndust2 + 第五批 bwiki 4 款 + 2026-12-03 的 hna/planet + bnb 占位）", ids.length === 66, String(ids.length));		const builtin = ["genshin", "hsr", "zzz", "wuwa", "arknights", "endfield", "ba-cn", "ba-global", "ba-jp", "r1999", "nte"];		check("内置 11 款都还在", builtin.every((i) => ids.includes(i)), builtin.filter((i) => !ids.includes(i)).join(","));
 		const extra = ["p5x", "zspms", "czn", "kedr", "ddlezj", "bh3", "stellasora", "fgo", "gf2", "bandori", "pjsk"];
 		check("另外 17 款的代表条目也在（C2 后 core 不再只有内置）", extra.every((i) => ids.includes(i)), extra.filter((i) => !ids.includes(i)).join(","));
 		// 2026-11-09：有源的 2 款 + 只注册条目的 3 款，一个都不许漏
@@ -92,7 +92,9 @@ export default async function runCore() {
 	{
 		const probe = createEngine({ transport: noopTransport, storage: makeStorage() });
 		const sources = probe.__test.SOURCES;
-		const defaultHidden = sources.find((s) => s.defaultHidden);
+		// 注意：要挑「至少一侧有配置」的默认隐藏条目 —— 像 bnb（两侧都未配置的占位）
+		// 即使被 shown 打开也不会发请求，会让「列表可见性 ⇔ 是否发请求」这条不变量失真。
+		const defaultHidden = sources.find((s) => s.defaultHidden && (s.url || s.eventUrl));
 		const defaultShown = sources.find((s) => !s.defaultHidden);
 		check("可见性回归前置：注册表同时含默认隐藏与默认展示条目", !!defaultHidden && !!defaultShown);
 		for (const [label, target, override, expected] of [

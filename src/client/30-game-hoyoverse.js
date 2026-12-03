@@ -2615,14 +2615,27 @@ EVENT_FETCHERS["bh3"] = Object.assign(EVENT_FETCHERS["bh3"] || {}, {
 //        `l={1:"bh3",2:"ys",3:"bh2",5:"dby",4:"wd",6:"sr",8:"zzz",9:"hna",10:"planet"}`
 //     同文件还有站名 `m={…,hna:"崩坏：因缘精灵",planet:"星布谷地"}`。
 //     `gids=9` / `gids=10` 的 `type=1|2|3` 六条列表实测全 200，返回的标题逐条与游戏对得上。
+//   · **hna 卡池入口再确认（2026-12-03 第二轮，8 次探测请求内）**：
+//       - `getNewsList` 的分类枚举只有 1/2/3：`type=4` → `retcode:1001`「未指定类型」；
+//       - hna 版区 `type=3`（资讯）实测 20 条（夹具 `hna-news-type3-1203`）：WIKI 试运行 /
+//         「幸福测试」正式开启 / 充值返还规则 / 常见问题 / 实机演示 / 因缘集会……**没有结缘池档期**；
+//         《「幸福测试」正式开启！》正文只写「查询限定及常驻结缘保底情况」（游戏内功能），没有档期；
+//       - 官网 `https://yyjl.mihoyo.com/` 是 webpack chunk `e20260622reserve` 的**预约活动页**（SPA），
+//         内容中台 app `c3be774034d84c99` 只有展示频道（上一轮已探 1360-1375）；
+//       - `https://act.mihoyo.com/hna/` → **404**；`https://api-takumi.mihoyo.com/event/e20250829reserve`
+//         → **404**（`/event/` 是活动数据接口，要活动参数，不是公告入口）。
+//     ⇒ 结论：**当前不存在对外公开的「结缘池档期」入口**（游戏还在「幸福测试」阶段）。
+//       卡池侧保留 `gids=9&type=1` 公告 —— 与其它米哈游游戏同口径（卡池公告在「公告」分类），
+//       公测后发结缘公告即自动出数。**不改默认源、不标「未配置」、不加 `defaultHidden`**。
 //   · 外观抽卡的公开接口 `https://prod-gacha-public-cn-outer.hygxbgd.com/api/v1/gacha/public/activities`
 //     实测换 UA / Origin / Referer 仍是 **HTTP 405 + 「已阻断」WAF 页**（两次尝试）⇒ **不接**，
 //     档期改从公告正文取（见下 §三）。**不做跨站兜底**：以上每条来源只抓自己声明的站。
 //
 // 二、时区 = Asia/Shanghai（UTC+8）
 //   正文自带「（UTC+8）」或国服墙钟。`公测开服后` 锚定**官方公告里的开服时刻**：
-//   《星布谷地》公测常见问题答疑（米游社/官网 iInfoId=167456）原文
-//   `将于2026年12月4日 9:00在 PC、Android 和 iOS 平台同步上线` ⇒ `NS_MN_PLANET_LAUNCH_TS`。
+//   《星布谷地》公测常见问题答疑（官网内容中台**公告频道 1264** 的 iInfoId=167456）原文逐字：
+//   `《星布谷地》将于2026年12月4日 9:00在 PC、Android 和 iOS 平台同步上线。`
+//   ⇒ `NS_MN_PLANET_LAUNCH_TS`（夹具 `planet-cms-announcement-1203` + 用例钉住这句原文）。
 //   ⚠️ 这不是推测值，是那篇公告的逐字时刻；若开服被推迟，锚点需同步改（注释在此留痕）。
 //
 // 三、档期抽取（**实测格式清单**，全部来自上面的夹具）
@@ -2639,19 +2652,47 @@ EVENT_FETCHERS["bh3"] = Object.assign(EVENT_FETCHERS["bh3"] || {}, {
 // 四、请求预算（每侧每轮）
 //   · hna 卡池：列表 1 次；候选（标题含「结缘」且不是测试/资格类）才抓详情，上限 5 篇 → 当前 0 篇。
 //   · hna 活动：列表 1 次 + 详情上限 5 篇（候选先按 `news_meta` 结束时刻粗筛）。
-//   · planet 卡池：列表 1 次 + 详情上限 5 篇（标题含 套装/当季好礼/主题家具…）。
+//   · planet 卡池：列表 1 次（**page_size=50**，理由见 §五）+ 详情上限 **8** 篇（理由见
+//     `NS_MN_PLANET_MAX_DETAILS`；候选 = 标题含 套装/当季好礼/主题家具…）。
 //   · planet 活动：内容中台列表 1 次（正文自带档期，不再抓详情）。
+//
+// 五、`page_size=50` 与「长池不掉线」（2026-12-03 实测）
+//   · `getNewsList` 的 `page=2` **不生效**：返回内容与第 1 页逐条相同（同一份 list）⇒ 不能靠翻页补更早。
+//   · 能扩历史的只有 `page_size`：`page_size=50` 实测返回 50 条（2026-08-26 ~ 12-03，约 99 天）；
+//     20 条只覆盖约 14 天，而本期最长的「花野栖居」池 2026-12-04 ~ **2027-02-24**（82 天）——
+//     旧写法会在池子还在期时把公告挤出列表 ⇒ 卡池变 null。⇒ 取 50。
+//   · 残留风险：超过 ~99 天的池 / 更慢的资讯节奏仍可能掉出列表（届时需换源或加翻页接口）。
 const NS_MN_TZ = "Asia/Shanghai";
 const NS_MN_MIYOUSHE_REFERER = "https://www.miyoushe.com/";
 const NS_MN_GIDS = { hna: 9, planet: 10 };
 const NS_MN_TYPES = { GACHA: 1, EVENT: 2, INFO: 3 };
 const NS_MN_LIST_BASE = "https://bbs-api.miyoushe.com/painter/wapi/getNewsList";
 const NS_MN_MAX_DETAILS = 5;
+// planet 卡池的详情上限单独放宽到 8：一期池子常伴随 2-3 篇资讯（实机展示 / 概念PV / 主题家具PV），
+// 5 篇只够覆盖约 2 期；本期最长的「花野栖居」池 82 天，期中段必须让它的旧公告仍留在候选里。
+// 仍有界：实测本期只有 4 篇候选（page_size=50 的列表里筛出来）。
+const NS_MN_PLANET_MAX_DETAILS = 8;
 const NS_MN_DETAIL_DELAY_MS = 200;
 const NS_MN_HNA_GACHA_URL = `${NS_MN_LIST_BASE}?gids=${NS_MN_GIDS.hna}&type=${NS_MN_TYPES.GACHA}&page_size=20`;
 const NS_MN_HNA_EVENT_URL = `${NS_MN_LIST_BASE}?gids=${NS_MN_GIDS.hna}&type=${NS_MN_TYPES.EVENT}&page_size=20`;
-const NS_MN_PLANET_GACHA_URL = `${NS_MN_LIST_BASE}?gids=${NS_MN_GIDS.planet}&type=${NS_MN_TYPES.INFO}&page_size=20`;
+// 卡池列表：`page_size=50` 的理由见 §五（`page` 参数不生效，只能靠 page_size 覆盖长池）。
+const NS_MN_PLANET_GACHA_URL = `${NS_MN_LIST_BASE}?gids=${NS_MN_GIDS.planet}&type=${NS_MN_TYPES.INFO}&page_size=50`;
+// 活动列表 = 内容中台**活动专用频道** 1263（实测 5 条 = 2 条在期 + 3 条往期）。
+// 为什么**不并**同台的另两个频道（第二轮实测，夹具 planet-cms-news-all-1203 / planet-cms-announcement-1203）：
+//   · 1262（NEWS_ALL，20 条）= 活动 + 公告 + 资讯的**上位合集**：在期活动就是 1263 那两条
+//     （167539 预下载 / 167133 好星友），其余是 FAQ、创作指引、公平运营声明、设备清单……
+//     这些公告里偶发「2026年12月25日10点前」这类**单点日期**，但不是「起 ~ 止」档期
+//     ⇒ 并进来没有新增活动，只会带来"把 FAQ/公告当活动"的风险。
+//   · 1264（ANNOUNCEMENT，20 条）同理：全是公告/FAQ/指引，没有在期活动。
+//   · 1265（PV/宣传 5 条）/ 1266（≈1262 的合集）也没有含档期的活动或限定池公告。
+//   ⇒ 活动侧保持 1263 单源；卡池侧 CMS 里也**没有**含档期的限定池公告（逐个频道搜过）
+//     ⇒ 不设 altSources（备选源得是"真能替代"的同质源，不是"再抓一遍同样的东西"）。
 const NS_MN_PLANET_EVENT_URL = "https://api-takumi-static.mihoyo.com/content_v2_user/app/26702175a73c4f67/getContentList?iChanId=1263&iPage=1&iPageSize=20&sLangKey=zh-cn";
+// 同一内容中台的**公告**频道 1264 —— **不进抓取表**（运行时一个请求都不发），只作开服锚点的证据源：
+// iInfoId=167456《星布谷地》公测常见问题答疑原文逐字写着
+//   `…《星布谷地》将于2026年12月4日 9:00在 PC、Android 和 iOS 平台同步上线。…`
+// ⇒ `NS_MN_PLANET_LAUNCH_TS` 不是推测值；夹具 `planet-cms-announcement-1203` + 用例钉住这句原文。
+const NS_MN_PLANET_ANNOUNCEMENT_URL = "https://api-takumi-static.mihoyo.com/content_v2_user/app/26702175a73c4f67/getContentList?iChanId=1264&iPage=1&iPageSize=20&sLangKey=zh-cn";
 const NS_MN_PLANET_REFERER = "https://planet.mihoyo.com/";
 // 官方开服时刻（见 §二）：不从运行时算，也不随 now 变
 const NS_MN_PLANET_LAUNCH_TS = sourceInstant(2026, 12, 4, 9, 0, NS_MN_TZ);
@@ -2764,10 +2805,17 @@ function ns_mn_windowsOf(text, tz = NS_MN_TZ, hintTs = null) {
 }
 
 // ── 星布谷地：一篇资讯 = 一个「星海唤舟」限定池（外观/家具；本游戏**没有角色** ⇒ roles 恒空）──
-// 池名「星海唤舟」+ 部件名（正文「…上新，欢迎种星人前往获取「A」「B」服饰套装」里的引用名）。
-// banner = `星海唤舟「A」「B」` —— 两段都是**源站原文**，只做拼接，不新增措辞。
+// 池名/商店名/部件名怎么拼（三段都是**源站原文**，只做拼接、不新增措辞）：
+//   · 商店名 = 正文里 `「…」+（限时）上新` 的那个引用名 —— 实测三篇都是「星海唤舟」（外观获取界面）；
+//   · 部件名 = 商店句**之后**出现的引用名（「寻梦星辰」「寻梦星河」服饰套装 / 主题家具套组…）；
+//   · 外显 `banner` = `商店名「部件1」「部件2」…`；`title`（悬停左侧名）仍是公告标题原文。
+//   · 取不到商店名（后续文案改词）⇒ `banner` 退回公告标题（源站原文），不硬编任何名字。
+// `roles` 为什么留空：本游戏没有角色卡池；且面板「当前卡池」列在 `roles` 非空时会**用 roles 顶替
+//   banner**（见 83-panel-shell.js 的 gachaVisible）—— 填了会把「星海唤舟」这个商店名挤掉，
+//   而部件名已经在 `banner` 与悬停里，填 roles 只会丢信息。
 const NS_MN_PLANET_POOL_KW = /套装|当季好礼|主题家具|限时上新|奇巧/;
-const NS_MN_PLANET_SHOP_RE = /「([^」]{2,16})」\s*(?:限时)?上新/;
+// 实测只见过 `「星海唤舟」限时上新`；上架/开售 是同一句式的合理外推（不改变实测三篇的结果）。
+const NS_MN_PLANET_SHOP_RE = /「([^」]{2,16})」\s*(?:限时|限定)?\s*(?:上新|上架|开售)/;
 const NS_MN_QUOTED_RE = /「([^」]{1,24})」/g;
 function ns_mn_planetPoolsOf(subject, content, tz = NS_MN_TZ, hintTs = null) {
 	const windows = ns_mn_windowsOf(content, tz, hintTs);
@@ -2811,6 +2859,31 @@ function ns_mn_hnaRolesOf(content) {
 		if (out.length >= 6) break;
 	}
 	return out.join("、");
+}
+
+// ── 活动名前缀清洗（`【有奖活动】` / `【已开奖】`）──
+// 米游社活动列表把**体裁/状态**写进标题前缀：同一活动在期时叫 `【有奖活动】…`、开奖后原地改成
+// `【已开奖】…`（夹具里能逐条对上：`【已开奖】因缘集会丨珠理` 的 `news_meta.activity_status = 3`）。
+// 前缀随状态变 ⇒ 它是平台的栏目/状态标记，不是活动名的一部分。仓库口径「名字是名字」+ 各来源
+// `cleanTitle` 只剥通用尾巴、不造词 —— 这里照同一口径只剥这两个前缀；剥完为空则回退原标题。
+const NS_MN_HNA_EVENT_PREFIX_RE = /^\s*【(?:有奖活动|已开奖)】\s*/;
+function ns_mn_hnaEventName(t) {
+	const s = String(t == null ? "" : t).trim();
+	const n = s.replace(NS_MN_HNA_EVENT_PREFIX_RE, "").trim();
+	return n || s;
+}
+
+/** 同名同档期的行去重（保留先出现的一条）：同一活动被两篇公告重复描述时不会在悬停里出两行。 */
+function ns_mn_uniqueRows(rows) {
+	const seen = new Set();
+	const out = [];
+	for (const r of rows) {
+		const key = r.title + "\u0001" + r.startTs + "\u0001" + r.endTs;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		out.push(r);
+	}
+	return out;
 }
 
 // ── 米游社侧通用：列表 → 候选 → 详情（复用 30-game-hoyoverse.js 既有 miyoushe 列表/详情解析）──
@@ -2896,12 +2969,17 @@ async function ns_mn_fetchHnaEvents(url, signal, tz = NS_MN_TZ, now = nowMs()) {
 		);
 		for (const w of use) {
 			if (!coversNow(w, now)) continue;
-			rows.push({ title: detail.subject || item.subject, startTs: w.startTs, endTs: w.endTs, raw: w.raw, source: w.source });
+			rows.push({
+				// 外显名剥掉平台前缀；`raw`/`eventDatesRaw` 仍是正文原文，一个字不动
+				title: ns_mn_hnaEventName(detail.subject || item.subject),
+				startTs: w.startTs, endTs: w.endTs, raw: w.raw, source: w.source
+			});
 		}
 	}
 	if (rows.length === 0) return null;
-	const p = rows[0];
-	const entries = rows.slice().sort(ns_miyoushe_byEndTs).map((x) => ({
+	const uniq = ns_mn_uniqueRows(rows);                              // 同名同档期只留一条
+	const p = uniq[0];
+	const entries = uniq.slice().sort(ns_miyoushe_byEndTs).map((x) => ({
 		title: x.title, startTs: x.startTs, endTs: x.endTs, raw: x.raw
 	}));
 	const hover = hoverTextFromItems(entries, "event", tz);
@@ -2921,15 +2999,24 @@ async function ns_mn_fetchPlanetGacha(url, signal, tz = NS_MN_TZ, now = nowMs())
 	const r = await ns_mn_collectMiyousheDetails(url || NS_MN_PLANET_GACHA_URL, signal, tz, (items) => items
 		.filter((it) => NS_MN_PLANET_POOL_KW.test(it.subject))
 		.sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0))
-		.slice(0, NS_MN_MAX_DETAILS));
+		.slice(0, NS_MN_PLANET_MAX_DETAILS));
 	if (r.details.length === 0) return null;
+	// 同一期池子常有 2-3 篇资讯（本期「套装奇巧」= 实机展示 + 概念PV；「当季好礼」= 好礼PV + 主题家具PV）。
+	// 两篇若都写了同一句档期/同一组部件名 ⇒ 悬停会重复出同一行；按「外显名 + 起止」去重，一池一行。
 	const covering = [];
+	const seenPool = new Set();
 	for (const { item, detail, hintTs } of r.details) {
 		for (const pool of ns_mn_planetPoolsOf(detail.subject || item.subject, detail.content, tz, hintTs)) {
-			if (coversNow(pool, now)) covering.push(pool);
+			if (!coversNow(pool, now)) continue;
+			const key = pool.banner + "\u0001" + pool.startTs + "\u0001" + pool.endTs;
+			if (seenPool.has(key)) continue;
+			seenPool.add(key);
+			covering.push(pool);
 		}
 	}
 	if (covering.length === 0) return null;
+	// 外显取 `covering[0]`（候选按发布时刻倒序 ⇒ 最新一篇公告的第一条当期窗口），
+	// 与米游社通用侧 ns_miyoushe_collectMiyousheSide 的既有口径一致；并列池的顺序由 poolHoverOrderOf 决定。
 	const p = covering[0];
 	const pools = covering.map((x) => ({ name: x.title, label: x.banner, startTs: x.startTs, endTs: x.endTs, raw: x.raw })).sort(poolHoverOrderOf);
 	const hover = hoverTextFromItems(pools, "gacha", tz);
@@ -2966,8 +3053,9 @@ async function ns_mn_fetchPlanetEvents(url, signal, tz = NS_MN_TZ, now = nowMs()
 		}
 	}
 	if (rows.length === 0) return null;                               // 公告里没有覆盖现在的档期 = 未公布
-	const p = rows[0];
-	const entries = rows.slice().sort(ns_miyoushe_byEndTs).map((x) => ({ title: x.title, startTs: x.startTs, endTs: x.endTs, raw: x.raw }));
+	const uniq = ns_mn_uniqueRows(rows);                              // 同名同档期只留一条
+	const p = uniq[0];
+	const entries = uniq.slice().sort(ns_miyoushe_byEndTs).map((x) => ({ title: x.title, startTs: x.startTs, endTs: x.endTs, raw: x.raw }));
 	const hover = hoverTextFromItems(entries, "event", tz);
 	const out = {
 		event: p.title,
