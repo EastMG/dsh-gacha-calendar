@@ -88,9 +88,6 @@
 			["%Name%#8", "只保留前 8 字"],
 			["%Name%!", "去掉末尾括号内容与标点"]
 		];
-		// 「实时预览」示例行里列出来的变量（2026-12-04 用户需求）：值是这一格的示例数据，
-		// 让用户不用把变量插进模板就能看到它们长什么样。
-		const TICKER_PREVIEW_VAR_DOCS = ["%Name%", "%Status%", "%Game%", "%Side%", "%Kind%", "%Days%", "%Hours%", "%Mins%"];
 
 		// engine：core 引擎（设置页的「解析器自检」用它跑 selfCheck()）
 		function CalendarSettingsPage({ scope, engine }) {
@@ -497,6 +494,18 @@
 				endTs: tickerPreviewNow + 3 * 3600000
 			}, tickerPreviewNow);
 			const tickerPreviewText = tickerFormatPreviewOf(tickerFormatShown, tickerRulesShown, tickerPreviewVars);
+
+			// 变量说明表每行的**示例值**（用同一组示例数据算，展开后一眼看到变量长什么样）。
+			const tickerVarDocRows = TICKER_FORMAT_VAR_DOCS.map(([token, desc]) => ({
+				token,
+				desc,
+				sample: token.split(" / ").map((one) => tickerFormatPreviewOf(one, [], tickerPreviewVars)).join(" / ")
+			}));
+			const tickerModifierDocRows = TICKER_FORMAT_MODIFIER_DOCS.map(([token, desc]) => ({
+				token,
+				desc,
+				sample: tickerFormatPreviewOf(token, [], tickerPreviewVars)
+			}));
 
 			// 草稿只在"宿主还没追上"的窗口里存在：已保存值与草稿等价 ⇒ 撤掉草稿（回落去读 `s`）。
 			// 不等价就保留 —— 用户的输入还没被接受时不能自己消失（与 gameColors / 提醒胶囊同一套）。
@@ -1401,100 +1410,97 @@
 					//   ⑤ 高级（可选）：整行正则替换（默认折叠；替换串里也能写 %变量%）。
 					// 交互沿用本页既有风格：文本框失焦 / 回车提交（同上面的「名称」），
 					// 规则行的查找 / 替换同样失焦提交，增删规则立即落盘（同胶囊 / 取色器）。
-					(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8, border: "1px solid var(--dsw-alias-border-l1)", borderRadius: 10, padding: "12px 14px", background: "var(--dsw-alias-bg-layer-1)" }, children: [
-						(0, react_jsx_runtime.jsx)("span", { style: { fontWeight: 600 }, children: "侧栏按钮" }),
-						// ① 按钮文字
-						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-							(0, react_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary)" }, children: "按钮文字" }),
-							(0, react_jsx_runtime.jsx)("input", {
-								type: "text",
-								value: buttonTitleShown,
-								placeholder: DEFAULT_SETTINGS.buttonTitle,
-								"aria-label": "侧栏按钮文字",
-								style: { ...inputStyle, width: 140 },
-								onChange: (e) => setButtonTitleDraft(e.target.value),
-								onBlur: commitButtonTitle,
-								onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
-							})
+					(0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-card", children: [
+						(0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-hd", children: [
+							(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-sc-title", children: "侧栏按钮" }),
+							(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-sc-sub", children: "侧边栏底部入口的文字与轮播格式" })
 						] }),
-						// ② 轮播格式（变量模板）：默认模板 = 旧版「名称 · 状态」，清空后也回落到它。
-						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-							(0, react_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary)" }, children: "轮播格式" }),
-							(0, react_jsx_runtime.jsx)("input", {
-								type: "text",
-								value: tickerFormatShown,
-								placeholder: TICKER_FORMAT_DEFAULT,
-								"aria-label": "轮播格式",
-								style: { ...inputStyle, flex: "1 1 260px" },
-								onChange: (e) => setTickerFormatDraft(e.target.value),
-								onBlur: commitTickerFormat,
-								onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
-							})
-						] }),
-						// ③ 实时预览（2026-12-04 用户需求）：当前模板 + 规则展开后的整行；下面一行把常用
-						// 变量的取值列出来（`%Name% = 耀嘉音` …），用户不用把变量插进模板就能看到它们长什么样。
-						// 纯前端计算（tickerFormatPreviewOf），**不写设置**。
-						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 3, borderRadius: 8, background: "var(--dsw-alias-bg-base)", padding: "6px 8px" }, children: [
-							(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "baseline", minWidth: 0 }, children: [
-								(0, react_jsx_runtime.jsx)("span", { style: { flex: "none", fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "预览" }),
-								(0, react_jsx_runtime.jsx)("span", { style: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "var(--dsw-alias-label-primary)" }, children: tickerPreviewText })
+						(0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-body", children: [
+							// ① 按钮文字（只影响侧栏按钮那一处）
+							(0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-row", children: [
+								(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-sc-lab", children: "按钮文字" }),
+								(0, react_jsx_runtime.jsx)("div", { className: "gacha-cal-sc-ctl", children: (0, react_jsx_runtime.jsx)("input", {
+									type: "text",
+									value: buttonTitleShown,
+									placeholder: DEFAULT_SETTINGS.buttonTitle,
+									"aria-label": "侧栏按钮文字",
+									className: "gacha-cal-sc-in",
+									onChange: (e) => setButtonTitleDraft(e.target.value),
+									onBlur: commitButtonTitle,
+									onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
+								}) })
 							] }),
-							(0, react_jsx_runtime.jsx)("div", { style: { fontSize: 11, lineHeight: 1.7, color: "var(--dsw-alias-label-tertiary)" }, children: TICKER_PREVIEW_VAR_DOCS.map((token) => token + " = " + (tickerPreviewVars[token.slice(1, -1)] || "")).join(" · ") })
-						] }),
-						// 变量说明的折叠开关（2026-12-04 用户需求③）：点一下展开 / 再点收起，**不写设置**。
-						(0, react_jsx_runtime.jsx)("div", { style: { display: "flex" }, children: (0, react_jsx_runtime.jsx)("button", {
-							type: "button",
-							"aria-expanded": tickerVarDocsOpen,
-							onClick: () => setTickerVarDocsOpen((v) => !v),
-							style: { height: 22, padding: "0 8px", border: "1px solid transparent", borderRadius: 6, background: "transparent", color: "var(--dsw-alias-label-secondary)", font: "inherit", fontSize: 11, lineHeight: 1, whiteSpace: "nowrap", cursor: "pointer" },
-							children: tickerVarDocsOpen ? "收起变量说明" : "展开变量说明"
-						}) }),
-						// ④ 变量说明表（只读，默认折叠）：左边变量、右边一行说明；修饰符单独排在后面。
-						tickerVarDocsOpen
-							? (0, react_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: "2px 14px", fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: [
-								TICKER_FORMAT_VAR_DOCS.map(([token, desc]) => (0, react_jsx_runtime.jsxs)("div", {
-									style: { display: "flex", gap: 8, minWidth: 0 },
+							// ② 轮播格式（变量模板；默认模板输出与旧版逐字相同）+ 一行实时预览
+							(0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-row", children: [
+								(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-sc-lab", children: "轮播格式" }),
+								(0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-ctl", children: [
+									(0, react_jsx_runtime.jsx)("input", {
+										type: "text",
+										value: tickerFormatShown,
+										placeholder: TICKER_FORMAT_DEFAULT,
+										"aria-label": "轮播格式",
+										className: "gacha-cal-sc-in",
+										onChange: (e) => setTickerFormatDraft(e.target.value),
+										onBlur: commitTickerFormat,
+										onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
+									}),
+									(0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-prev", title: "示例：耀嘉音 · 3 小时", children: [
+										(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-sc-prev-cap", children: "预览" }),
+										(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-sc-prev-tx", children: tickerPreviewText })
+									] })
+								] })
+							] }),
+							// ③ 变量说明（默认折叠；展开后每行 = 变量 / 释义 / 示例值）
+							(0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-sec", children: [
+								(0, react_jsx_runtime.jsxs)("button", {
+									type: "button",
+									className: "gacha-cal-sc-fold" + (tickerVarDocsOpen ? " is-open" : ""),
+									"aria-expanded": tickerVarDocsOpen,
+									onClick: () => setTickerVarDocsOpen((v) => !v),
 									children: [
-										(0, react_jsx_runtime.jsx)("span", { style: { flex: "0 0 auto", fontFamily: "monospace" }, children: token }),
-										(0, react_jsx_runtime.jsx)("span", { children: desc })
+										(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-sc-chev" }),
+										(0, react_jsx_runtime.jsx)("span", { children: "变量说明" }),
+										(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-sc-count", children: TICKER_FORMAT_VAR_DOCS.reduce((n, row) => n + row[0].split(" / ").length, 0) + " 个变量" })
 									]
-								}, token)),
-								TICKER_FORMAT_MODIFIER_DOCS.map(([token, desc]) => (0, react_jsx_runtime.jsxs)("div", {
-									style: { display: "flex", gap: 8, minWidth: 0 },
+								}),
+								tickerVarDocsOpen
+									? (0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-fold-body", children: [
+										(0, react_jsx_runtime.jsx)("div", { className: "gacha-cal-sc-vars", children: tickerVarDocRows.map((row) => (0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-var", children: [
+											(0, react_jsx_runtime.jsx)("code", { children: row.token }),
+											(0, react_jsx_runtime.jsx)("span", { children: row.desc }),
+											(0, react_jsx_runtime.jsx)("em", { children: row.sample })
+										] }, row.token)) }),
+										(0, react_jsx_runtime.jsx)("div", { className: "gacha-cal-sc-vars gacha-cal-sc-vars--mods", children: tickerModifierDocRows.map((row) => (0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-var", children: [
+											(0, react_jsx_runtime.jsx)("code", { children: row.token }),
+											(0, react_jsx_runtime.jsx)("span", { children: row.desc }),
+											(0, react_jsx_runtime.jsx)("em", { children: row.sample })
+										] }, row.token)) })
+									] })
+									: null
+							] }),
+							// ④ 正则替换（默认折叠；模板展开之后按顺序作用于整行）
+							(0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-sec", children: [
+								(0, react_jsx_runtime.jsxs)("button", {
+									type: "button",
+									className: "gacha-cal-sc-fold" + (tickerAdvancedOpen ? " is-open" : ""),
+									"aria-expanded": tickerAdvancedOpen,
+									onClick: () => setTickerAdvancedOpen((v) => !v),
 									children: [
-										(0, react_jsx_runtime.jsx)("span", { style: { flex: "0 0 auto", fontFamily: "monospace" }, children: token }),
-										(0, react_jsx_runtime.jsx)("span", { children: desc })
+										(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-sc-chev" }),
+										(0, react_jsx_runtime.jsx)("span", { children: "正则替换" }),
+										(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-sc-count", children: tickerRulesShown.length > 0 ? tickerRulesShown.length + " 条" : "可选" })
 									]
-								}, token))
-							] })
-							: null,
-						// ⑤ 高级（可选）：正则替换。默认**折叠**（用户反馈：这块平时用不到，展开太占高度）；
-						// 展开后规则在模板展开之后按顺序作用于整行，替换串里的 %变量% 也按这一格展开。
-						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-							(0, react_jsx_runtime.jsxs)("button", {
-								type: "button",
-								"aria-expanded": tickerAdvancedOpen,
-								onClick: () => setTickerAdvancedOpen((v) => !v),
-								style: { height: 22, padding: "0 8px", border: "1px solid transparent", borderRadius: 6, background: "transparent", color: "var(--dsw-alias-label-secondary)", font: "inherit", fontSize: 11, lineHeight: 1, whiteSpace: "nowrap", cursor: "pointer" },
-								children: [
-									(0, react_jsx_runtime.jsx)("span", { children: "高级（可选）：正则替换" }),
-									(0, react_jsx_runtime.jsx)("span", { style: { marginLeft: 6, color: "var(--dsw-alias-label-tertiary)" }, children: tickerAdvancedOpen ? "收起" : "展开" + (tickerRulesShown.length > 0 ? "（" + tickerRulesShown.length + " 条）" : "") })
-								]
-							})
-						] }),
-						tickerAdvancedOpen
-							? (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-								(0, react_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "替换串里也能写 %变量%（支持 #N / ! 修饰符），先展开变量再做正则替换" }),
-								tickerRulesShown.length > 0
-									? (0, react_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: tickerRulesShown.map((rule, index) => (0, react_jsx_runtime.jsxs)("div", {
-										style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
-										children: [
+								}),
+								tickerAdvancedOpen
+									? (0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-fold-body", children: [
+										(0, react_jsx_runtime.jsx)("div", { className: "gacha-cal-sc-help", children: "按顺序对整行做全局替换；替换串里也能写 %变量%。" }),
+										(0, react_jsx_runtime.jsx)("div", { className: "gacha-cal-sc-rules", children: tickerRulesShown.map((rule, index) => (0, react_jsx_runtime.jsxs)("div", { className: "gacha-cal-sc-rule", children: [
 											(0, react_jsx_runtime.jsx)("input", {
 												type: "text",
 												value: rule.find,
 												placeholder: "查找",
 												"aria-label": "规则 " + (index + 1) + " 查找",
-												style: { ...inputStyle, flex: "1 1 200px" },
+												className: "gacha-cal-sc-rule-in",
 												onChange: (e) => editTickerRule(index, "find", e.target.value),
 												onBlur: saveTickerRules,
 												onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
@@ -1502,20 +1508,21 @@
 											(0, react_jsx_runtime.jsx)("input", {
 												type: "text",
 												value: rule.replace,
-												placeholder: "替换",
+												placeholder: "替换为（可含 %变量%）",
 												"aria-label": "规则 " + (index + 1) + " 替换",
-												style: { ...inputStyle, flex: "1 1 200px" },
+												className: "gacha-cal-sc-rule-in",
 												onChange: (e) => editTickerRule(index, "replace", e.target.value),
 												onBlur: saveTickerRules,
 												onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
 											}),
-											(0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-sort-btn", onClick: () => removeTickerRule(index), children: "删除" })
-										]
-									}, index)) })
-									: (0, react_jsx_runtime.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "没有规则" }),
-								(0, react_jsx_runtime.jsx)("div", { style: { display: "flex" }, children: (0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-sort-btn", onClick: addTickerRule, children: "添加规则" }) })
+											(0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-sc-del", title: "删除这条规则", "aria-label": "删除规则 " + (index + 1), onClick: () => removeTickerRule(index), children: "✕" })
+										] }, index)) }),
+										tickerRulesShown.length === 0 ? (0, react_jsx_runtime.jsx)("div", { className: "gacha-cal-sc-help", children: "还没有规则。" }) : null,
+										(0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-sc-add", children: "添加规则", onClick: addTickerRule })
+									] })
+									: null
 							] })
-							: null
+						] })
 					] }),
 					(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6, border: "1px solid var(--dsw-alias-border-l1)", borderRadius: 10, padding: "12px 14px", background: "var(--dsw-alias-bg-layer-1)" }, children: [
 						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 4 }, children: [

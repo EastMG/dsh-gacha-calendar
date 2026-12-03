@@ -74,3 +74,47 @@
 			.gacha-cal-set-find-ic{flex:none;margin-right:3px;width:12px;height:12px;color:var(--dsw-alias-label-tertiary,#9aa1ab);pointer-events:none}
 			.gacha-cal-set-find-in{box-sizing:border-box;flex:1 1 auto;min-width:0;height:100%;margin:0;padding:0;border:none;background:transparent;color:inherit;font-family:inherit;font-size:11px;line-height:20px}
 			.gacha-cal-set-find-in:focus{outline:none}
+
+			/* ── 侧栏按钮卡片（2026-12-04 视觉重排）──────────────────────────────────────
+			   与设置页其它卡片同一张"纸"：10px 圆角 / 12px 内边距 / 发丝分隔线。
+			   内部只有两种结构：字段行（52px 标签 + 控件列）与折叠段（32px 行高 + 展开体）。
+			   控件一律撑满控件列，不再写死宽度/嵌套描边盒子。 */
+			.gacha-cal-sc-card{display:flex;flex-direction:column;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.25));border-radius:10px;background:var(--dsw-alias-bg-layer-1,#fff)}
+			.gacha-cal-sc-hd{display:flex;flex-direction:column;gap:2px;padding:12px 14px 0}
+			.gacha-cal-sc-title{font-size:13px;font-weight:600;line-height:1.4;color:var(--dsw-alias-label-primary,#1f2329)}
+			.gacha-cal-sc-sub{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary,#9aa1ab)}
+			.gacha-cal-sc-body{display:flex;flex-direction:column;gap:12px;padding:12px 14px}
+			.gacha-cal-sc-row{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:start;gap:10px;min-width:0}
+			.gacha-cal-sc-lab{font-size:12px;line-height:30px;color:var(--dsw-alias-label-secondary,#4a5261);white-space:nowrap}
+			.gacha-cal-sc-ctl{display:flex;flex-direction:column;gap:6px;min-width:0}
+			.gacha-cal-sc-in{box-sizing:border-box;width:100%;height:30px;margin:0;padding:0 9px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.4));border-radius:8px;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2329);font:inherit;font-size:12px;line-height:1;transition:border-color .12s,box-shadow .12s}
+			.gacha-cal-sc-in::placeholder{color:var(--dsw-alias-label-tertiary,#9aa1ab)}
+			.gacha-cal-sc-in:hover{border-color:var(--dsw-alias-label-tertiary,#9aa1ab)}
+			.gacha-cal-sc-in:focus{outline:none;border-color:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#536dfe));box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#536dfe)) 14%,transparent)}
+			.gacha-cal-sc-prev{display:inline-flex;align-self:flex-start;align-items:baseline;gap:7px;max-width:100%;padding:4px 8px;border-radius:6px;background:var(--dsw-alias-bg-base,#f6f7f9)}
+			.gacha-cal-sc-prev-cap{flex:none;font-size:10px;line-height:1;color:var(--dsw-alias-label-tertiary,#9aa1ab)}
+			.gacha-cal-sc-prev-tx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:500;line-height:1.45;color:var(--dsw-alias-label-primary,#1f2329);font-variant-numeric:tabular-nums}
+			.gacha-cal-sc-sec{margin-top:4px;padding-top:4px;border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.25))}
+			.gacha-cal-sc-fold{display:flex;align-items:center;gap:8px;box-sizing:border-box;width:calc(100% + 12px);height:32px;margin:0 -6px;padding:0 6px;border:none;border-radius:6px;background:none;color:var(--dsw-alias-label-secondary,#4a5261);font:inherit;font-size:12px;line-height:1;text-align:left;cursor:pointer}
+			.gacha-cal-sc-fold:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.08));color:var(--dsw-alias-label-primary,#1f2329)}
+			.gacha-cal-sc-fold:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#536dfe));outline-offset:1px}
+			.gacha-cal-sc-chev{flex:none;width:0;height:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s ease}
+			.gacha-cal-sc-fold.is-open .gacha-cal-sc-chev{transform:rotate(90deg)}
+			.gacha-cal-sc-count{margin-left:auto;font-size:10.5px;color:var(--dsw-alias-label-tertiary,#9aa1ab);font-variant-numeric:tabular-nums}
+			.gacha-cal-sc-fold-body{padding:2px 0 6px 15px}
+			.gacha-cal-sc-vars{display:flex;flex-direction:column;gap:6px}
+			.gacha-cal-sc-vars--mods{margin-top:8px;padding-top:8px;border-top:1px dashed var(--dsw-alias-border-l1,rgba(127,127,127,.25))}
+			.gacha-cal-sc-var{display:grid;grid-template-columns:168px minmax(0,1fr) auto;gap:10px;align-items:baseline}
+			.gacha-cal-sc-var code{justify-self:start;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;line-height:17px;padding:0 5px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.25));border-radius:4px;background:var(--dsw-alias-bg-base,#f6f7f9);color:var(--dsw-alias-label-secondary,#4a5261);white-space:nowrap}
+			.gacha-cal-sc-var span{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary,#9aa1ab)}
+			.gacha-cal-sc-var em{justify-self:end;font-style:normal;font-size:10.5px;line-height:1.5;color:var(--dsw-alias-label-tertiary,#9aa1ab);font-variant-numeric:tabular-nums;white-space:nowrap}
+			.gacha-cal-sc-help{font-size:11px;line-height:1.6;color:var(--dsw-alias-label-tertiary,#9aa1ab)}
+			.gacha-cal-sc-rules{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+			.gacha-cal-sc-rule{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 24px;gap:6px;align-items:center}
+			.gacha-cal-sc-rule-in{box-sizing:border-box;width:100%;height:28px;margin:0;padding:0 8px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.4));border-radius:7px;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2329);font:inherit;font-size:12px;transition:border-color .12s}
+			.gacha-cal-sc-rule-in::placeholder{color:var(--dsw-alias-label-tertiary,#9aa1ab)}
+			.gacha-cal-sc-rule-in:focus{outline:none;border-color:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#536dfe))}
+			.gacha-cal-sc-del{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:none;border-radius:6px;background:none;color:var(--dsw-alias-label-tertiary,#9aa1ab);font:inherit;font-size:12px;line-height:1;cursor:pointer}
+			.gacha-cal-sc-del:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));color:var(--dsw-alias-label-secondary,#4a5261)}
+			.gacha-cal-sc-add{box-sizing:border-box;width:100%;height:28px;margin-top:6px;border:1px dashed var(--dsw-alias-border-l2,rgba(127,127,127,.4));border-radius:7px;background:none;color:var(--dsw-alias-label-secondary,#4a5261);font:inherit;font-size:12px;line-height:1;cursor:pointer}
+			.gacha-cal-sc-add:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.06))}

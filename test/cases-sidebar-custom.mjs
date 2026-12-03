@@ -545,19 +545,23 @@ export default function runSidebarCustom() {
 			comp.includes("const [tickerVarDocsOpen, setTickerVarDocsOpen] = (0, react.useState)(false);")
 			&& comp.includes('"aria-expanded": tickerVarDocsOpen')
 			&& comp.includes("setTickerVarDocsOpen((v) => !v)")
-			&& comp.includes("tickerVarDocsOpen\n\t\t\t\t\t\t\t?"));
-		check("⑧ 高级（可选）正则默认折叠：useState(false) + aria-expanded + 条件渲染",
+			&& comp.includes('className: "gacha-cal-sc-fold" + (tickerVarDocsOpen ? " is-open" : "")')
+			&& /children: "变量说明"/.test(comp)
+			&& /tickerVarDocsOpen\s*\n\s*\?/.test(comp));
+		check("⑧ 正则替换默认折叠：useState(false) + aria-expanded + 条件渲染",
 			comp.includes("const [tickerAdvancedOpen, setTickerAdvancedOpen] = (0, react.useState)(false);")
 			&& comp.includes('"aria-expanded": tickerAdvancedOpen')
 			&& comp.includes("setTickerAdvancedOpen((v) => !v)")
-			&& comp.includes("tickerAdvancedOpen\n\t\t\t\t\t\t\t?"));
+			&& comp.includes('className: "gacha-cal-sc-fold" + (tickerAdvancedOpen ? " is-open" : "")')
+			&& /children: "正则替换"/.test(comp)
+			&& /tickerAdvancedOpen\s*\n\s*\?/.test(comp));
 		check("⑧ 反向守卫：折叠状态只是 UI 状态，不写设置（没有 commit(\"tickerVarDocsOpen\") 之类）",
 			!comp.includes('commit("tickerVarDocsOpen"') && !comp.includes('commit("tickerAdvancedOpen"'));
 		check("⑧ 实时预览：示例变量 → tickerFormatPreviewOf(当前模板, 当前规则, 示例变量)，纯前端不写设置",
 			comp.includes("tickerFormatVarsOf({")
 			&& comp.includes('title: "耀嘉音"') && comp.includes('name: "绝区零"')
 			&& comp.includes("tickerFormatPreviewOf(tickerFormatShown, tickerRulesShown, tickerPreviewVars)")
-			&& comp.includes("TICKER_PREVIEW_VAR_DOCS")
+			&& comp.includes('className: "gacha-cal-sc-prev"')
 			&& comp.includes('children: "预览"')
 			&& !comp.includes('commit("tickerPreviewText"'));
 		check("⑧ 设置页变量说明表：CamelCase 变量（含 2026-12-04 新增的时间类）全部列出",
@@ -577,10 +581,11 @@ export default function runSidebarCustom() {
 			comp.includes('["%Name%#8", "只保留前 8 字"]')
 			&& comp.includes('["%Name%!", "去掉末尾括号内容与标点"]')
 			&& comp.includes("TICKER_FORMAT_MODIFIER_DOCS"));
-		check("⑧ 设置页「高级（可选）：正则替换」折叠段 + 规则行四件套（添加规则 / 查找 / 替换 / 删除）",
-			comp.includes('children: "高级（可选）：正则替换"')
+		check("⑧ 设置页「正则替换」折叠段 + 规则行四件套（添加规则 / 查找 / 替换 / 删除）",
+			comp.includes('children: "正则替换"')
 			&& comp.includes('children: "添加规则"') && comp.includes('placeholder: "查找"')
-			&& comp.includes('placeholder: "替换"') && comp.includes('children: "删除"'));
+			&& comp.includes('placeholder: "替换为（可含 %变量%）"')
+			&& comp.includes('"aria-label": "删除规则 " + (index + 1)'));
 		check("⑧ 设置页提示「替换串里也能写 %变量%」",
 			comp.includes("替换串里也能写 %变量%"));
 		check("⑧ 反向守卫：预设库与「预设」一节已整段删除（设置页 / 纯函数区都不许再有）",
