@@ -67,7 +67,7 @@ export default async function runBnbPlaceholder() {
 		const calls = [];
 		const storage = makeStorage();
 		await storage.set("hidden", allIds.filter((id) => id !== "hna" && id !== "bnb"));
-		await storage.set("shown", ["bnb"]);
+		await storage.set("shown", ["bnb", "hna"]);   // hna 2026-12-03 起也是出厂隐藏，要 shown 才会抓（对照项）
 		const e = newEngine(storage, calls);
 		const meta = (await e.listGames()).find((g) => g.id === "bnb");
 		check("③ shown 打开 ⇒ listGames 报可见（hidden = false）", !!meta && meta.hidden === false, meta && String(meta.hidden));

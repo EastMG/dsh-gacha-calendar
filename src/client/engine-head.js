@@ -34,7 +34,7 @@
 			//    一个请求都不给它发**。表现就是用户报的"勾了 p5x、点刷新，这条不刷新"。
 			//    受影响的正是全部 `defaultHidden` 条目（历史上是 6 个：p5x / czn / ournotes /
 			//    ddlezj / ournotes-global / bh3；2026-10-03 起 p5x 改为出厂可见，2026-11-19 起
-			//    出厂隐藏 = 至少一侧未配置的 9 条，cytq 已恢复出厂展示）。
+			//    出厂隐藏 = 至少一侧未配置的 10 条 + 用户指定默认不展示的 hna / planet（2026-12-03），cytq 已恢复出厂展示）。
 			//    防回归见 test/cases-rule-lint.mjs 的「DEFAULT_SETTINGS 的键必须都在 CONFIG_KEYS 里」。
 			const CONFIG_KEYS = [
 				"order", "hidden", "shown", "removed", "customEntries", "customUrls", "customEventUrls", "gameColors",

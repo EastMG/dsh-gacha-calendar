@@ -367,6 +367,8 @@
 		// cytq（炽焰天穹）两侧都有来源 ⇒ 恢复出厂展示，不再在这张表里。
 		const REMIND_DEFAULT_HIDDEN_IDS = [
 			"bnb",
+			"hna",
+			"planet",
 			"browndust2",
 			"crashfever",
 			"ddlezj",

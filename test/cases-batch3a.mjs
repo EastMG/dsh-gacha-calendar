@@ -68,7 +68,7 @@ export default async function runBatch3a() {
 	section("因缘精灵 / 星布谷地：登记字段与抓取器表");
 	{
 		const hna = T.SOURCES.find((s) => s.id === "hna");
-		check("hna 已登记且默认可见", !!hna && hna.defaultHidden === false, JSON.stringify(hna && hna.defaultHidden));
+		check("hna 已登记且默认不展示（2026-12-03 用户指定；出厂隐藏）", !!hna && hna.defaultHidden === true, JSON.stringify(hna && hna.defaultHidden));
 		check("hna 名字 = 崩坏：因缘精灵（官网标题写法）", hna.name === "崩坏：因缘精灵", hna.name);
 		check("hna tz = Asia/Shanghai", hna.tz === "Asia/Shanghai", hna.tz);
 		check("hna 卡池源 = 米游社公告 + gids=9&type=1", hna.source === "米游社公告" && /gids=9&type=1&page_size=20$/.test(hna.url), hna.source + " " + hna.url);
@@ -76,7 +76,7 @@ export default async function runBatch3a() {
 		check("hna 图标是 App Store 的官方图标", /^https:\/\/is1-ssl\.mzstatic\.com\/image\/thumb\//.test(hna.icon), hna.icon);
 
 		const planet = T.SOURCES.find((s) => s.id === "planet");
-		check("planet 已登记且默认可见", !!planet && planet.defaultHidden === false, JSON.stringify(planet && planet.defaultHidden));
+		check("planet 已登记且默认不展示（2026-12-03 用户指定；出厂隐藏）", !!planet && planet.defaultHidden === true, JSON.stringify(planet && planet.defaultHidden));
 		check("planet 名字 = 星布谷地", planet.name === "星布谷地", planet.name);
 		check("planet tz = Asia/Shanghai", planet.tz === "Asia/Shanghai", planet.tz);
 		check("planet 卡池源 = 米游社公告（资讯频道）+ gids=10&type=3&page_size=50", planet.source === "米游社公告" && /gids=10&type=3&page_size=50$/.test(planet.url), planet.source + " " + planet.url);

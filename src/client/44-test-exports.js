@@ -1491,6 +1491,7 @@
 			isEntryHidden,
 			orderIdsComplete,
 			orderMoveTo,
+			applyOrder,
 			pruneCustomRefsOf,
 			getVisibleEntries,
 			// 「跳到本插件设置页」的三步查找（80-shared-ui.js 的纯判定）：给定候选 record 列表 ⇒

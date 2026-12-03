@@ -705,22 +705,49 @@
 		}
 		//#endregion
 
-		// 按设置中的排序（order: id 数组）重排；未设置时保持 SOURCES 顺序
-		function applyOrder(sources, order) {
-			if (!Array.isArray(order) || order.length === 0) return sources;
-			const byId = new Map(sources.map((s) => [s.id, s]));
+		// 把「用户已存顺序」与「默认顺序」合并成完整顺序：
+		//   · 用户已存的 id 保持相对顺序；
+		//   · 用户顺序里**没有**的新 id（升级后新接入的条目），按默认顺序**就近插入**——
+		//     插到「默认顺序里排在它后面的第一个已落位条目」之前，而不是一律补到末尾。
+		// 2026-12-03 用户问「蓝色星原怎么跑到后面去了」后定：新条目补到末尾，会让用户在
+		// 自己拖过的顺序里看不到新游戏该在的位置（蓝色星原 2026-11-27 接入时就一直是末尾）。
+		function orderMergedWithDefaults(order, ids) {
+			const idx = new Map(ids.map((id, i) => [id, i]));
+			const placed = new Set();
 			const out = [];
-			for (const id of order) if (byId.has(id)) out.push(byId.get(id));
-			for (const s of sources) if (!out.includes(s)) out.push(s);
+			for (const id of order) {
+				if (!idx.has(id) || placed.has(id)) continue;
+				out.push(id);
+				placed.add(id);
+			}
+			for (let i = 0; i < ids.length; i++) {
+				const id = ids[i];
+				if (placed.has(id)) continue;
+				// 默认顺序里「排在它后面」的已落位条目 ⇒ 插到它前面；没有就落到末尾
+				let at = out.length;
+				for (let k = 0; k < out.length; k++) {
+					if (idx.get(out[k]) > i) { at = k; break; }
+				}
+				out.splice(at, 0, id);
+				placed.add(id);
+			}
 			return out;
 		}
 
-		// 把 order 补成"包含所有 id"的完整顺序（新条目按 allIds 顺序追加；与 applyOrder 的兜底同口径）。
-		// 设置页长按拖动时用它把"可能缺新条目"的已存 order 补齐，再交给 orderMoveTo。
+		// 按设置中的排序（order: id 数组）重排；未设置时保持 SOURCES 顺序。
+		// 已存 order 缺新条目时按默认顺序就近插入（见 orderMergedWithDefaults），不甩到末尾。
+		function applyOrder(sources, order) {
+			if (!Array.isArray(order) || order.length === 0) return sources;
+			const byId = new Map(sources.map((s) => [s.id, s]));
+			const ids = sources.map((s) => s.id);
+			return orderMergedWithDefaults(order, ids).map((id) => byId.get(id)).filter(Boolean);
+		}
+
+		// 把 order 补成「包含所有 id」的完整顺序（新条目按默认顺序就近插入；与 applyOrder 同口径）。
+		// 设置页长按拖动时用它把「可能缺新条目」的已存 order 补齐，再交给 orderMoveTo。
 		function orderIdsComplete(order, allIds) {
-			const out = Array.isArray(order) ? order.slice() : [];
-			for (const id of allIds) if (!out.includes(id)) out.push(id);
-			return out;
+			if (!Array.isArray(order) || order.length === 0) return allIds.slice();
+			return orderMergedWithDefaults(order, allIds);
 		}
 
 		// 排序数组的"拖到某条之前/之后"（设置页长按拖动的纯函数核心；不改入参）。

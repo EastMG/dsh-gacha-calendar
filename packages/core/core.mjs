@@ -1005,22 +1005,49 @@
 		}
 		//#endregion
 
-		// 按设置中的排序（order: id 数组）重排；未设置时保持 SOURCES 顺序
-		function applyOrder(sources, order) {
-			if (!Array.isArray(order) || order.length === 0) return sources;
-			const byId = new Map(sources.map((s) => [s.id, s]));
+		// 把「用户已存顺序」与「默认顺序」合并成完整顺序：
+		//   · 用户已存的 id 保持相对顺序；
+		//   · 用户顺序里**没有**的新 id（升级后新接入的条目），按默认顺序**就近插入**——
+		//     插到「默认顺序里排在它后面的第一个已落位条目」之前，而不是一律补到末尾。
+		// 2026-12-03 用户问「蓝色星原怎么跑到后面去了」后定：新条目补到末尾，会让用户在
+		// 自己拖过的顺序里看不到新游戏该在的位置（蓝色星原 2026-11-27 接入时就一直是末尾）。
+		function orderMergedWithDefaults(order, ids) {
+			const idx = new Map(ids.map((id, i) => [id, i]));
+			const placed = new Set();
 			const out = [];
-			for (const id of order) if (byId.has(id)) out.push(byId.get(id));
-			for (const s of sources) if (!out.includes(s)) out.push(s);
+			for (const id of order) {
+				if (!idx.has(id) || placed.has(id)) continue;
+				out.push(id);
+				placed.add(id);
+			}
+			for (let i = 0; i < ids.length; i++) {
+				const id = ids[i];
+				if (placed.has(id)) continue;
+				// 默认顺序里「排在它后面」的已落位条目 ⇒ 插到它前面；没有就落到末尾
+				let at = out.length;
+				for (let k = 0; k < out.length; k++) {
+					if (idx.get(out[k]) > i) { at = k; break; }
+				}
+				out.splice(at, 0, id);
+				placed.add(id);
+			}
 			return out;
 		}
 
-		// 把 order 补成"包含所有 id"的完整顺序（新条目按 allIds 顺序追加；与 applyOrder 的兜底同口径）。
-		// 设置页长按拖动时用它把"可能缺新条目"的已存 order 补齐，再交给 orderMoveTo。
+		// 按设置中的排序（order: id 数组）重排；未设置时保持 SOURCES 顺序。
+		// 已存 order 缺新条目时按默认顺序就近插入（见 orderMergedWithDefaults），不甩到末尾。
+		function applyOrder(sources, order) {
+			if (!Array.isArray(order) || order.length === 0) return sources;
+			const byId = new Map(sources.map((s) => [s.id, s]));
+			const ids = sources.map((s) => s.id);
+			return orderMergedWithDefaults(order, ids).map((id) => byId.get(id)).filter(Boolean);
+		}
+
+		// 把 order 补成「包含所有 id」的完整顺序（新条目按默认顺序就近插入；与 applyOrder 同口径）。
+		// 设置页长按拖动时用它把「可能缺新条目」的已存 order 补齐，再交给 orderMoveTo。
 		function orderIdsComplete(order, allIds) {
-			const out = Array.isArray(order) ? order.slice() : [];
-			for (const id of allIds) if (!out.includes(id)) out.push(id);
-			return out;
+			if (!Array.isArray(order) || order.length === 0) return allIds.slice();
+			return orderMergedWithDefaults(order, allIds);
 		}
 
 		// 排序数组的"拖到某条之前/之后"（设置页长按拖动的纯函数核心；不改入参）。
@@ -2351,6 +2378,8 @@
 		// cytq（炽焰天穹）两侧都有来源 ⇒ 恢复出厂展示，不再在这张表里。
 		const REMIND_DEFAULT_HIDDEN_IDS = [
 			"bnb",
+			"hna",
+			"planet",
 			"browndust2",
 			"crashfever",
 			"ddlezj",
@@ -2935,7 +2964,7 @@ export function createEngine(env) {
 			//    一个请求都不给它发**。表现就是用户报的"勾了 p5x、点刷新，这条不刷新"。
 			//    受影响的正是全部 `defaultHidden` 条目（历史上是 6 个：p5x / czn / ournotes /
 			//    ddlezj / ournotes-global / bh3；2026-10-03 起 p5x 改为出厂可见，2026-11-19 起
-			//    出厂隐藏 = 至少一侧未配置的 9 条，cytq 已恢复出厂展示）。
+			//    出厂隐藏 = 至少一侧未配置的 10 条 + 用户指定默认不展示的 hna / planet（2026-12-03），cytq 已恢复出厂展示）。
 			//    防回归见 test/cases-rule-lint.mjs 的「DEFAULT_SETTINGS 的键必须都在 CONFIG_KEYS 里」。
 			const CONFIG_KEYS = [
 				"order", "hidden", "shown", "removed", "customEntries", "customUrls", "customEventUrls", "gameColors",
@@ -9440,9 +9469,11 @@ async function ns_mn_fetchPlanetEvents(url, signal, tz = NS_MN_TZ, now = nowMs()
 }
 
 // ── 条目 ──
+// 2026-12-03 用户定：崩坏：因缘精灵 / 星布谷地**默认不展示**（面板顺序放在「未定事件簿」之后，
+// 需要时在设置页手动打开）；出厂隐藏与「至少一侧未配置」无关，属用户指定。
 registerSource({
 	id: "hna",
-	defaultHidden: false,
+	defaultHidden: true,
 	tz: NS_MN_TZ,
 	name: "崩坏：因缘精灵",
 	icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/d6/7e/8e/d67e8ef7-ef17-d8ce-f21d-450e1b161d29/AppIcon-1x_U007emarketing-0-8-0-85-220-0.png/512x512bb.jpg",
@@ -9461,7 +9492,7 @@ EVENT_FETCHERS["hna"] = {
 // 设置页里的来源名沿用仓库既有措辞「米游社公告」——不发明新说法。
 registerSource({
 	id: "planet",
-	defaultHidden: false,
+	defaultHidden: true,
 	tz: NS_MN_TZ,
 	name: "星布谷地",
 	icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/a6/fd/b6/a6fdb63a-3737-74ad-523f-e8a0673db9a2/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",

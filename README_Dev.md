@@ -1046,7 +1046,7 @@ FGO 的活动外显走特化规则 `schedulePickFgoEvent`（不读 `eventTier`�
   （`{}` / 空串 / 改版页）⇒ 抛错；**有标题但没有锚点 ⇒ 不抛**（这一条就是"没有窗口"，不进外显）；
   解出来但没窗口覆盖 now ⇒ `null`（未公布）。
 - **出厂展示**：2026-11-19 用户口径「出厂隐藏 = 至少一侧（url / eventUrl）未配置的条目」——
-  cytq 两侧都有来源 ⇒ `defaultHidden: false` **恢复出厂展示**（`65-remind.js` 的副本也同步为那 9 条）；
+  cytq 两侧都有来源 ⇒ `defaultHidden: false` **恢复出厂展示**（`65-remind.js` 的副本同步为出厂隐藏集合：2026-11-19 的 10 条 + 2026-12-03 用户指定默认不展示的 hna / planet = 12 条）；
   不勾「展示」时一个请求都不发（有用例）。
 - **回归**：`test/cases-new5.mjs` ①（注册项改「已接」）/ ⑤·⑤b（「未配置」路径改用**自定义条目**）/
   **⑦（新增段，不新增段数）**：列表 38 条与分类分布、详情逐字（`维护后`⇒null / 开放终点 / 一览帖取首条 /
@@ -1067,10 +1067,10 @@ FGO 的活动外显走特化规则 `schedulePickFgoEvent`（不读 `eventTier`�
 设置页里勾上「展示」就出来。
 
 提醒侧跟着这两条规则走，**不需要**再同步任何"白名单"（2026-11-09 起提醒是取消列表制）：
-出厂默认隐藏的条目（2026-11-19 起 = 至少一侧未配置的 9 条：browndust2 / crashfever / ddlezj / gbf / hl /
+出厂默认隐藏的条目（2026-11-19 起 = 至少一侧未配置的 10 条：bnb / browndust2 / crashfever / ddlezj / gbf / hl /
 kancolle / pengpeng / reso / tof）由「展示是上位」自动静默（`65-remind.js` 的 `REMIND_DEFAULT_HIDDEN_IDS`
 带着 `defaultHidden` 那份副本，守卫见 `test/cases-remind.mjs` ⑱ 的 ⑨：它必须恰等于
-`defaultHidden === true` 的集合，且该集合必须恰等于「至少一侧未配置」的 id 集合）；**勾上「展示」就自动恢复提醒**（取消列表里没有它们），
+`defaultHidden === true` 的集合，且该集合必须恰等于「至少一侧未配置」∪「用户指定默认不展示」（2026-12-03 起含 hna / planet —— 两侧都有源，但用户点名默认不展示）的 id 集合）；**勾上「展示」就自动恢复提醒**（取消列表里没有它们），
 这与"出厂每个条目都默认勾选"是同一条口径。
 
 | id | 游戏 | 卡池源 | 活动源 | 状态 |

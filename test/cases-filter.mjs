@@ -483,7 +483,7 @@ export default function runFilter() {
 	// ───────────────────── 长按拖动排序的纯函数（orderMoveTo / orderIdsComplete）─────────────────────
 	section("设置页长按拖动：orderMoveTo / orderIdsComplete");
 	{
-		const { orderMoveTo, orderIdsComplete } = T;
+		const { orderMoveTo, orderIdsComplete, applyOrder } = T;
 		const base = ["a", "b", "c", "d", "e"];
 		check("拖到目标之前：a 拖到 c 前 ⇒ b,a,c,d,e",
 			JSON.stringify(orderMoveTo(base, "a", "c", true)) === JSON.stringify(["b", "a", "c", "d", "e"]),
@@ -504,9 +504,27 @@ export default function runFilter() {
 		check("不存在：dragId 或 targetId 不在数组里 ⇒ 原样返回（不硬塞）",
 			JSON.stringify(orderMoveTo(base, "zz", "c", true)) === JSON.stringify(base)
 			&& JSON.stringify(orderMoveTo(base, "a", "zz", true)) === JSON.stringify(base));
-		check("orderIdsComplete：缺的新 id 按 allIds 顺序补到末尾（不覆盖已有顺序）",
-			JSON.stringify(orderIdsComplete(["c", "a"], ["a", "b", "c", "d"])) === JSON.stringify(["c", "a", "b", "d"]),
+		check("orderIdsComplete：缺的新 id 按默认顺序**就近插入**（2026-12-03 起；旧行为是补到末尾）",
+			JSON.stringify(orderIdsComplete(["c", "a"], ["a", "b", "c", "d"])) === JSON.stringify(["b", "c", "a", "d"]),
 			JSON.stringify(orderIdsComplete(["c", "a"], ["a", "b", "c", "d"])));
+		check("orderIdsComplete：缺的 id 落在开头也算（默认序最前）",
+			JSON.stringify(orderIdsComplete(["c"], ["a", "b", "c"])) === JSON.stringify(["a", "b", "c"]),
+			JSON.stringify(orderIdsComplete(["c"], ["a", "b", "c"])));
+		// applyOrder 与 orderIdsComplete 同一口径：已存顺序里缺的新条目按默认顺序就近插入，
+		// 而不是甩到列表末尾（2026-12-03「蓝色星原怎么跑到后面去了」的修复点）。
+		const mkSources = (ids) => ids.map((id) => ({ id }));
+		check("applyOrder：用户顺序缺新条目 ⇒ 按默认顺序就近插入（不甩末尾）",
+			JSON.stringify(applyOrder(mkSources(["a", "b", "c", "d"]), ["c", "a"]).map((x) => x.id)) === JSON.stringify(["b", "c", "a", "d"]),
+			JSON.stringify(applyOrder(mkSources(["a", "b", "c", "d"]), ["c", "a"]).map((x) => x.id)));
+		check("applyOrder：未设置 / 空顺序 ⇒ 原样（保持 SOURCES 顺序）",
+			JSON.stringify(applyOrder(mkSources(["a", "b"]), null).map((x) => x.id)) === JSON.stringify(["a", "b"])
+			&& JSON.stringify(applyOrder(mkSources(["a", "b"]), []).map((x) => x.id)) === JSON.stringify(["a", "b"]));
+		check("applyOrder：用户顺序完整 ⇒ 逐字保持（不因合并而改动）",
+			JSON.stringify(applyOrder(mkSources(["a", "b", "c"]), ["c", "b", "a"]).map((x) => x.id)) === JSON.stringify(["c", "b", "a"]),
+			JSON.stringify(applyOrder(mkSources(["a", "b", "c"]), ["c", "b", "a"]).map((x) => x.id)));
+		check("applyOrder：order 里的未知 id 被忽略（不硬塞进渲染）",
+			JSON.stringify(applyOrder(mkSources(["a", "b"]), ["zz", "b", "a"]).map((x) => x.id)) === JSON.stringify(["b", "a"]),
+			JSON.stringify(applyOrder(mkSources(["a", "b"]), ["zz", "b", "a"]).map((x) => x.id)));
 		check("orderIdsComplete：order 为空 ⇒ 等于 allIds（等价于未设置）",
 			JSON.stringify(orderIdsComplete([], ["a", "b"])) === JSON.stringify(["a", "b"]));
 	}

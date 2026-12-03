@@ -3069,9 +3069,11 @@ async function ns_mn_fetchPlanetEvents(url, signal, tz = NS_MN_TZ, now = nowMs()
 }
 
 // ── 条目 ──
+// 2026-12-03 用户定：崩坏：因缘精灵 / 星布谷地**默认不展示**（面板顺序放在「未定事件簿」之后，
+// 需要时在设置页手动打开）；出厂隐藏与「至少一侧未配置」无关，属用户指定。
 registerSource({
 	id: "hna",
-	defaultHidden: false,
+	defaultHidden: true,
 	tz: NS_MN_TZ,
 	name: "崩坏：因缘精灵",
 	icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/d6/7e/8e/d67e8ef7-ef17-d8ce-f21d-450e1b161d29/AppIcon-1x_U007emarketing-0-8-0-85-220-0.png/512x512bb.jpg",
@@ -3090,7 +3092,7 @@ EVENT_FETCHERS["hna"] = {
 // 设置页里的来源名沿用仓库既有措辞「米游社公告」——不发明新说法。
 registerSource({
 	id: "planet",
-	defaultHidden: false,
+	defaultHidden: true,
 	tz: NS_MN_TZ,
 	name: "星布谷地",
 	icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/a6/fd/b6/a6fdb63a-3737-74ad-523f-e8a0673db9a2/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",
