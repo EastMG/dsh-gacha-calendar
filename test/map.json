@@ -411,5 +411,14 @@
   "https://api-grp-rgn1.jimi-global.com/announce/web/announcement/getdetail?id=911692869390176256": "promilia-gl-getdetail-id-911692869390176256/response.txt",
   "https://api.biligame.com/news/18651": "uma-cn-d18651/response.txt",
   "https://api.biligame.com/news/18626": "uma-cn-d18626/response.txt",
-  "https://api.biligame.com/news/18652": "uma-cn-d18652/response.txt"
+  "https://api.biligame.com/news/18652": "uma-cn-d18652/response.txt",
+  "https://bbs-api.miyoushe.com/painter/wapi/getNewsList?gids=9&type=1&page_size=20": "hna-news-type1-1203/response.txt",
+  "https://bbs-api.miyoushe.com/painter/wapi/getNewsList?gids=9&type=2&page_size=20": "hna-news-type2-1203/response.txt",
+  "https://bbs-api.miyoushe.com/post/wapi/getPostFull?post_id=79769456": "hna-post-79769456-1203/response.txt",
+  "https://bbs-api.miyoushe.com/painter/wapi/getNewsList?gids=10&type=3&page_size=20": "planet-news-type3-1203/response.txt",
+  "https://bbs-api.miyoushe.com/post/wapi/getPostFull?post_id=79942342": "planet-post-79942342-1203/response.txt",
+  "https://bbs-api.miyoushe.com/post/wapi/getPostFull?post_id=79919056": "planet-post-79919056-1203/response.txt",
+  "https://bbs-api.miyoushe.com/post/wapi/getPostFull?post_id=79911558": "planet-post-79911558-1203/response.txt",
+  "https://api-takumi-static.mihoyo.com/content_v2_user/app/26702175a73c4f67/getContentList?iChanId=1263&iPage=1&iPageSize=20&sLangKey=zh-cn": "planet-cms-events-1203/response.txt",
+  "https://bbs-api.miyoushe.com/post/wapi/getPostFull?post_id=76687258": "hna-post-76687258-1203/response.txt"
 }

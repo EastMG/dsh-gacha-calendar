@@ -331,6 +331,28 @@
 				parseMiyousheList: ns_miyoushe_parseMiyousheList,
 				parseNewsMeta: ns_miyoushe_parseNewsMeta,
 			},
+			// 崩坏：因缘精灵 `hna` / 星布谷地 `planet`（2026-12-03 接入，米游社 gid 9/10 + planet 内容中台 1263）。
+			// 回归要点：中文月日档期（`12月4日`）/「即日起」/「公测开服后」锚点 / 跨年 / 外观限定池池名拼装 /
+			// hna 卡池当前无公告 ⇒ null（不拿测试公告冒充）/ 结构异常抛错。
+			"mihoyo-new": {
+				HNA_EVENT_URL: NS_MN_HNA_EVENT_URL,
+				HNA_GACHA_URL: NS_MN_HNA_GACHA_URL,
+				MAX_DETAILS: NS_MN_MAX_DETAILS,
+				MIYOUSHE_GIDS: NS_MN_GIDS,
+				MIYOUSHE_TYPES: NS_MN_TYPES,
+				PLANET_EVENT_URL: NS_MN_PLANET_EVENT_URL,
+				PLANET_GACHA_URL: NS_MN_PLANET_GACHA_URL,
+				PLANET_LAUNCH_TS: NS_MN_PLANET_LAUNCH_TS,
+				TZ: NS_MN_TZ,
+				fetchHnaEvents: ns_mn_fetchHnaEvents,
+				fetchHnaGacha: ns_mn_fetchHnaGacha,
+				fetchPlanetEvents: ns_mn_fetchPlanetEvents,
+				fetchPlanetGacha: ns_mn_fetchPlanetGacha,
+				hnaRolesOf: ns_mn_hnaRolesOf,
+				planetPoolsOf: ns_mn_planetPoolsOf,
+				tokensOf: ns_mn_tokensOf,
+				windowsOf: ns_mn_windowsOf,
+			},
 			"umamusume-official": {
 				UMA_DEFAULT_MAX_DETAILS: ns_umamusume_official_UMA_DEFAULT_MAX_DETAILS,
 				UMA_DEFAULT_MAX_PAGES: ns_umamusume_official_UMA_DEFAULT_MAX_PAGES,

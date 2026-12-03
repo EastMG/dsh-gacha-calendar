@@ -121,7 +121,10 @@
 			"browndust2": "Asia/Seoul",
 			// 2026-11-15 第五批：4 款 bwiki 游戏（站点 siteinfo `timezone=Asia/Shanghai`，内容中文 ⇒ UTC+8）
 			"crashfever": "Asia/Tokyo",
-			"gwdz": "Asia/Shanghai"
+			"gwdz": "Asia/Shanghai",
+			// 2026-12-03：崩坏：因缘精灵（米游社公告）/ 星布谷地（米游社资讯 + 官网内容中台）—— 国服墙钟 UTC+8
+			"hna": "Asia/Shanghai",
+			"planet": "Asia/Shanghai"
 		};
 		// 状态键 / 档期文本的两条形态（正则只在这里写一次）
 		const REMIND_KEY_RE = /^[^|]+\|[^|]+\|(?:end|start)\|\d+$/;

@@ -2594,3 +2594,425 @@ GACHA_FETCHERS["bh3"] = (url, signal, tz) => ns_batch2_fetchBh3Gacha(url, signal
 EVENT_FETCHERS["bh3"] = Object.assign(EVENT_FETCHERS["bh3"] || {}, {
 	default: (url, signal, tz) => ns_batch2_fetchBh3Events(url, signal, tz)
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 崩坏：因缘精灵 `hna` / 星布谷地 `planet`（2026-12-03 接入：两侧都只抓官方）
+// ─────────────────────────────────────────────────────────────────────────────
+//
+// 一、来源与实测（2026-12-03 13:50 +08 抓；夹具见 test/fixtures/{hna,planet}-*）
+//   · `hna`（崩坏：因缘精灵）官网 `https://yyjl.mihoyo.com/` 的内容中台
+//     （appId `c3be774034d84c99`）**只有展示类频道**：1363 BANNER / 1364 精灵列表 /
+//     1365 角色列表 / 1366 精灵类型 —— 没有公告/卡池频道（1360-1375 有界探测过）。
+//     ⇒ 两侧都走**米游社官方版区** `https://www.miyoushe.com/hna/`：
+//        列表 `getNewsList?gids=9&type=<1|2>&page_size=20`
+//        详情 `getPostFull?post_id=<id>`（⚠️ 详情端点有 Referer 门，实测不带一律 403）
+//   · `planet`（星布谷地）卡池 = **外观/家具「限定池」**，文字档期只在米游社**资讯**里给：
+//       `2026年12月4日公测开服后 - 1月13日 5:59（UTC+8），「星海唤舟」限时上新，…`
+//     ⇒ 卡池侧 = `gids=10&type=3`（资讯）；活动侧 = 官方内容中台活动频道 `iChanId=1263`
+//     （appId `26702175a73c4f67`，正文 `✨活动时间：即日起-2026年12月25日上午10:00`）。
+//   · **gid 的实测依据**（不是猜的）：米游社前端 chunk
+//     `https://www.miyoushe.com/_static/73aecb4.js` 内写死
+//        `l={1:"bh3",2:"ys",3:"bh2",5:"dby",4:"wd",6:"sr",8:"zzz",9:"hna",10:"planet"}`
+//     同文件还有站名 `m={…,hna:"崩坏：因缘精灵",planet:"星布谷地"}`。
+//     `gids=9` / `gids=10` 的 `type=1|2|3` 六条列表实测全 200，返回的标题逐条与游戏对得上。
+//   · 外观抽卡的公开接口 `https://prod-gacha-public-cn-outer.hygxbgd.com/api/v1/gacha/public/activities`
+//     实测换 UA / Origin / Referer 仍是 **HTTP 405 + 「已阻断」WAF 页**（两次尝试）⇒ **不接**，
+//     档期改从公告正文取（见下 §三）。**不做跨站兜底**：以上每条来源只抓自己声明的站。
+//
+// 二、时区 = Asia/Shanghai（UTC+8）
+//   正文自带「（UTC+8）」或国服墙钟。`公测开服后` 锚定**官方公告里的开服时刻**：
+//   《星布谷地》公测常见问题答疑（米游社/官网 iInfoId=167456）原文
+//   `将于2026年12月4日 9:00在 PC、Android 和 iOS 平台同步上线` ⇒ `NS_MN_PLANET_LAUNCH_TS`。
+//   ⚠️ 这不是推测值，是那篇公告的逐字时刻；若开服被推迟，锚点需同步改（注释在此留痕）。
+//
+// 三、档期抽取（**实测格式清单**，全部来自上面的夹具）
+//   共用 `ns_mn_windowsOf`（本文件专用；米游社那套 `ns_miyoushe_collectMiyousheWindows` 只认
+//   `YYYY-MM-DD / M.D HH:MM` 两种写法，**不认「12月4日」这种中文月日**，故不复用、也不改它）：
+//     `2026年12月4日公测开服后 - 1月13日 5:59（UTC+8）`       星布谷地 限定池（起点锚开服）
+//     `2026年12月4日公测开服后 - 2027年1月5日 5:59:59（UTC+8）` 星布谷地 当季好礼（带秒）
+//     `✨活动时间：即日起-2026年12月25日上午10:00`               星布谷地 活动（「即日起」取发布时刻）
+//     `2026年9月20日 9：00-2026年9月27日 10：00`                星布谷地 活动（全角冒号）
+//     `投稿时间 ：2026年11月25日 - 2027年1月6日 23:59`           因缘精灵 活动（正文「活动时间」块）
+//   ❌ 抽不到就如实返回 null（未公布）：**不拿公告发布时刻当档期、不拿测试期冒充卡池**。
+//   卡池侧当期：候选公告按 `created_at` 倒序，取**第一条覆盖 now 的窗口**；活动侧同口径并收全部在期项。
+//
+// 四、请求预算（每侧每轮）
+//   · hna 卡池：列表 1 次；候选（标题含「结缘」且不是测试/资格类）才抓详情，上限 5 篇 → 当前 0 篇。
+//   · hna 活动：列表 1 次 + 详情上限 5 篇（候选先按 `news_meta` 结束时刻粗筛）。
+//   · planet 卡池：列表 1 次 + 详情上限 5 篇（标题含 套装/当季好礼/主题家具…）。
+//   · planet 活动：内容中台列表 1 次（正文自带档期，不再抓详情）。
+const NS_MN_TZ = "Asia/Shanghai";
+const NS_MN_MIYOUSHE_REFERER = "https://www.miyoushe.com/";
+const NS_MN_GIDS = { hna: 9, planet: 10 };
+const NS_MN_TYPES = { GACHA: 1, EVENT: 2, INFO: 3 };
+const NS_MN_LIST_BASE = "https://bbs-api.miyoushe.com/painter/wapi/getNewsList";
+const NS_MN_MAX_DETAILS = 5;
+const NS_MN_DETAIL_DELAY_MS = 200;
+const NS_MN_HNA_GACHA_URL = `${NS_MN_LIST_BASE}?gids=${NS_MN_GIDS.hna}&type=${NS_MN_TYPES.GACHA}&page_size=20`;
+const NS_MN_HNA_EVENT_URL = `${NS_MN_LIST_BASE}?gids=${NS_MN_GIDS.hna}&type=${NS_MN_TYPES.EVENT}&page_size=20`;
+const NS_MN_PLANET_GACHA_URL = `${NS_MN_LIST_BASE}?gids=${NS_MN_GIDS.planet}&type=${NS_MN_TYPES.INFO}&page_size=20`;
+const NS_MN_PLANET_EVENT_URL = "https://api-takumi-static.mihoyo.com/content_v2_user/app/26702175a73c4f67/getContentList?iChanId=1263&iPage=1&iPageSize=20&sLangKey=zh-cn";
+const NS_MN_PLANET_REFERER = "https://planet.mihoyo.com/";
+// 官方开服时刻（见 §二）：不从运行时算，也不随 now 变
+const NS_MN_PLANET_LAUNCH_TS = sourceInstant(2026, 12, 4, 9, 0, NS_MN_TZ);
+
+// ── 日期令牌：`2026年12月4日` / `2026/12/04` / `2026-12-04` / `12月4日`（无年份），`即日起` 单列 ──
+const NS_MN_TOKEN_RE = new RegExp(
+	"(?:(20\\d{2})\\s*[年\\/\\-.]\\s*)?(\\d{1,2})\\s*[月\\/\\-.]\\s*(\\d{1,2})\\s*日?" + "|" + "(即日起)",
+	"g"
+);
+// 日期之后的时刻（可带「上午/下午/晚上/凌晨/中午」、全角冒号、可选秒）
+const NS_MN_TIME_RE = /^\s*(上午|下午|晚上|凌晨|中午)?\s*(\d{1,2})\s*[:：]\s*(\d{2})(?:\s*[:：]\s*(\d{2}))?/;
+// 起止连接符。中间允许夹**起点锚**（`公测开服后`）与 `（UTC+8）` 标注：
+//   实测 `2026年12月4日公测开服后 - 1月13日 5:59（UTC+8）` —— 「公测开服后」在起点与连接符之间。
+const NS_MN_CONNECTOR_RE = /^\s*(公测开服后|公测开服|开服后|开服|版本更新后|更新后|维护后)?\s*(?:[（(]\s*UTC\s*\+\s*8\s*[）)])?\s*[~～〜〰\-–—－至到]\s*$/;
+
+function ns_mn_tokensOf(text) {
+	const out = [];
+	NS_MN_TOKEN_RE.lastIndex = 0;
+	let m;
+	while ((m = NS_MN_TOKEN_RE.exec(text)) !== null) {
+		if (m[0] === "") { NS_MN_TOKEN_RE.lastIndex++; continue; }
+		const start = m.index;
+		let end = start + m[0].length;
+		if (m[4] != null) { out.push({ kind: "open", start, end }); continue; }
+		// 时刻串里的碎片不是日期：实测 `2026年9月20日 9：00-2026年…` 会被 `(\d+)-(\d+)`
+		// 在 `00-20` 上撞出一个「0 月 20 日」的假令牌 ⇒ 月/日必须合法才收。
+		const mo = +m[2], d = +m[3];
+		if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) continue;
+		let h = null, mi = null, s = null;
+		const tm = NS_MN_TIME_RE.exec(text.slice(end));
+		if (tm) {
+			let hh = +tm[2];
+			const period = tm[1] || "";
+			if ((period === "下午" || period === "晚上") && hh < 12) hh += 12;
+			if (period === "中午" && hh < 12) hh += 12;
+			if (period === "凌晨" && hh === 12) hh = 0;
+			h = hh; mi = +tm[3]; s = tm[4] != null ? +tm[4] : 0;
+			end += tm[0].length;
+			// 紧随的「 9：00」已算进本令牌 ⇒ 扫描位置跟着跳过去，避免在时刻串里再撞出假令牌
+			NS_MN_TOKEN_RE.lastIndex = end;
+		}
+		out.push({ kind: "date", start, end, y: m[1] != null ? +m[1] : null, mo, d, h, mi, s });
+	}
+	return out;
+}
+
+/**
+ * 从公告正文（HTML 或纯文本）里抽出「起 ~ 止」档期。只服务 hna / planet 两款的**实测格式**。
+ * @param {string} text 正文
+ * @param {string} tz  源站墙钟时区
+ * @param {number|null} hintTs 公告发布时刻（无年份日期的年份来源 + `即日起` 的起点）
+ * @returns {Array<{startTs:number,endTs:number,raw:string,at:number,inferred:boolean}>}
+ */
+function ns_mn_windowsOf(text, tz = NS_MN_TZ, hintTs = null) {
+	const src = String(text == null ? "" : text);
+	const plain = /<[a-z!/]/i.test(src) ? textOf(src) : src;
+	const toks = ns_mn_tokensOf(plain);
+	const hint = hintTs != null && Number.isFinite(hintTs) ? sourceWallParts(hintTs, tz) : null;
+	const startOf = (a, anchor) => {
+		if (a.kind === "open") return hintTs;                       // `即日起` → 公告发布时刻
+		const an = String(anchor || "");
+		// 未知版本锚点（「X.Y版本更新后」）⇒ 起点未知（仓库口径：不当已开始、不猜）
+		if (/版本更新后|更新后|维护后/.test(an)) return null;
+		const hh = a.h == null ? 0 : a.h, mm = a.mi == null ? 0 : a.mi;
+		let y = a.y;
+		if (y == null) {
+			if (!hint || hint.y == null) return null;               // 没有年份可借 → 不解（不猜今年）
+			// 无年份日期的年份：在「发布年前后各一年」里取**离发布时刻最近**的那个
+			// （12 月发「1 月 5 日」⇒ 次年；1 月发「12 月」⇒ 上一年；同年的日期照旧）。
+			// 比固定「月份差 > 6 就 ±1 年」稳：公告里的档期总在发布时刻附近，不会被单边规则带偏。
+			const cands = [hint.y - 1, hint.y, hint.y + 1];
+			let best = cands[1];
+			for (const yy of cands) if (Math.abs(sourceInstant(yy, a.mo, a.d, hh, mm, tz) - hintTs) < Math.abs(sourceInstant(best, a.mo, a.d, hh, mm, tz) - hintTs)) best = yy;
+			y = best;
+		}
+		if (/开服/.test(an) && y === 2026 && a.mo === 12 && a.d === 4) return NS_MN_PLANET_LAUNCH_TS;
+		return sourceInstant(y, a.mo, a.d, hh, mm, tz);
+	};
+	const endOf = (b, startTs) => {
+		if (b.kind !== "date") return null;
+		let y = b.y;
+		if (y == null) {
+			const sw = sourceWallParts(startTs, tz);
+			y = sw.y;
+			if (endsNextYear(sw.mo, sw.d, b.mo, b.d)) y += 1;       // 跨年：`12月4日 ~ 1月13日`
+		}
+		const ts = sourceInstant(y, b.mo, b.d, b.h == null ? 23 : b.h, b.mi == null ? 59 : b.mi, tz);
+		return ts + (b.s == null ? 0 : b.s) * 1000;
+	};
+	const byKey = new Map();
+	for (let i = 0; i < toks.length; i++) {
+		const a = toks[i], b = toks[i + 1];
+		if (!b) break;
+		const cm = NS_MN_CONNECTOR_RE.exec(plain.slice(a.end, b.start));
+		if (!cm) continue;
+		const startTs = startOf(a, cm[1]);
+		if (startTs == null) continue;
+		const endTs = endOf(b, startTs);
+		if (endTs == null || !(endTs > startTs)) continue;
+		const key = startTs + "|" + endTs;
+		if (byKey.has(key)) continue;
+		byKey.set(key, {
+			startTs, endTs,
+			raw: plain.slice(a.start, b.end).replace(/\s+/g, " ").trim(),
+			at: a.start,
+			inferred: a.kind === "open" || !!cm[1]
+		});
+	}
+	return [...byKey.values()];
+}
+
+// ── 星布谷地：一篇资讯 = 一个「星海唤舟」限定池（外观/家具；本游戏**没有角色** ⇒ roles 恒空）──
+// 池名「星海唤舟」+ 部件名（正文「…上新，欢迎种星人前往获取「A」「B」服饰套装」里的引用名）。
+// banner = `星海唤舟「A」「B」` —— 两段都是**源站原文**，只做拼接，不新增措辞。
+const NS_MN_PLANET_POOL_KW = /套装|当季好礼|主题家具|限时上新|奇巧/;
+const NS_MN_PLANET_SHOP_RE = /「([^」]{2,16})」\s*(?:限时)?上新/;
+const NS_MN_QUOTED_RE = /「([^」]{1,24})」/g;
+function ns_mn_planetPoolsOf(subject, content, tz = NS_MN_TZ, hintTs = null) {
+	const windows = ns_mn_windowsOf(content, tz, hintTs);
+	if (windows.length === 0) return [];                            // 只有图/没写档期 ⇒ 空（不硬编）
+	const plain = /<[a-z!/]/i.test(String(content || "")) ? textOf(String(content)) : String(content || "");
+	const shopM = NS_MN_PLANET_SHOP_RE.exec(plain);
+	const shop = shopM ? shopM[1].trim() : "";
+	const tail = shopM ? plain.slice(shopM.index) : plain;
+	const items = [];
+	NS_MN_QUOTED_RE.lastIndex = 0;
+	let m;
+	while ((m = NS_MN_QUOTED_RE.exec(tail)) !== null) {
+		const n = m[1].trim();
+		if (!n || n === shop || items.includes(n)) continue;
+		items.push(n);
+		if (items.length >= 6) break;
+	}
+	const banner = shop ? shop + items.map((n) => `「${n}」`).join("") : String(subject || "").trim();
+	return windows.map((w) => ({
+		title: String(subject || "").trim(),
+		banner,
+		startTs: w.startTs,
+		endTs: w.endTs,
+		raw: w.raw
+	}));
+}
+
+// ── 因缘精灵：卡池公告只在「结缘」类标题里；排除测试/资格/处罚类（当前一篇都没有 → null）──
+const NS_MN_HNA_POOL_KW = /结缘/;
+const NS_MN_HNA_POOL_EXCLUDE = /测试|资格|招募|返还|外挂|交易|小助手|概率公示|规则/;
+// UP 心象 / UP 精灵：只认「心象「X」/精灵「X」」这种正文写法（无实测样例，宁可少抓不乱抓）
+const NS_MN_HNA_ROLE_RE = /(?:心象|精灵)\s*[「【\[]([^」】\]]{2,20})[」】\]]/g;
+function ns_mn_hnaRolesOf(content) {
+	const plain = /<[a-z!/]/i.test(String(content || "")) ? textOf(String(content || "")) : String(content || "");
+	const out = [];
+	NS_MN_HNA_ROLE_RE.lastIndex = 0;
+	let m;
+	while ((m = NS_MN_HNA_ROLE_RE.exec(plain)) !== null) {
+		const n = m[1].replace(/[（(].*$/, "").trim();
+		if (n && !out.includes(n)) out.push(n);
+		if (out.length >= 6) break;
+	}
+	return out.join("、");
+}
+
+// ── 米游社侧通用：列表 → 候选 → 详情（复用 30-game-hoyoverse.js 既有 miyoushe 列表/详情解析）──
+async function ns_mn_collectMiyousheDetails(listUrl, signal, tz, hintOf) {
+	const listJson = await fetchJson(listUrl, { signal, mode: "proxy", referer: NS_MN_MIYOUSHE_REFERER });
+	const items = ns_miyoushe_parseMiyousheList(listJson);           // 结构异常 / retcode≠0 在这里抛
+	if (items.length === 0) return { items, details: [], failed: null };
+	const cands = hintOf(items);
+	const details = [];
+	let okCount = 0, firstHardErr = null;
+	for (let idx = 0; idx < cands.length; idx++) {
+		if (idx > 0 && NS_MN_DETAIL_DELAY_MS > 0) await ns_miyoushe_sleep(NS_MN_DETAIL_DELAY_MS);
+		const it = cands[idx];
+		let d;
+		try {
+			d = ns_miyoushe_parseMiyousheDetail(await fetchJson(ns_miyoushe_miyousheDetailUrl(it.postId), { signal, mode: "proxy", referer: NS_MN_MIYOUSHE_REFERER }));
+		} catch (e) {
+			if (!ns_miyoushe_isMiyousheMissing(e) && !firstHardErr) firstHardErr = e;
+			continue;
+		}
+		okCount++;
+		details.push({ item: it, detail: d, hintTs: d.createdTs != null ? d.createdTs : it.createdTs });
+	}
+	// 一篇正文都没拿到、且出现过硬错（403/567/坏 JSON）→ 抛（界面显示"抓取失败"，不静默成"未公布"）
+	if (okCount === 0 && firstHardErr) throw firstHardErr;
+	return { items, details };
+}
+
+// ── 崩坏：因缘精灵 卡池侧（米游社 type=1 公告；当前无结缘公告 ⇒ null）──
+async function ns_mn_fetchHnaGacha(url, signal, tz = NS_MN_TZ, now = nowMs()) {
+	const r = await ns_mn_collectMiyousheDetails(url || NS_MN_HNA_GACHA_URL, signal, tz, (items) => items
+		.filter((it) => NS_MN_HNA_POOL_KW.test(it.subject) && !NS_MN_HNA_POOL_EXCLUDE.test(it.subject))
+		.sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0))
+		.slice(0, NS_MN_MAX_DETAILS));
+	if (r.details.length === 0) return null;                          // 没有卡池公告 = 未公布
+	const covering = [];
+	for (const { item, detail, hintTs } of r.details) {
+		const roles = ns_mn_hnaRolesOf(detail.content);
+		for (const w of ns_mn_windowsOf(detail.content, tz, hintTs)) {
+			if (!coversNow(w, now)) continue;
+			covering.push({
+				title: detail.subject || item.subject,
+				label: roles ? `${detail.subject || item.subject}：${roles}` : (detail.subject || item.subject),
+				roles,
+				startTs: w.startTs, endTs: w.endTs, raw: w.raw
+			});
+		}
+	}
+	if (covering.length === 0) return null;
+	const p = covering[0];
+	const pools = covering.map((x) => ({ name: x.title, label: x.label, startTs: x.startTs, endTs: x.endTs, raw: x.raw })).sort(poolHoverOrderOf);
+	const hover = hoverTextFromItems(pools, "gacha", tz);
+	const out = {
+		banner: p.title,
+		roles: p.roles || "",
+		bannerDates: fmtWindow(p.startTs, p.endTs, tz),
+		bannerDatesRaw: p.raw,
+		startTs: p.startTs,
+		endTs: p.endTs,
+		...(hover ? { bannerHover: hover } : {})
+	};
+	out.gacha = dataArrayProducedGachaOf(out, pools, { id: "hna", tz }, now);
+	out.gachaHoverItems = pools;
+	return out;
+}
+
+// ── 崩坏：因缘精灵 活动侧（米游社 type=2；正文档期优先，退 index? 无——news_meta 兜底）──
+async function ns_mn_fetchHnaEvents(url, signal, tz = NS_MN_TZ, now = nowMs()) {
+	const r = await ns_mn_collectMiyousheDetails(url || NS_MN_HNA_EVENT_URL, signal, tz, (items) => items
+		.filter((it) => /活动|征集|有奖|签到|福利|赛事|话题|抽奖|集会|对战|限时|开奖/.test(it.subject))
+		// 粗筛：`news_meta` 的结束时刻还没过的才值得抓正文（米游社活动列表 20 条里一半是往期）
+		.filter((it) => !it.newsMeta || it.newsMeta.endTs == null || it.newsMeta.endTs >= now - 864e5)
+		.sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0))
+		.slice(0, NS_MN_MAX_DETAILS));
+	if (r.details.length === 0) return null;
+	const rows = [];
+	for (const { item, detail, hintTs } of r.details) {
+		const wins = ns_mn_windowsOf(detail.content, tz, hintTs);
+		const use = wins.length > 0 ? wins.map((w) => ({ ...w, source: "content" })) : (
+			item.newsMeta && item.newsMeta.startTs != null && item.newsMeta.endTs != null
+				? [{ startTs: item.newsMeta.startTs, endTs: item.newsMeta.endTs, raw: fmtWindow(item.newsMeta.startTs, item.newsMeta.endTs, tz), source: "news_meta" }]
+				: []
+		);
+		for (const w of use) {
+			if (!coversNow(w, now)) continue;
+			rows.push({ title: detail.subject || item.subject, startTs: w.startTs, endTs: w.endTs, raw: w.raw, source: w.source });
+		}
+	}
+	if (rows.length === 0) return null;
+	const p = rows[0];
+	const entries = rows.slice().sort(ns_miyoushe_byEndTs).map((x) => ({
+		title: x.title, startTs: x.startTs, endTs: x.endTs, raw: x.raw
+	}));
+	const hover = hoverTextFromItems(entries, "event", tz);
+	const out = {
+		event: p.title,
+		eventDates: fmtWindow(p.startTs, p.endTs, tz),
+		eventDatesRaw: p.raw,
+		...(hover ? { eventHover: hover } : {})
+	};
+	out.events = dataArrayProducedEventsOf(out, entries, { id: "hna", tz }, now);
+	out.eventHoverItems = entries;
+	return out;
+}
+
+// ── 星布谷地 卡池侧（米游社 type=3 资讯 → 详情；文字档期 + 池名/部件）──
+async function ns_mn_fetchPlanetGacha(url, signal, tz = NS_MN_TZ, now = nowMs()) {
+	const r = await ns_mn_collectMiyousheDetails(url || NS_MN_PLANET_GACHA_URL, signal, tz, (items) => items
+		.filter((it) => NS_MN_PLANET_POOL_KW.test(it.subject))
+		.sort((a, b) => (b.createdTs || 0) - (a.createdTs || 0))
+		.slice(0, NS_MN_MAX_DETAILS));
+	if (r.details.length === 0) return null;
+	const covering = [];
+	for (const { item, detail, hintTs } of r.details) {
+		for (const pool of ns_mn_planetPoolsOf(detail.subject || item.subject, detail.content, tz, hintTs)) {
+			if (coversNow(pool, now)) covering.push(pool);
+		}
+	}
+	if (covering.length === 0) return null;
+	const p = covering[0];
+	const pools = covering.map((x) => ({ name: x.title, label: x.banner, startTs: x.startTs, endTs: x.endTs, raw: x.raw })).sort(poolHoverOrderOf);
+	const hover = hoverTextFromItems(pools, "gacha", tz);
+	// 本游戏**没有角色卡池**：`roles` 留空（外观/家具的部件名只进 `banner` 与悬停），不冒充角色
+	const out = {
+		banner: p.banner,
+		roles: "",
+		bannerDates: fmtWindow(p.startTs, p.endTs, tz),
+		bannerDatesRaw: p.raw,
+		startTs: p.startTs,
+		endTs: p.endTs,
+		...(hover ? { bannerHover: hover } : {})
+	};
+	out.gacha = dataArrayProducedGachaOf(out, pools, { id: "planet", tz }, now);
+	out.gachaHoverItems = pools;
+	return out;
+}
+
+// ── 星布谷地 活动侧（官方内容中台 iChanId=1263；正文自带档期，不再抓详情）──
+async function ns_mn_fetchPlanetEvents(url, signal, tz = NS_MN_TZ, now = nowMs()) {
+	const json = await fetchJson(url || NS_MN_PLANET_EVENT_URL, { signal, mode: "proxy", referer: NS_MN_PLANET_REFERER });
+	if (!json || typeof json !== "object") throw new Error("planet-cms-bad-shape");
+	if (json.retcode !== 0) throw new Error("planet-cms-retcode-" + json.retcode);
+	const list = json.data && json.data.list;
+	if (!Array.isArray(list)) throw new Error("planet-cms-bad-list");
+	const rows = [];
+	for (const it of list) {
+		const title = String(it && it.sTitle || "").replace(/\s+/g, " ").trim();
+		if (!title) continue;
+		const hint = it.dtStartTime != null ? (parseTime(it.dtStartTime, tz) || {}).ts : null;
+		for (const w of ns_mn_windowsOf(String(it.sContent || "") + " " + String(it.sIntro || ""), tz, hint == null ? null : hint)) {
+			if (!coversNow(w, now)) continue;
+			rows.push({ title, startTs: w.startTs, endTs: w.endTs, raw: w.raw });
+		}
+	}
+	if (rows.length === 0) return null;                               // 公告里没有覆盖现在的档期 = 未公布
+	const p = rows[0];
+	const entries = rows.slice().sort(ns_miyoushe_byEndTs).map((x) => ({ title: x.title, startTs: x.startTs, endTs: x.endTs, raw: x.raw }));
+	const hover = hoverTextFromItems(entries, "event", tz);
+	const out = {
+		event: p.title,
+		eventDates: fmtWindow(p.startTs, p.endTs, tz),
+		eventDatesRaw: p.raw,
+		...(hover ? { eventHover: hover } : {})
+	};
+	out.events = dataArrayProducedEventsOf(out, entries, { id: "planet", tz }, now);
+	out.eventHoverItems = entries;
+	return out;
+}
+
+// ── 条目 ──
+registerSource({
+	id: "hna",
+	defaultHidden: false,
+	tz: NS_MN_TZ,
+	name: "崩坏：因缘精灵",
+	icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/d6/7e/8e/d67e8ef7-ef17-d8ce-f21d-450e1b161d29/AppIcon-1x_U007emarketing-0-8-0-85-220-0.png/512x512bb.jpg",
+	source: "米游社公告",
+	url: NS_MN_HNA_GACHA_URL,
+	eventSource: "米游社公告",
+	eventUrl: NS_MN_HNA_EVENT_URL
+});
+
+GACHA_FETCHERS["hna"] = (url, signal, tz) => ns_mn_fetchHnaGacha(url, signal, tz);
+EVENT_FETCHERS["hna"] = {
+	default: (url, signal, tz) => ns_mn_fetchHnaEvents(url, signal, tz)
+};
+
+// 星布谷地：卡池源 = 米游社**资讯**频道（gids=10&type=3，套装/家具的「限时上新」都发在这里）；
+// 设置页里的来源名沿用仓库既有措辞「米游社公告」——不发明新说法。
+registerSource({
+	id: "planet",
+	defaultHidden: false,
+	tz: NS_MN_TZ,
+	name: "星布谷地",
+	icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/a6/fd/b6/a6fdb63a-3737-74ad-523f-e8a0673db9a2/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",
+	source: "米游社公告",
+	url: NS_MN_PLANET_GACHA_URL,
+	eventSource: "官方公告",
+	eventUrl: NS_MN_PLANET_EVENT_URL
+});
+
+GACHA_FETCHERS["planet"] = (url, signal, tz) => ns_mn_fetchPlanetGacha(url, signal, tz);
+EVENT_FETCHERS["planet"] = {
+	default: (url, signal, tz) => ns_mn_fetchPlanetEvents(url, signal, tz)
+};
