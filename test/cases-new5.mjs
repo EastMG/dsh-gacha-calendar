@@ -1302,9 +1302,9 @@ export default async function run() {
 		check("hl 活动侧标签逐字 = 「官网公告」；tz = Asia/Shanghai；出厂不展示（缺卡池侧，2026-11-19 口径）",
 			!!srcHl && srcHl.eventSource === "官网公告" && srcHl.tz === "Asia/Shanghai" && srcHl.defaultHidden === true,
 			srcHl ? JSON.stringify([srcHl.eventSource, srcHl.tz, srcHl.defaultHidden]) : "缺失");
-		check("hl-jp 注册：卡池与活动**同一条**新闻列表；标签逐字「官网公告（日服）」；tz = Asia/Tokyo；默认展示",
+		check("hl-jp 注册：卡池与活动**同一条**新闻列表；标签「官网公告」（2026-12-03 去后缀）；tz = Asia/Tokyo；默认展示",
 			!!srcJp && srcJp.url === LIST_JP && srcJp.eventUrl === LIST_JP
-			&& srcJp.source === "官网公告（日服）" && srcJp.eventSource === "官网公告（日服）"
+			&& srcJp.source === "官网公告" && srcJp.eventSource === "官网公告"
 			&& srcJp.tz === "Asia/Tokyo" && srcJp.defaultHidden === false
 			&& srcJp.name === "碧蓝航线·日服",
 			srcJp ? JSON.stringify([srcJp.url, srcJp.eventUrl, srcJp.source, srcJp.tz]) : "缺失");
