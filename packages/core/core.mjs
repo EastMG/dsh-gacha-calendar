@@ -14063,8 +14063,8 @@ const ns_gbf_OFFICIAL_PAGE2_URL = "https://granbluefantasy.com/rcms-api/1/news?c
 const ns_gbf_ICON = "https://prd-game-a-granbluefantasy.akamaized.net/assets/img/sp/touch_icon.png";
 // 旧活动来源标签（逐字保留给手动备选源）
 const ns_gbf_SOURCE_LABEL = "wiki 活动一览（gbf-wiki）";
-// 官方月度前瞻来源标签（官方页面措辞逐字：系列名「これからの『グランブルーファンタジー』」）
-const ns_gbf_OFFICIAL_SOURCE_LABEL = "これからの『グランブルーファンタジー』";
+// 官方月度前瞻来源标签：用户 2026-12-03 定「これグラ」（官方通称；页面标题的全称太长）
+const ns_gbf_OFFICIAL_SOURCE_LABEL = "これグラ";
 // 解析结果缓存 TTL = 24h（一页即一期，URL 就是它的 id）
 const ns_gbf_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 // 表头认这一列（两张活动表都有；报表/商城表没有 ⇒ 天然被过滤掉）
@@ -14341,7 +14341,7 @@ async function ns_gbf_events(url, signal, tz = ns_gbf_TZ, now = nowMs()) {
 //#endregion
 
 // 碧蓝幻想：**卡池侧留空**（`url: ""` + 不写 `source` ⇒ 设置页/面板显示「未配置」，不发请求）；
-// 活动侧默认 = 官方月度前瞻「これからの『グランブルーファンタジー』」（标签逐字按官方系列名）；
+// 活动侧默认 = 官方月度前瞻「これからの『グランブルーファンタジー』」（来源标签按用户口径用通称「これグラ」）；
 // 旧 gbf-wiki 活动一览保留为手动备选（标签逐字「wiki 活动一览（gbf-wiki）」）。
 registerSource({
 	id: "gbf",

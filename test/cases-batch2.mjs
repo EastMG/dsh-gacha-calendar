@@ -2412,8 +2412,8 @@ export default async function runBatch2() {
 			!!gbf && gbf.eventUrl === GF.GBF_OFFICIAL_URL && /^https:\/\/granbluefantasy\.com\/rcms-api\/1\/news\?/.test(String(gbf.eventUrl)), gbf && String(gbf.eventUrl));
 		check("kancolle eventUrl = wikiwiki 的「期間限定出撃」",
 			!!kc && kc.eventUrl === KC.KANCOLLE_EVENTS_URL && /^https:\/\/wikiwiki\.jp\/kancolle\//.test(String(kc.eventUrl)), kc && String(kc.eventUrl));
-		check("gbf 活动来源标签逐字 = これからの『グランブルーファンタジー』（官方系列名）",
-			!!gbf && gbf.eventSource === "これからの『グランブルーファンタジー』", gbf && String(gbf.eventSource));
+		check("gbf 活动来源标签 = これグラ（用户 2026-12-03 定官方通称）",
+			!!gbf && gbf.eventSource === "これグラ", gbf && String(gbf.eventSource));
 		check("kancolle 活动来源标签逐字 = wiki 活动一览（wikiwiki）",
 			!!kc && kc.eventSource === "wiki 活动一览（wikiwiki）", kc && String(kc.eventSource));
 		check("gbf 标签与常量同源", GF.GBF_OFFICIAL_SOURCE_LABEL === (gbf && gbf.eventSource), GF.GBF_OFFICIAL_SOURCE_LABEL);
@@ -2545,7 +2545,7 @@ export default async function runBatch2() {
 	}
 
 	{
-		// ═══════════════ 2026-12-03：碧蓝幻想活动默认源换成官方月度前瞻「これからの『グランブルーファンタジー』」═══════════════
+		// ═══════════════ 2026-12-03：碧蓝幻想活动默认源换成官方月度前瞻（来源标签「これグラ」）═══════════════
 		// 源站是 SvelteKit SPA（文章页只有应用壳）⇒ 抓它自己的 Kuroco CMS 列表接口：
 		//   `GET https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=1&_lang=ja`
 		// 一次响应 = 最近 20 条新闻，**每条内联完整正文 HTML（`content`）**；「これからの…」各月号就在其中
