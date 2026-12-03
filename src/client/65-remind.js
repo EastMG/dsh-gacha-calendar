@@ -128,6 +128,110 @@
 			// 2026-12-03：不完全燃烧（占位：官网静态 JSON CDN，国服墙钟 UTC+8）
 			"bnb": "Asia/Shanghai"
 		};
+		// 内置条目的 **SOURCES 顺序**（id 副本）。宿主 migrateOrderOnce 用它决定「缺的新条目贴哪个默认邻居」，
+		// 所以**必须是 SOURCES 的顺序**（REMIND_TZ_BY_ID 是按接入批次分组写的，键序 != 默认顺序）；
+		// 与 SOURCES 逐项一致的守卫见 cases-filter（迁移那一段）。
+		function remindSourceIdsOf() {
+			return [
+				"genshin",
+				"hsr",
+				"zzz",
+				"bh3",
+				"bh2",
+				"wd",
+				"hna",
+				"planet",
+				"wuwa",
+				"zspms",
+				"bnb",
+				"uma-jp",
+				"uma-global",
+				"uma-tw",
+				"uma-kr",
+				"pcr-jp",
+				"pcr-tw",
+				"gbf",
+				"uma-cn",
+				"bandori",
+				"ournotes",
+				"ournotes-global",
+				"yslz",
+				"wxnn",
+				"nikki4",
+				"p5x",
+				"nte",
+				"tof",
+				"hlr",
+				"yys",
+				"gakumas",
+				"shinycolors",
+				"millisita",
+				"deresute",
+				"shanison",
+				"pjsk",
+				"pjsk-tc",
+				"pjsk-kr",
+				"ba-cn",
+				"ba-global",
+				"ba-jp",
+				"arknights",
+				"endfield",
+				"fgo",
+				"fgo-jp",
+				"promilia",
+				"promilia-global",
+				"hl",
+				"hl-jp",
+				"crashfever",
+				"gwdz",
+				"kancolle",
+				"czn",
+				"wuhuamixin",
+				"kedr",
+				"bjhl",
+				"wqmt",
+				"pengpeng",
+				"cytq",
+				"browndust2",
+				"reso",
+				"stellasora",
+				"gf2",
+				"r1999",
+				"gachaparty",
+				"ddlezj"
+			];
+		}
+
+		// 「用户已存顺序」与「默认顺序」的合并（**只给宿主的一次性迁移用**，客户端渲染期不再合并）：
+		//   已存 id 保持相对顺序；缺的新 id 贴「默认顺序里紧挨着它前面的那个已落位条目」插入
+		//   （没有前驱 ⇒ 插到首个默认后继之前）；order 里的非内置 id（自定义条目）原样保留在原位。
+		// 宿主 migrateOrderOnce 用它把已存 order 补齐后写回配置，之后客户端 applyOrder 只做纯排序。
+		function orderMergedWithDefaultsOf(order, ids) {
+			const idx = new Map(ids.map((id, i) => [id, i]));
+			const out = Array.isArray(order) ? order.slice() : [];
+			const placed = new Set(out.filter((id) => idx.has(id)));
+			for (let i = 0; i < ids.length; i++) {
+				const id = ids[i];
+				if (placed.has(id)) continue;
+				let pred = -1;
+				for (const oid of out) {
+					const oi = idx.get(oid);
+					if (oi !== undefined && oi < i && oi > pred) pred = oi;
+				}
+				let at;
+				if (pred >= 0) {
+					at = out.indexOf(ids[pred]) + 1;
+				} else {
+					at = out.length;
+					for (let k = 0; k < out.length; k++) {
+						if (idx.get(out[k]) > i) { at = k; break; }
+					}
+				}
+				out.splice(at, 0, id);
+				placed.add(id);
+			}
+			return out;
+		}
 		// 状态键 / 档期文本的两条形态（正则只在这里写一次）
 		const REMIND_KEY_RE = /^[^|]+\|[^|]+\|(?:end|start)\|\d+$/;
 		const REMIND_PART_RE = /^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/;

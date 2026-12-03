@@ -305,6 +305,12 @@ export const remindTickOf = () => ({ toNotify: [], stateNext: {} });
 export const remindToastOf = () => ({ title: "stub", lines: [] });
 export const remindAllowedTickOf = () => ({ toNotify: [], stateNext: {}, allowed: 0, skipped: 0 });
 export const REMIND_TZ_BY_ID = { genshin: "Asia/Shanghai", hsr: "Asia/Shanghai" };
+export const orderMergedWithDefaultsOf = (order, ids) => {
+	const out = Array.isArray(order) ? order.slice() : [];
+	for (const id of ids) if (!out.includes(id)) out.push(id);
+	return out;
+};   // 迁移桩：合并算法本身由 cases-filter 单测；这里只验证宿主接线
+export const remindSourceIdsOf = () => ["genshin", "hsr"];
 export const remindEntryShownOf = () => true;
 export const remindOffGamesOf = (value, fallback) => (Array.isArray(value) ? value : (Array.isArray(fallback) ? fallback : []));
 `, "utf8");
@@ -319,10 +325,10 @@ export const remindOffGamesOf = (value, fallback) => (Array.isArray(value) ? val
 				stubbed.includes('"./z-stub.mjs"') && stubbed.includes('"./remind-core-stub.mjs"')
 				&& !stubbed.includes("@deepseek-ai/schemastery") && !stubbed.includes('"./remind-core.mjs"'));
 			const moduleFile = path.join(modDir, "index.mjs");
-			writeFileSync(moduleFile, stubbed + "\nexport { migrateRefreshOnce };\n", "utf8");
+			writeFileSync(moduleFile, stubbed + "\nexport { migrateRefreshOnce, migrateOrderOnce };\n", "utf8");
 			const mod = await import(pathToFileURL(moduleFile).href);
-			check("⑭ 桩跑能加载真实宿主代码：导出 apply / migrateRefreshOnce",
-				typeof mod.apply === "function" && typeof mod.migrateRefreshOnce === "function");
+			check("⑭ 桩跑能加载真实宿主代码：导出 apply / migrateRefreshOnce / migrateOrderOnce",
+				typeof mod.apply === "function" && typeof mod.migrateRefreshOnce === "function" && typeof mod.migrateOrderOnce === "function");
 
 			const VOLATILE_WRITE = Symbol.for("cosmokit.volatile.write");
 			const volatileOf = (value) => ({ get: () => value, [VOLATILE_WRITE]: () => {} });
@@ -446,6 +452,43 @@ export const remindOffGamesOf = (value, fallback) => (Array.isArray(value) ? val
 				check("⑭③b volatile 引用形态下也认得出 1440（解包没漏 ⇒ 不是「永远读到 undefined」）",
 					settings.updates.length === 1 && settings.updates[0].keys === "refreshMigrated,refreshMinutes",
 					JSON.stringify(settings.updates));
+			}
+
+			// ⑤ 排序补齐（migrateOrderOnce）：已存 order 缺新 id ⇒ 一笔写回补齐后的 order；已完整 ⇒ 零写入
+			{
+				check("⑭⑤ 已导出 migrateOrderOnce（apply 里 void 调用同一条链路）",
+					typeof mod.migrateOrderOnce === "function");
+				// 缺 id：order 里只有 hsr（桩的默认顺序 = genshin / hsr）⇒ 写回 ["hsr","genshin"]（桩算法补末尾）
+				{
+					const config = { order: ["hsr"], newPanelMigrated: true, remindMigrated: true, refreshMigrated: true };
+					const settings = settingsOf();
+					let threw = null;
+					try { await mod.migrateOrderOnce(ctxOf(config, settings).ctx, config, settings); } catch (err) { threw = err; }
+					check("⑭⑤ 缺新 id ⇒ 不抛、恰好一笔 settings.update", threw === null && settings.updates.length === 1,
+						threw ? String(threw.message) : String(settings.updates.length));
+					const u = settings.updates[0] || { ns: "", patch: {}, keys: "" };
+					check("⑭⑤ 写入条目 id = loader.locate 结果、patch 只有 order 一个键、值是补齐后的完整顺序",
+						u.ns === "gacha-calendar" && u.keys === "order"
+						&& JSON.stringify(u.patch && u.patch.order) === JSON.stringify(["hsr", "genshin"]),
+						JSON.stringify([u.ns, u.keys, u.patch]));
+				}
+				// 已完整：逐项相同 ⇒ 零写入（幂等，不会每次启动刷一笔）
+				{
+					const config = { order: ["genshin", "hsr"], newPanelMigrated: true, remindMigrated: true, refreshMigrated: true };
+					const settings = settingsOf();
+					await mod.migrateOrderOnce(ctxOf(config, settings).ctx, config, settings);
+					check("⑭⑤ order 已完整 ⇒ settings.update 零次（幂等，不刷盘）", settings.updates.length === 0, String(settings.updates.length));
+				}
+				// 从没拖过（order 空 / 缺键）⇒ 不迁、不写
+				for (const config of [
+					{ order: [], newPanelMigrated: true, remindMigrated: true, refreshMigrated: true },
+					{ newPanelMigrated: true, remindMigrated: true, refreshMigrated: true }
+				]) {
+					const settings = settingsOf();
+					await mod.migrateOrderOnce(ctxOf(config, settings).ctx, config, settings);
+					check("⑭⑤ 没拖过（order = [] / 缺键）⇒ 零写入（面板直接用 SOURCES 顺序）",
+						settings.updates.length === 0, JSON.stringify(config.order) + " / " + String(settings.updates.length));
+				}
 			}
 
 			// ④ 失败不崩：update 抛错 ⇒ 函数不抛、只记日志；apply() 本身仍完成

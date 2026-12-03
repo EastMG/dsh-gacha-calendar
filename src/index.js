@@ -24,6 +24,8 @@ import {
 	NOTIFY_CHANNEL_WINRT,
 	NOTIFY_IDENTITY_MAX_AGE_MS,
 	REMIND_TZ_BY_ID,
+	orderMergedWithDefaultsOf,
+	remindSourceIdsOf,
 	hostStateDirOf,
 	notifyChannelOf,
 	notifyIdentityCacheOf,
@@ -2064,6 +2066,40 @@ async function migrateRemindOnce(ctx, config, settings) {
 	}
 }
 
+/**
+ * 已存「游戏顺序」的一次性补齐（2026-12-03 用户：不要客户端现场合并）。
+ *
+ * 背景：用户拖过顺序后，升级接入的新条目不在 order 里；旧行为是**渲染时**把它们补到末尾
+ * （蓝色星原 2026-11-27 接入后一直落在列表最后，用户 2026-12-03 问「怎么跑到后面去了」）。
+ * 现在改成**宿主启动时写回一次**：缺的新 id 贴默认前驱插入，写进配置；之后客户端 applyOrder
+ * 只做纯排序，不会再出现每次渲染临时拼出来的顺序。
+ *
+ * 幂等、无迁移标记：order 已完整（逐项相同）⇒ 直接返回，不写。失败只记日志，绝不影响插件加载。
+ */
+async function migrateOrderOnce(ctx, config, settings) {
+	try {
+		const cfg = liveConfigOf(ctx, config);
+		const order = configValueOf(cfg, "order");
+		if (!Array.isArray(order) || order.length === 0) return;
+		const ids = remindSourceIdsOf();
+		const merged = orderMergedWithDefaultsOf(order, ids);
+		if (merged.length === order.length && merged.every((id, i) => id === order[i])) return;
+		const loader = ctx.root ? ctx.root.loader : void 0;
+		if (loader && typeof loader.await === "function") {
+			try { await loader.await(); } catch { /* 等不到就按当前状态继续（写入自己还会校验） */ }
+		}
+		const idList = configEntryIdCandidatesOf(ctx, settings);
+		if (idList.length === 0 || !settings || typeof settings.update !== "function") {
+			logRemind("排序迁移：定位不到配置条目（id=" + idList.join(" / ") + "），跳过");
+			return;
+		}
+		const ns = await settingsUpdateFirstOf(settings, idList, { order: merged });
+		logRemind("排序迁移：条目 " + ns + " 的 order 已补齐（新增 " + (merged.length - order.length) + " 个新条目）");
+	} catch (err) {
+		logRemind("排序迁移失败（不影响插件加载，下次启动重试）：" + String((err && err.stack) || err));
+	}
+}
+
 /** Required services (host side). */
 const inject = ["webServer"];
 
@@ -2091,6 +2127,8 @@ export function apply(ctx, config = {}) {
 		// 「提醒」白名单 → 取消列表的一次性迁移（见 migrateRemindOnce）。同样**不 await**。
 		// ⏳ 待废弃（目标移除：2026-12-31 之后）—— 说明见 migrateRemindOnce 上方的注释块。
 		void migrateRemindOnce(ctx, config, settingsCtx.settings);
+		// 已存「游戏顺序」的一次性补齐（见 migrateOrderOnce）。同样**不 await**。
+		void migrateOrderOnce(ctx, config, settingsCtx.settings);
 	});
 	ctx.inject(["webServer"], (injected) => {
 		const webServer = injected.get("webServer");

@@ -98,7 +98,7 @@ dsh-gacha-calendar/
 │       #   30-game-*.js 合计 36 个 = 31 厂商文件 + 1 biligame 公共层 + 4 bwiki helper（与 test/cases-rule-lint.mjs 的计数守卫一致）
 │       ├── 44-test-exports.js # 回归出口：解析器 + env 工具 + 来源表
 │       ├── 50-refresh.js     # 刷新编排、失败沿用旧值、提示归类
-│       ├── 60-helpers.js     # 顶部提示归类 / 显隐判定 / 排序（applyOrder + 长按拖动的 orderMoveTo/orderIdsComplete）/ 角色名与倒计时格式化 / 启动刷新判定
+│       ├── 60-helpers.js     # 顶部提示归类 / 显隐判定 / 排序（applyOrder 纯排序 + 长按拖动的 orderMoveTo/orderIdsComplete；新条目补齐由宿主 migrateOrderOnce 写回，客户端不再现场合并）/ 角色名与倒计时格式化 / 启动刷新判定
 │       ├── 65-remind.js      # 到期提醒（送达）判定 + 文案（**同时被单独拼成 lib/remind-core.mjs 给宿主**）
 │       ├── engine-head.js    # core 外壳：createEngine（storage / listGames / getCached）
 │       ├── engine-api.js     # 引擎 API：refresh / selfCheck / __test
@@ -1823,6 +1823,7 @@ DSH 官方只承诺 **Windows + macOS**（Linux 有安装产物，但不作硬�
 | 迁移 | 涉及配置键 | 代码位置（函数） | 目标移除时间 | 删除步骤 |
 |---|---|---|---|---|
 | 新面板默认值迁移（2026-10-28） | `newPanelMigrated`；`newPanel` 的旧默认 `false` | `src/index.js` 的 `migrateNewPanelOnce`（含上方注释块） | 2026-11-30 之后 | ① 删函数；② 删 `apply()` 里的 `void migrateNewPanelOnce(ctx, config, settingsCtx.settings);`；③ 删 `newPanelMigrated` 键（`src/index.js` 的 schema + `src/client/engine-head.js` 的 `CONFIG_KEYS`，并同步 `src/client/10-config.js` / `src/client/*` 里的说明注释）；④ 删测试（`test/cases-health.mjs` ⑨、`test/cases-refresh.mjs` ⑭ 里对它的引用）与本表这一行；⑤ `node build.mjs` |
+| 游戏顺序补齐（2026-12-03） | `order` | `src/index.js` 的 `migrateOrderOnce`（常驻：每次启动把缺的新条目补进已存 order，贴默认前驱插入；已完整则零写入） | 不设移除时间（新增来源后仍需要） | — |
 | 刷新频率迁移（2026-10-31） | `refreshMigrated`；`refreshMinutes` 的旧默认 `1440` | `src/index.js` 的 `migrateRefreshOnce`（含上方注释块） | 2026-11-30 之后 | ① 删函数；② 删 `apply()` 里的 `void migrateRefreshOnce(ctx, config, settingsCtx.settings);`；③ 删 `refreshMigrated` 键（`src/index.js` 的 schema + `src/client/10-config.js` 的 `DEFAULT_SETTINGS` + `src/client/engine-head.js` 的 `CONFIG_KEYS`）；④ 删测试（`test/cases-refresh.mjs` ⑭）与本表这一行；⑤ `node build.mjs` |
 
 ### 排查过、但**不**属于一次性迁移的兼容代码

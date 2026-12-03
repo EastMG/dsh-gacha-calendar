@@ -48,6 +48,10 @@ const REMIND_EXPORTS = [
   // 出厂默认**不展示**的条目 id（SOURCES[].defaultHidden 的副本）：宿主读不到 SOURCES，而
   // 「展示是提醒的上位」这条判定（remindEntryShownOf）需要它 ⇒ 跟着 core 走一份，靠守卫钉同步。
   "REMIND_DEFAULT_HIDDEN_IDS",
+  // 宿主 migrateOrderOnce 用它把「用户已存顺序」补齐（客户端渲染期不再现场合并）。
+  "orderMergedWithDefaultsOf",
+  // 内置条目的 SOURCES 顺序（宿主迁移决定「新条目贴哪个默认邻居」用；函数声明可跨片段提升）。
+  "remindSourceIdsOf",
   "remindOnOf",
   "remindIdentityOf",
   // 探测「开始菜单里哪条 .lnk 是我们的」的纯判定：按 AUMID 挑，不按文件名（改名失败时文件名是旧的）。

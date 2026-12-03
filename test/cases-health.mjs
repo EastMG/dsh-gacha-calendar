@@ -1112,6 +1112,12 @@ export const remindTickOf = () => ({ toNotify: [], stateNext: {} });
 export const remindToastOf = () => ({ title: "stub", lines: [] });
 export const remindAllowedTickOf = () => ({ toNotify: [], stateNext: {}, allowed: 0, skipped: 0 });
 export const REMIND_TZ_BY_ID = { genshin: "Asia/Shanghai", hsr: "Asia/Shanghai" };
+export const orderMergedWithDefaultsOf = (order, ids) => {
+	const out = Array.isArray(order) ? order.slice() : [];
+	for (const id of ids) if (!out.includes(id)) out.push(id);
+	return out;
+};   // 迁移桩：合并算法本身由 cases-filter 单测；这里只验证宿主接线
+export const remindSourceIdsOf = () => ["genshin", "hsr"];
 export const remindEntryShownOf = () => true;
 export const remindOffGamesOf = (value, fallback) => (Array.isArray(value) ? value : (Array.isArray(fallback) ? fallback : []));
 `, "utf8");

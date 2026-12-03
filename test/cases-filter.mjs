@@ -504,17 +504,17 @@ export default function runFilter() {
 		check("不存在：dragId 或 targetId 不在数组里 ⇒ 原样返回（不硬塞）",
 			JSON.stringify(orderMoveTo(base, "zz", "c", true)) === JSON.stringify(base)
 			&& JSON.stringify(orderMoveTo(base, "a", "zz", true)) === JSON.stringify(base));
-		check("orderIdsComplete：缺的新 id 贴「默认顺序里的前驱」插入（2026-12-03 起；旧行为是补到末尾）",
-			JSON.stringify(orderIdsComplete(["c", "a"], ["a", "b", "c", "d"])) === JSON.stringify(["c", "d", "a", "b"]),
+		check("orderIdsComplete：缺的新 id 按 allIds 顺序补到末尾（不覆盖已有顺序；拖动兜底用）",
+			JSON.stringify(orderIdsComplete(["c", "a"], ["a", "b", "c", "d"])) === JSON.stringify(["c", "a", "b", "d"]),
 			JSON.stringify(orderIdsComplete(["c", "a"], ["a", "b", "c", "d"])));
-		check("orderIdsComplete：缺的 id 落在开头也算（默认序最前）",
-			JSON.stringify(orderIdsComplete(["c"], ["a", "b", "c"])) === JSON.stringify(["a", "b", "c"]),
+		check("orderIdsComplete：缺的 id 补到末尾（拖动兜底；顺序补齐由宿主迁移负责）",
+			JSON.stringify(orderIdsComplete(["c"], ["a", "b", "c"])) === JSON.stringify(["c", "a", "b"]),
 			JSON.stringify(orderIdsComplete(["c"], ["a", "b", "c"])));
 		// applyOrder 与 orderIdsComplete 同一口径：已存顺序里缺的新条目按默认顺序就近插入，
 		// 而不是甩到列表末尾（2026-12-03「蓝色星原怎么跑到后面去了」的修复点）。
 		const mkSources = (ids) => ids.map((id) => ({ id }));
-		check("applyOrder：用户顺序缺新条目 ⇒ 贴默认前驱插入（不甩末尾）",
-			JSON.stringify(applyOrder(mkSources(["a", "b", "c", "d"]), ["c", "a"]).map((x) => x.id)) === JSON.stringify(["c", "d", "a", "b"]),
+		check("applyOrder：缺的新条目按原顺序补到末尾（客户端不再现场合并；补齐由宿主 migrateOrderOnce 负责）",
+			JSON.stringify(applyOrder(mkSources(["a", "b", "c", "d"]), ["c", "a"]).map((x) => x.id)) === JSON.stringify(["c", "a", "b", "d"]),
 			JSON.stringify(applyOrder(mkSources(["a", "b", "c", "d"]), ["c", "a"]).map((x) => x.id)));
 		check("applyOrder：未设置 / 空顺序 ⇒ 原样（保持 SOURCES 顺序）",
 			JSON.stringify(applyOrder(mkSources(["a", "b"]), null).map((x) => x.id)) === JSON.stringify(["a", "b"])
@@ -527,6 +527,37 @@ export default function runFilter() {
 			JSON.stringify(applyOrder(mkSources(["a", "b"]), ["zz", "b", "a"]).map((x) => x.id)));
 		check("orderIdsComplete：order 为空 ⇒ 等于 allIds（等价于未设置）",
 			JSON.stringify(orderIdsComplete([], ["a", "b"])) === JSON.stringify(["a", "b"]));
+	}
+
+	// ───────────────────── 顺序补齐（宿主一次性迁移 orderMergedWithDefaultsOf）─────────────────────
+	section("游戏顺序补齐：宿主 migrateOrderOnce 的一次性合并（客户端不再现场合并）");
+	{
+		const { orderMergedWithDefaultsOf: mergeOrder } = T;
+		check("迁移纯函数存在（build.mjs 的 REMIND_EXPORTS 已导出，宿主 index.js 才 import 得到）",
+			typeof mergeOrder === "function");
+		check("remindSourceIdsOf() 与 SOURCES 的 id **顺序**逐项一致（宿主迁移靠它决定默认邻居，顺序错就会插错位置）",
+			JSON.stringify(T.remindSourceIdsOf()) === JSON.stringify(T.SOURCES.map((x) => x.id)),
+			"表长=" + (T.remindSourceIdsOf() || []).length + " 源长=" + T.SOURCES.length);
+		// 已存 ["c","a"]、默认 ["a","b","c","d"]：b 贴默认前驱 a 之后，d 贴默认前驱 c 之后。
+		check("迁移：缺的新 id 贴默认前驱插入（不再补到末尾）",
+			JSON.stringify(mergeOrder(["c", "a"], ["a", "b", "c", "d"])) === JSON.stringify(["c", "d", "a", "b"]),
+			JSON.stringify(mergeOrder(["c", "a"], ["a", "b", "c", "d"])));
+		check("迁移：放在默认序开头的缺项插到最前",
+			JSON.stringify(mergeOrder(["c"], ["a", "b", "c"])) === JSON.stringify(["a", "b", "c"]),
+			JSON.stringify(mergeOrder(["c"], ["a", "b", "c"])));
+		check("迁移：order 里的自定义条目 id 原样保留在原位（不丢、不乱序）",
+			JSON.stringify(mergeOrder(["c", "custom-x", "a"], ["a", "b", "c"])) === JSON.stringify(["c", "custom-x", "a", "b"]),
+			JSON.stringify(mergeOrder(["c", "custom-x", "a"], ["a", "b", "c"])));
+		check("迁移：完整顺序逐项返回（幂等，宿主据此判断不写盘）",
+			JSON.stringify(mergeOrder(["a", "b", "c"], ["a", "b", "c"])) === JSON.stringify(["a", "b", "c"]));
+		// 宿主接线静态守卫：函数在、调用在（apply 里）、且 import 来自 remind-core
+		const hostSrc = readFileSync(path.join(REPO, "src", "index.js"), "utf8");
+		check("宿主：migrateOrderOnce 已定义且 apply 里被调用（不 await）",
+			/async function migrateOrderOnce\(/.test(hostSrc)
+			&& /void migrateOrderOnce\(ctx, config, settingsCtx\.settings\);/.test(hostSrc),
+			"定义=" + /async function migrateOrderOnce\(/.test(hostSrc));
+		check("宿主：合并纯函数从 ./remind-core.mjs 导入（同一份实现，不在宿主抄一份）",
+			/\borderMergedWithDefaultsOf\b/.test(hostSrc) && /from "\.\/remind-core\.mjs"/.test(hostSrc));
 	}
 
 	// ───────────────────── 自定义条目删除后的残留清理（pruneCustomRefsOf）─────────────────────
