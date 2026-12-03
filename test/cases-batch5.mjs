@@ -7,7 +7,7 @@
 //     判据见源文件头；官方 API 同日 Node 直连 200 / JSON。
 //
 // ── 这一段守什么 ──
-//   ① **注册项**：默认源 = 官方公告 API / 标签逐字「官方公告」（用户 2026-12-03 定）/ 只有卡池侧 / 备选源
+//   ① **注册项**：默认源 = 官方公告 API / 标签逐字「官方公告（英文）」（用户 2026-12-03 定）/ 只有卡池侧 / 备选源
 //     = 旧标签「bannerhistory.app（英文）」+ 旧地址 + 旧抓取器键；
 //   ② **旧源纯解析（保留）**：bannerhistory 的 RSC flight 负载 → data → 窗口（池名 + 角色 + 绝对毫秒），
 //     76 口池 / 当期 2 口 / 下一批 3 口 / 多语言名；它仍要能被抓取器认得（备选源不能只是摆设）；
@@ -97,7 +97,7 @@ export default async function run() {
 	{
 		const s = srcOf("browndust2");
 		check("browndust2 已注册（name / tz / 标签逐字 = 官方站名）",
-			!!s && s.name === "棕色尘埃2·国际服" && s.tz === "Asia/Seoul" && s.source === "官方公告",
+			!!s && s.name === "棕色尘埃2·国际服" && s.tz === "Asia/Seoul" && s.source === "官方公告（英文）",
 			s ? JSON.stringify([s.name, s.tz, s.source]) : "缺失");
 		check("默认源地址逐字 = 官方公告列表（inspection 分类，只取维护/更新公告）",
 			!!s && s.url === NEW_URL && NEW_URL === "https://webapi.browndust2.com/api/notices?locale=en-us&page=0&limit=10&category=inspection",
@@ -114,7 +114,7 @@ export default async function run() {
 			&& B.BROWNDUST2_SOURCE_LABEL === "bannerhistory.app（英文）"
 			&& B.BROWNDUST2_URL === "https://bannerhistory.app/en/bd2-pickup-history"
 			&& B.BROWNDUST2_CACHE_TTL_MS === 24 * 60 * 60 * 1000
-			&& B.BROWNDUST2_OFFICIAL_SOURCE_LABEL === "官方公告"
+			&& B.BROWNDUST2_OFFICIAL_SOURCE_LABEL === "官方公告（英文）"
 			&& B.BROWNDUST2_OFFICIAL_REFERER === "https://www.browndust2.com/en-us/news/"
 			&& B.BROWNDUST2_OFFICIAL_CACHE_TTL_MS === 6 * 60 * 60 * 1000,
 			JSON.stringify([B.BROWNDUST2_TZ, B.BROWNDUST2_SOURCE_LABEL, B.BROWNDUST2_OFFICIAL_SOURCE_LABEL]));
