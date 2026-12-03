@@ -1438,20 +1438,30 @@
 			tickerPickOf,
 			tickerCaptionOf,
 			tickerSlidesOf,
-			// ── 侧栏按钮自定义 + 轮播正则（2026-12-03）───────────────────────────────
+			// ── 侧栏按钮自定义 + 轮播格式模板（2026-12-03；晚间改为变量写法）──────────
 			// buttonTitleOf = 侧栏按钮文字归一（trim / 控制字符换空格 / 16 码点截断 / 空 ⇒ 默认
 			//   「二游日历」）；tickerRulesParseOf = tickerRules（JSON 串）→ 合法规则数组（非空且
 			//   可编译的 find + 字符串 replace，最多 20 条，非法 JSON / 非数组 / 坏条目静默丢弃）；
 			// tickerRuleApplyOf = 按顺序对**整行**做全局替换（单条正则抛错跳过该条）。
+			// 2026-12-03 晚起，正则降为「高级（可选）」：模板展开之后再应用。
 			// 设置页与 83-panel-shell 的按钮渲染用的就是这一份，导出后可以逐字钉住边界
 			//（见 test/cases-sidebar-custom.mjs）。
 			buttonTitleOf,
 			tickerRulesParseOf,
 			tickerRuleApplyOf,
-			// tickerRulePresets = 预设库（14 条，设置页一键追加；每条都有输入 → 输出的逐字断言）。
-			// ⚠️ 用 getter 而不是直接取值：`TICKER_RULE_PRESETS` 是 60 段的 const，而本文件（44 段）
-			//    在 60 段之前执行 —— 直接写 `tickerRulePresets: TICKER_RULE_PRESETS` 会撞 TDZ。
-			get tickerRulePresets() { return TICKER_RULE_PRESETS; },
+			// ── 轮播格式模板（2026-12-03 晚，用户要求改成 PixPin「保存变量」那种写法）────────
+			// tickerFormatDefault = 出厂默认模板 "%name% · %status%"。
+			//   ⚠️ 用 getter 而不是直接取值：`TICKER_FORMAT_DEFAULT` 是 60 段的 const，而本文件（44 段）
+			//   在 60 段之前执行 —— 直接写 `tickerFormatDefault: TICKER_FORMAT_DEFAULT` 会撞 TDZ。
+			get tickerFormatDefault() { return TICKER_FORMAT_DEFAULT; },
+			// tickerFormatOf = 配置归一（trim / 空或非字符串 ⇒ 默认 / 超长截断 200 码点）；
+			// tickerFormatVarsOf = 一条轮播条目 → 变量表（%name% / %status% / %statusFull% / %game% /
+			//   %side% / %kind% / %days% / %hours% / %mins% / %remain% 都是字符串，未知 / 不适用 ⇒ 空串）；
+			// tickerFormatApplyOf = 用变量表展开模板（大小写敏感 / 未知变量原样保留 /
+			//   %name%#8 只留前 8 码点 / %name%! 去掉末尾括号与标点 / 空模板 ⇒ 默认模板）。
+			tickerFormatOf,
+			tickerFormatVarsOf,
+			tickerFormatApplyOf,
 			tickerStepsOf,
 			tickerDirAt,
 			// tickerFlipLinesOf = 翻页层**两行的顺序**（2026-10-25 五次定稿）：up ⇒ [prev, cur]、

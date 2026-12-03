@@ -54,10 +54,20 @@
 			// 这个键必须同时出现在 engine-head.js 的 CONFIG_KEYS 与 src/index.js 的 schema 里
 			// （三处齐的守卫见 test/cases-sidebar-custom.mjs 与 test/cases-rule-lint.mjs）。
 			buttonTitle: "二游日历",
-			// **轮播文本正则替换**（2026-12-03 用户需求②）：JSON 字符串 `[{"find":"…","replace":"…"}]`。
-			// 默认空串 = 不替换（按钮轮播逐字保持旧行为）。正则作用于轮播的**整行**（名称 + " · " + 状态），
-			// 按顺序全局替换。解析 / 应用 / 预设库都在 60-helpers.js（tickerRulesParseOf /
-			// tickerRuleApplyOf / TICKER_RULE_PRESETS），设置页只负责增删改与一键套预设。
+			// **轮播格式模板**（2026-12-03 用户需求②，晚间改为变量写法）：默认 "%name% · %status%"。
+			// 模板里的 `%变量%` 由 60-helpers.js 的 tickerFormatVarsOf / tickerFormatApplyOf 展开：
+			//   %name% %status% %statusFull% %game% %side% %kind% %days% %hours% %mins% %remain%；
+			// 修饰符 `%name%#8`（只留前 8 码点）/ `%name%!`（去掉末尾括号内容与标点）。
+			// 默认模板的输出与旧版（名称 + " · " + 状态）**逐字相同**。归一在 tickerFormatOf
+			// （trim / 空 ⇒ 默认 / 超长截断 200 码点）；默认值必须与 60-helpers.js 的
+			// TICKER_FORMAT_DEFAULT 及 src/index.js 的 schema 逐字一致。
+			// 这个键必须同时出现在 engine-head.js 的 CONFIG_KEYS 与 src/index.js 的 schema 里
+			// （三处齐的守卫见 test/cases-sidebar-custom.mjs）。
+			tickerFormat: "%name% · %status%",
+			// **轮播文本正则替换 —— 高级（可选）**（2026-12-03 用户需求）：JSON 字符串
+			// `[{"find":"…","replace":"…"}]`，默认空串 = 不替换。正则作用于模板展开后的**整行**，
+			// 按顺序全局替换。解析 / 应用在 60-helpers.js（tickerRulesParseOf / tickerRuleApplyOf），
+			// 设置页只负责增删改；**不提供预设规则库**（第一版的按钮堆已被用户否掉）。
 			// 这个键必须同时出现在 engine-head.js 的 CONFIG_KEYS 与 src/index.js 的 schema 里。
 			tickerRules: "",
 			// 「到期提醒（送达）」总开关：**默认开**（用户 2026-10-27 认可"开箱即用"）。

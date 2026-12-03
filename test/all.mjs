@@ -166,7 +166,7 @@ const batches = [
 	["规则静态守卫（方案 A 悬停 + 选当期判定不许各写各的）", runRuleLint],
 	["时区口径（外显=本机时区 / 悬停=源站墙钟）", runTz],
 	["侧栏轮播（单行翻页 + 「提前 N 小时」；不分游戏）+ 「提醒」白名单预留", runTicker],
-	["侧栏按钮文字自定义 + 轮播正则替换（整行语义 / textChanged / 14 条预设库 / 配置键三处齐）", runSidebarCustom],
+	["侧栏按钮文字自定义 + 轮播格式模板（变量 %name%/%status%/… + #N/! 修饰符 / textChanged / 高级正则替换 / 配置键三处齐）", runSidebarCustom],
 	["到期提醒（送达）判定 + 设置键三处齐 + 宿主接线", runRemind],
 	["来源健康（上次成功 / 连续失败 / 连续 nomatch ⇒ 疑似改版停更）", runHealth],
 	["README 结构图与事实性", runReadme],

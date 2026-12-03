@@ -202,13 +202,17 @@
 			//   · 文案交给纯函数 tickerSlidesOf（事项名优先、状态单独一段），本层只管排版；
 			//   · 图标**跟着整行翻**（状态 0 是日历图标、状态 i 是该游戏自己的图标），不再留固定的日历图标。
 			//
-			// 轮播文本正则替换（2026-12-03 用户需求②）：读设置项 `tickerRules`（JSON 串）→ 解析成
-			// 合法规则数组 → 交给 tickerSlidesOf 的**第 3 参**。规则作用于**整行**（名称 + " · " + 状态），
-			// 命中并改变文本的 slide 会带 `textChanged: true`，渲染时改用一个盒子显示整行（见 tickerLine）。
+			// 轮播格式模板 + 高级（可选）的正则替换（2026-12-03 用户需求；晚间改成变量模板）：
+			//   · 读设置项 `tickerFormat`（格式模板，缺省 / 脏值经 tickerFormatOf 归一成默认模板）
+			//     与 `tickerRules`（JSON 串 → 合法规则数组），一起交给 tickerSlidesOf 的第 3 参
+			//     `{ format, rules }`：模板先用 tickerFormatVarsOf 的变量展开，再按顺序过整行正则；
+			//   · 输出与旧默认行不同 ⇒ 该格带 `textChanged: true`，渲染时改用一个盒子显示整行
+			//     （见 tickerLine）；默认配置（默认模板 + 无规则）下**像素级不变**。
 			// ⚠️ 读取先过 configValueOf 解包（宿主把配置字段交给组件时可能是 volatile 引用对象）；
-			//    解析/归一只有 tickerRulesParseOf 一处，**不**在这里另写一份过滤逻辑。
+			//    归一 / 解析只有 tickerFormatOf / tickerRulesParseOf 一处，**不**在这里另写一份逻辑。
+			const tickerFormat = tickerFormatOf(configValueOf(s.tickerFormat));
 			const tickerRules = tickerRulesParseOf(configValueOf(s.tickerRules));
-			const tickerSlides = tickerSlidesOf(tickerItems, now.getTime(), tickerRules);
+			const tickerSlides = tickerSlidesOf(tickerItems, now.getTime(), { format: tickerFormat, rules: tickerRules });
 			// **交叉**序列（2026-10-25 三次定稿）：[idle, 条目1, idle, 条目2, …]（长度 2n；
 			// n = 0 时只有 1 格 idle）。每格自带翻页方向（条目 up / 原按钮 down），
 			// 全部由纯函数 tickerStepsOf 算（见 60-helpers.js），渲染层不自己推导。
@@ -269,8 +273,8 @@
 					children: [
 						(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-btn-ic", children: icon }),
 						// 文字分两种形态（2026-12-03）：
-						//   · 规则**没**改过整行 ⇒ 沿用旧的两段（名字可省略号截断、状态 flex:none 永不截断）；
-						//   · 规则改过整行（slide.textChanged）⇒ **只用一个盒子**显示拼好的新整行 ——
+						//   · 格式模板 / 规则**没**改过整行 ⇒ 沿用旧的两段（名字可省略号截断、状态 flex:none 永不截断）；
+						//   · 改过整行（slide.textChanged，例如自定义格式或整行正则）⇒ **只用一个盒子**显示拼好的新整行 ——
 						//     重排/删除后的文本再拆成两段没有意义；盒子用 .gacha-cal-btn-lbl
 						//     （与 .gacha-cal-btn-nm 同一条 CSS：可收缩 + 省略号 + 不换行）。
 						//   · idle 格照旧显示按钮文字（buttonTitle 归一后的值，见上面的 `label`）。
