@@ -201,7 +201,14 @@
 			//    悬停/读屏那一份仍带「还剩」，见下面 tickerHintNames 用 ariaText）；
 			//   · 文案交给纯函数 tickerSlidesOf（事项名优先、状态单独一段），本层只管排版；
 			//   · 图标**跟着整行翻**（状态 0 是日历图标、状态 i 是该游戏自己的图标），不再留固定的日历图标。
-			const tickerSlides = tickerSlidesOf(tickerItems, now.getTime());
+			//
+			// 轮播文本正则替换（2026-12-03 用户需求②）：读设置项 `tickerRules`（JSON 串）→ 解析成
+			// 合法规则数组 → 交给 tickerSlidesOf 的**第 3 参**。规则作用于**整行**（名称 + " · " + 状态），
+			// 命中并改变文本的 slide 会带 `textChanged: true`，渲染时改用一个盒子显示整行（见 tickerLine）。
+			// ⚠️ 读取先过 configValueOf 解包（宿主把配置字段交给组件时可能是 volatile 引用对象）；
+			//    解析/归一只有 tickerRulesParseOf 一处，**不**在这里另写一份过滤逻辑。
+			const tickerRules = tickerRulesParseOf(configValueOf(s.tickerRules));
+			const tickerSlides = tickerSlidesOf(tickerItems, now.getTime(), tickerRules);
 			// **交叉**序列（2026-10-25 三次定稿）：[idle, 条目1, idle, 条目2, …]（长度 2n；
 			// n = 0 时只有 1 格 idle）。每格自带翻页方向（条目 up / 原按钮 down），
 			// 全部由纯函数 tickerStepsOf 算（见 60-helpers.js），渲染层不自己推导。
@@ -261,10 +268,18 @@
 					className: "gacha-cal-btn-line",
 					children: [
 						(0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-btn-ic", children: icon }),
-						slide
-							? (0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-btn-nm", children: slide.itemName })
-							: (0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-btn-lbl", children: label }),
-						slide
+						// 文字分两种形态（2026-12-03）：
+						//   · 规则**没**改过整行 ⇒ 沿用旧的两段（名字可省略号截断、状态 flex:none 永不截断）；
+						//   · 规则改过整行（slide.textChanged）⇒ **只用一个盒子**显示拼好的新整行 ——
+						//     重排/删除后的文本再拆成两段没有意义；盒子用 .gacha-cal-btn-lbl
+						//     （与 .gacha-cal-btn-nm 同一条 CSS：可收缩 + 省略号 + 不换行）。
+						//   · idle 格照旧显示按钮文字（buttonTitle 归一后的值，见上面的 `label`）。
+						!slide
+							? (0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-btn-lbl", children: label })
+							: slide.textChanged
+								? (0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-btn-lbl", children: slide.text })
+								: (0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-btn-nm", children: slide.itemName }),
+						slide && !slide.textChanged
 							? (0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-btn-st", children: " \u00B7 " + slide.statusText })
 							: null
 					]
@@ -428,7 +443,12 @@
 
 			const lastRefreshText = s.lastRefresh ? new Date(s.lastRefresh).toLocaleString() : "\u2014";
 			const dataStatus = s.lastSource === "web" ? "\u8054\u7F51\u6570\u636E" : "\u2014";
-			const label = SETTINGS_SECTION_LABEL;
+			// 侧栏按钮这一处的文字（2026-12-03 用户需求①）：读设置 `buttonTitle` 并归一
+			// （trim / 控制字符 / 16 码点截断 / 空 ⇒ 默认「二游日历」，见 60-helpers.js 的 buttonTitleOf）。
+			// ⚠️ **只替换这一处**：面板内标题（下面 ScheduleView / 旧面板标题）、设置页标题、宿主槽位 label
+			//    （90-plugin.js 的 label）都仍然用 SETTINGS_SECTION_LABEL，不读这个键。
+			// ⚠️ 先过 configValueOf 解包（宿主可能给 volatile 引用对象，直接当字符串拼会得到 "[object Object]"）。
+			const label = buttonTitleOf(configValueOf(s.buttonTitle));
 			// 按钮的悬停/读屏文案：既要能读出"有几项"，也不能只说一个数字（读屏用户看不见动画）。
 			// 措辞从"N 小时内到期"改成"N 小时内 N 项"（2026-10-25 晚起轮播那会儿是双向的，
 			// 2026-10-28 起只判结束 —— 这个措辞对单方向同样成立，不用再改）；
@@ -499,7 +519,9 @@
 											renderLine: tickerLine
 										})
 									})
-									: (0, react_jsx_runtime.jsx)("span", { children: label }))
+									// 没有轮播时就是原按钮（图标 + 文字）：文字盒子用 .gacha-cal-btn-lbl，
+									// 自定义文字最长 16 码点，超宽时走同一条省略号规则，不会把按钮撑开。
+									: (0, react_jsx_runtime.jsx)("span", { className: "gacha-cal-btn-lbl", children: label }))
 						]
 					}),
 					open && anchor !== void 0 ? (0, react_jsx_runtime.jsx)("div", {

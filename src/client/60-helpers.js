@@ -1181,6 +1181,229 @@
 			return h > 0 ? h : DEFAULT_SETTINGS.tickerHours;
 		}
 
+		//#region 侧栏按钮自定义 + 轮播正则（2026-12-03，用户定）
+		// 需求（用户 2026-12-03 定）：
+		//   ① **侧栏按钮文字**可自定义（默认「二游日历」）。只改**按钮**那一处 —— 面板内标题、
+		//      设置页标题、宿主槽位 label（tooltip）都仍是 SETTINGS_SECTION_LABEL，不受这个键影响；
+		//   ② 轮播的每一行（`名称 · 状态`）可以过一组**正则替换**：正则作用于**整行**
+		//      （状态没有单独颜色，整行替换没有视觉损失），能借此重排格式（如「3 天 · 原神」）；
+		//   ③ 设置页给一组**预设**一键追加，用户也能自己增删改规则。
+		// 配置：
+		//   · buttonTitle —— 字符串；空 / 全空白 / 非字符串 ⇒ 回落到 DEFAULT_SETTINGS.buttonTitle；
+		//   · tickerRules —— JSON 字符串 `[{ "find": "…", "replace": "…" }]`，默认 ""（不替换）。
+		// 本区全是纯函数（零宿主依赖）：设置页 / 面板渲染 / 测试共用这一处，**不许**再抄第二份。
+		// ⚠️ 正则一律 `new RegExp(find, "g")`（全局替换）。替换串是 JS 的 replace 语义，
+		//    所以 `$1` / `$2` 这类反向引用可用 —— 预设里的「只留名称 / 只留状态 / 对调」全靠它。
+		// ⚠️ 用户手写正则有可能写坏（少个括号）或触发极端回溯：**解析时**丢弃编译不过的条目，
+		//    **应用时**单条抛错就跳过该条（不影响其它规则、更不能让侧栏按钮整个渲染不出来）。
+
+		// 按钮文字上限（码点）：侧栏按钮那一行实测只放得下约 16 个汉字，再长就是省略号，
+		// 所以在这里就截断 —— 设置页与按钮读同一份值，不会出现"设置里看着长、按钮上被截掉"。
+		// 按**码点**截断（Array.from），不按 UTF-16 单元切，免得 emoji / 生僻字被切成半个代理对。
+		const BUTTON_TITLE_MAX_CHARS = 16;
+
+		// 按钮文字归一：非字符串 ⇒ 默认；控制字符（C0 / DEL / C1）⇒ 空格；连续空白压一个；
+		// 去首尾空白；超长截到 16 码点；洗完为空 ⇒ 默认。
+		// 默认值取 DEFAULT_SETTINGS.buttonTitle（10-config.js 的**唯一**出处），这里不另抄字面量。
+		function buttonTitleOf(value) {
+			const fallback = DEFAULT_SETTINGS.buttonTitle;
+			if (typeof value !== "string") return fallback;
+			let title = value
+				.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
+				.replace(/\s+/g, " ")
+				.trim();
+			if (!title) return fallback;
+			const chars = Array.from(title);
+			if (chars.length > BUTTON_TITLE_MAX_CHARS) title = chars.slice(0, BUTTON_TITLE_MAX_CHARS).join("").trim();
+			return title || fallback;
+		}
+
+		// 轮播正则规则上限：再多设置页也放不下，按钮那一行也会变成"逐字替换游戏"。
+		const TICKER_RULES_MAX = 20;
+
+		// tickerRules 配置（JSON 字符串）→ 合法规则数组。**不抛**：配置写坏只表现为"不替换"。
+		//   合法条目 = { find: 非空且能 new RegExp(find, "g") 的字符串, replace: 字符串 }；
+		//   非法条目（find 空 / 正则编译失败 / replace 非字符串 / 不是普通对象）**静默丢弃**；
+		//   输入不是合法 JSON / 解析结果不是数组 / 不是字符串 ⇒ []；最多保留前 TICKER_RULES_MAX 条。
+		//   find **不 trim**（用户可能故意要匹配行首/行尾空格）；只要求 trim 后非空。
+		function tickerRulesParseOf(value) {
+			if (typeof value !== "string") return [];
+			let parsed;
+			try {
+				parsed = JSON.parse(value);
+			} catch {
+				return [];
+			}
+			if (!Array.isArray(parsed)) return [];
+			const out = [];
+			for (const entry of parsed) {
+				if (out.length >= TICKER_RULES_MAX) break;
+				if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+				const find = typeof entry.find === "string" ? entry.find : "";
+				const replace = typeof entry.replace === "string" ? entry.replace : null;
+				if (!find.trim() || replace === null) continue;
+				try {
+					new RegExp(find, "g");
+				} catch {
+					continue;
+				}
+				out.push({ find, replace });
+			}
+			return out;
+		}
+
+		// 按顺序把规则应用到一行文本上：每条都 `new RegExp(find, "g")` 全局替换一次。
+		// 返回新字符串（不改入参）；空规则 / 脏输入原样返回。单条规则抛错（极端正则）⇒ 跳过该条。
+		function tickerRuleApplyOf(text, rules) {
+			const src = typeof text === "string" ? text : (text == null ? "" : String(text));
+			if (!Array.isArray(rules) || rules.length === 0) return src;
+			let out = src;
+			for (const rule of rules) {
+				if (!rule || typeof rule !== "object") continue;
+				const find = typeof rule.find === "string" ? rule.find : "";
+				const replace = typeof rule.replace === "string" ? rule.replace : "";
+				if (!find) continue;
+				try {
+					out = out.replace(new RegExp(find, "g"), replace);
+				} catch {
+					// 单条规则坏了就跳过（下一轮配置修好即可），绝不让整行/整个按钮不渲染
+				}
+			}
+			return out;
+		}
+
+		// 正则库：设置页一键套用的**预设**（14 条，全部按真实轮播文案设计，每条在
+		// test/cases-sidebar-custom.mjs 里都有输入 → 输出的逐字断言）。
+		// 每条 = { id, label, desc, rules }：
+		//   · id —— 稳定标识（测试按它取，不随文案改）；
+		//   · label —— 用户看到的预设名（**对外文案**，改动需维护者审定）；
+		//   · desc —— 一行说明（设置页预设按钮后面那行小字，同样是**对外文案**）；
+		//   · rules —— 追加到 tickerRules 里的规则（形如 [{ find, replace }]）。
+		// 为什么规则放纯函数区而不是只写在设置页：设置页 / 测试 / 后续模型入口共用同一份。
+		// 例子都是**真实形态**的轮播行（`名称 · 状态`；结束方向状态 =「X 天 / X 小时 / X 分」，
+		// 开始方向 =「今天开池 / 明天开始 / N 天后开池」）：
+		//   strip-quotes    「养成奖励」碎片追加活动 · 今天开始  ⇒ 养成奖励碎片追加活动 · 今天开始
+		//   strip-brackets   原神（限时） · 45 分              ⇒ 原神 · 45 分
+		//   strip-suffix     开拓进行时活动 · 3 天             ⇒ 开拓进行时 · 3 天
+		//   strip-prefix    【预告】新角色「伊芙琳」 · 2 天    ⇒ 新角色「伊芙琳」 · 2 天
+		//   collapse-space   "  耀嘉音    ·    3   小时  "     ⇒ "耀嘉音 · 3 小时"
+		//   name-only        耀嘉音 · 3 小时                   ⇒ 耀嘉音
+		//   status-only      耀嘉音 · 3 小时                   ⇒ 3 小时
+		//   swap             耀嘉音 · 3 小时                   ⇒ 3 小时 · 耀嘉音
+		//   add-remaining    耀嘉音 · 3 小时                   ⇒ 耀嘉音 · 还剩 3 小时
+		//   strip-ordinal    第 3 期 深渊 · 1 天               ⇒ 深渊 · 1 天（Vol.3 同理）
+		//   halfwidth-punct  「原神」，特别篇：风花节、签到； · 3 天 ⇒ 「原神」, 特别篇: 风花节, 签到; · 3 天
+		//   strip-trailing   原神庆典… · 3 天                  ⇒ 原神庆典 · 3 天
+		//   compact-time     耀嘉音 · 3 小时                   ⇒ 耀嘉音 · 3小时
+		//   strip-version    星穹铁道，3.8版本 开拓进行时 · 3 天 ⇒ 星穹铁道，开拓进行时 · 3 天
+		// ⚠️ 预设只是**追加**规则（不清空用户已有的），多选时按点击顺序依次生效。
+		const TICKER_RULE_PRESETS = [
+			{
+				id: "strip-quotes",
+				label: "去掉书名号引号",
+				desc: "删掉「」『』《》【】〔〕这些包裹符号",
+				rules: [{ find: "[「」『』《》【】〔〕]", replace: "" }]
+			},
+			{
+				id: "strip-brackets",
+				label: "去掉括号和里面的字",
+				desc: "删掉（）与 () 连同其中的内容",
+				// 半角括号与全角括号各一组；内容限长 40 码点，避免把整行都当成括号内容
+				rules: [{ find: "[（(][^（()）]{0,40}[）)]", replace: "" }]
+			},
+			{
+				id: "strip-suffix",
+				label: "去掉体裁后缀",
+				desc: "删掉紧挨分隔符的 活动 / 卡池 / 概率UP 等词",
+				// 只看**紧邻「 · 」之前**的那一个词：名称主体里的同名子串（「活动日历」）不动。
+				// 长词排在前面（限时活动 / 概率UP），避免先吃掉短词、把长词剩半截。
+				rules: [{ find: "(?:概率UP|进行中|限时活动|活动|卡池|限时|复刻|开启|UP)(?=\\s*·)", replace: "" }]
+			},
+			{
+				id: "strip-prefix",
+				label: "去掉前缀标记",
+				desc: "删掉行首的【…】或「…」标记",
+				rules: [{ find: "^(?:【[^】]{0,20}】|「[^」]{0,20}」)\\s*", replace: "" }]
+			},
+			{
+				id: "collapse-space",
+				label: "压缩空白",
+				desc: "连续空白压成一个，去掉首尾空白",
+				rules: [{ find: "\\s+", replace: " " }, { find: "^\\s+|\\s+$", replace: "" }]
+			},
+			{
+				id: "name-only",
+				label: "只留名称",
+				desc: "去掉「 · 状态」，只显示名称",
+				rules: [{ find: "^(.+?)\\s*·\\s*.+$", replace: "$1" }]
+			},
+			{
+				id: "status-only",
+				label: "只留状态",
+				desc: "去掉名称，只显示「 · 」后的状态",
+				rules: [{ find: "^.+?\\s*·\\s*(.+)$", replace: "$1" }]
+			},
+			{
+				id: "swap",
+				label: "名称与状态对调",
+				desc: "改成「状态 · 名称」，先看还剩多少",
+				rules: [{ find: "^(.+?)\\s*·\\s*(.+)$", replace: "$2 · $1" }]
+			},
+			{
+				id: "add-remaining",
+				label: "状态补「还剩」",
+				desc: "剩余时间前补回「还剩」两个字",
+				// 只命中结束方向（行尾是「X 天 / X 小时 / X 分」）；开始方向的「今天开池」不动
+				rules: [{ find: "^(.+? · )([0-9]+)(?= (?:天|小时|分)$)", replace: "$1还剩 $2" }]
+			},
+			{
+				id: "strip-ordinal",
+				label: "去掉期号",
+				desc: "删掉「第 N 期」与「Vol.N」",
+				rules: [
+					{ find: "(?:第\\s*[0-9一二三四五六七八九十百]+\\s*期|[Vv][Oo][Ll]\\.?\\s*[0-9]+)", replace: "" },
+					{ find: "\\s{2,}", replace: " " },
+					{ find: "^\\s+|\\s+$", replace: "" }
+				]
+			},
+			{
+				id: "halfwidth-punct",
+				label: "全角标点转半角",
+				desc: "，：、；换成半角标点",
+				rules: [
+					{ find: "，", replace: ", " },
+					{ find: "：", replace: ": " },
+					{ find: "、", replace: ", " },
+					{ find: "；", replace: "; " },
+					{ find: "\\s{2,}", replace: " " }
+				]
+			},
+			{
+				id: "strip-trailing",
+				label: "去掉末尾省略号",
+				desc: "删掉分隔符前的「…」与「~」",
+				// 只删「 · 」前面那一串（行尾的状态不能被当成省略号）
+				rules: [{ find: "[….~～]+(?=\\s*·)", replace: "" }]
+			},
+			{
+				id: "compact-time",
+				label: "时间去掉空格",
+				desc: "「3 天」写成「3天」，省一点宽度",
+				rules: [{ find: "([0-9]) (?=(?:天|小时|分)$)", replace: "$1" }]
+			},
+			{
+				id: "strip-version",
+				label: "去掉版本号",
+				desc: "删掉名称里的 3.8 这类版本号",
+				rules: [
+					{ find: "[0-9]+(?:\\.[0-9]+)+\\s*版本?\\s*", replace: "" },
+					{ find: "\\s{2,}", replace: " " },
+					{ find: "^\\s+|\\s+$", replace: "" }
+				]
+			}
+		];
+		//#endregion
+
 		// 从候选里挑出该轮播的：按紧迫度升序（同刻保持输入顺序），每条补 kind 与 dueMs。
 		// 候选由 81-schedule-model.js 的 tickerItemsOf 组装（已把落盘文本换成绝对窗口）；轮播不分游戏。
 		function tickerPickOf(items, nowTs, tickerHours) {
@@ -1265,20 +1488,35 @@
 		//     悬停/aria-label 用它，按钮渲染用 text —— 两处只有这一个词不同，其余同源。
 		// ⚠️ 状态 0（"原按钮外观"：日历图标 + 「二游日历」）**不**在这里 —— 那是渲染层的事；
 		//    本函数只负责"每格一条轮播条目"，所以没有可轮播的条目时返回 []（⇒ 只有状态 0、不滚动）。
-		function tickerSlidesOf(items, nowTs) {
+		//
+		// ── 第 3 参 rules（2026-12-03，用户需求②）：轮播文本正则替换 ─────────────────────
+		// 规则来自设置项 `tickerRules`（JSON 串，经 tickerRulesParseOf 解析成数组）。语义：
+		//   · 正则作用于**整行**（名称 + " · " + 状态一起），按顺序逐条全局替换（见 tickerRuleApplyOf）；
+		//   · **不传 rules / 传空数组 ⇒ 行为与旧版逐字相同**（对象不多出任何键，golden 可直接钉）；
+		//   · 替换后与原文不同 ⇒ `text` 换成新整行、并多一个 `textChanged: true` 标记，
+		//     渲染层据此改用一个盒子显示整行（不再拆「名称 / 状态」两段）；
+		//   · ariaText 也过同一组规则（各自独立匹配）：规则常是「整行重排」，读屏那份也要跟着变，
+		//     否则悬停/读屏会念出与按钮不同的内容。某条规则在 aria 那句上不匹配时它保持原样
+		//     （例如「状态补还剩」只匹配按钮那份，读屏版本来就带「还剩」）。
+		function tickerSlidesOf(items, nowTs, rules) {
 			if (!Array.isArray(items)) return [];
+			const ruleList = Array.isArray(rules) ? rules : [];
 			return items.filter(Boolean).map((it) => {
 				const cap = tickerCaptionOf(it, nowTs);
-				return {
+				const text = tickerRuleApplyOf(cap.text, ruleList);
+				const textChanged = text !== cap.text;
+				const slide = {
 					gameId: String(it.gameId || it.id || ""),
 					gameIcon: String(it.gameIcon || ""),
 					gameName: String(it.name || ""),
 					itemName: cap.name,
 					statusText: cap.status,
-					text: cap.text,
-					ariaText: cap.ariaText,
+					text,
+					ariaText: textChanged ? tickerRuleApplyOf(cap.ariaText, ruleList) : cap.ariaText,
 					kind: String(it.kind || "")
 				};
+				if (textChanged) slide.textChanged = true;
+				return slide;
 			});
 		}
 

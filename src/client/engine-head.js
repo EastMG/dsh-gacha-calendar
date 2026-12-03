@@ -52,6 +52,10 @@
 				// remindMigrated：提醒白名单 → 取消列表 的一次性迁移标记（默认 false），引擎同样不消费它，
 				// 但必须成套（否则设置页写了、面板读不到；守卫见 test/cases-ticker.mjs）。
 				"autoRefresh", "refreshMinutes", "refreshMigrated", "tickerOn", "tickerHours",
+				// buttonTitle / tickerRules：侧栏按钮文字自定义 + 轮播文本正则替换（2026-12-03）。
+				// 面板侧读设置快照渲染，引擎本身不消费它们；但按契约两个键必须成套列在这里
+				// （DEFAULT_SETTINGS 有 ⇒ 这里也要有，否则守卫红）。
+				"buttonTitle", "tickerRules",
 				"remindOffGames", "remindMigrated",
 				"remindOn", "remindEndNodes", "remindStartNodes",
 				// notifyName：通知身份名（应用名，默认「二游日历」）。设置页那一行窄输入框写它，

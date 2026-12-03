@@ -93,6 +93,15 @@
 			// 1.4~3.6s，直接等 `s.starHintDismissed` 推新会有一段时间"点了没反应"）。
 			// 持久化仍走 commit("starHintDismissed", true)，重启后由已保存的配置继续隐藏。
 			const [starHintDismissedDraft, setStarHintDismissedDraft] = (0, react.useState)(false);
+			// 「侧栏按钮」卡片的两个本地草稿（2026-12-03 用户需求①②）：null = 跟随已保存值。
+			// 理由同上：宿主一次写入往返 1.4~3.6s，`s` 不会即时推新 —— 受控输入读草稿，
+			// 用户敲的字立刻显示；落盘成功后草稿才撤（见下面的 useEffect）。
+			//   · buttonTitleDraft：按钮文字的原始输入（保存时过 buttonTitleOf 归一，因此"空 ⇒ 默认"）；
+			//   · tickerRulesDraft：规则数组（保存时过 tickerRulesParseOf 过滤，非法条目静默丢弃）。
+			const [buttonTitleDraft, setButtonTitleDraft] = (0, react.useState)(null);
+			const [tickerRulesDraft, setTickerRulesDraft] = (0, react.useState)(null);
+			// 规则写入的串行链：连点「添加规则 / 删除 / 预设」时后一笔等前一笔落盘，终态 = 最后一次操作。
+			const tickerRulesWriteChain = (0, react.useRef)(Promise.resolve());
 			const [customInputs, setCustomInputs] = (0, react.useState)({});
 			const [eventCustomInputs, setEventCustomInputs] = (0, react.useState)({});
 			// 解析器自检（只读）：运行中标记 + 上一次的报告
@@ -426,6 +435,67 @@
 				}
 			};
 
+			// ── 侧栏按钮卡片（2026-12-03 用户需求①②）──────────────────────────────────
+			// 已保存值的读取口径与按钮渲染**同一处**（buttonTitleOf / tickerRulesParseOf），
+			// 避免"设置页显示一个值、按钮上是另一个值"。
+			const buttonTitleSaved = buttonTitleOf(configValueOf(s.buttonTitle));
+			const buttonTitleShown = buttonTitleDraft === null ? buttonTitleSaved : buttonTitleDraft;
+			const tickerRulesSaved = tickerRulesParseOf(configValueOf(s.tickerRules));
+			const tickerRulesSavedKey = JSON.stringify(tickerRulesSaved);
+			const tickerRulesShown = tickerRulesDraft === null ? tickerRulesSaved : tickerRulesDraft;
+
+			// 草稿只在"宿主还没追上"的窗口里存在：已保存值与草稿等价 ⇒ 撤掉草稿（回落去读 `s`）。
+			// 不等价就保留 —— 用户的输入还没被接受时不能自己消失（与 gameColors / 提醒胶囊同一套）。
+			(0, react.useEffect)(() => {
+				if (buttonTitleDraft !== null && buttonTitleOf(buttonTitleDraft) === buttonTitleSaved) setButtonTitleDraft(null);
+			}, [buttonTitleSaved, buttonTitleDraft]);
+			(0, react.useEffect)(() => {
+				if (tickerRulesDraft !== null && JSON.stringify(tickerRulesDraft) === tickerRulesSavedKey) setTickerRulesDraft(null);
+			}, [tickerRulesSavedKey, tickerRulesDraft]);
+
+			// 按钮文字：失焦 / 回车提交（与上面「名称」那个窄输入框同一交互）。归一后与已保存值相同就不写。
+			const commitButtonTitle = () => {
+				if (buttonTitleDraft === null) return;
+				const next = buttonTitleOf(buttonTitleDraft);
+				setButtonTitleDraft(null);
+				if (next === buttonTitleSaved) return;
+				void commit("buttonTitle", next);
+			};
+
+			// 轮播正则：保存 = 把**当前草稿**过 tickerRulesParseOf（丢掉空 find / 坏正则 / 非字符串 replace），
+			// 序列化后写 tickerRules。草稿按"解析后的结果"回填 —— 已保存值追上后草稿自动撤。
+			const writeTickerRules = (nextRules) => {
+				const clean = tickerRulesParseOf(JSON.stringify(nextRules));
+				setTickerRulesDraft(clean);
+				const run = tickerRulesWriteChain.current.then(async () => {
+					const ok = await commit("tickerRules", JSON.stringify(clean));
+					// 宿主没接受 ⇒ 撤掉草稿（saveError 横幅已在说明原因），控件回到真实值
+					if (!ok) setTickerRulesDraft(null);
+				});
+				tickerRulesWriteChain.current = run.catch(() => {});
+				return run;
+			};
+			// 行内输入（查找 / 替换）只改草稿，失焦 / 回车才落盘 —— 每敲一个字都写一次会让宿主往返排队。
+			const editTickerRule = (index, key, value) => {
+				const next = tickerRulesShown.map((rule, i) => (i === index ? { ...rule, [key]: value } : { ...rule }));
+				setTickerRulesDraft(next);
+			};
+			const saveTickerRules = () => {
+				if (tickerRulesDraft === null) return;
+				void writeTickerRules(tickerRulesDraft);
+			};
+			// 添加 = 先插一行空规则（空 find 本来就不会落盘，等用户填完失焦才写）；
+			// 删除 / 套预设 = 立即写（它们没有"还没填完"的中间态）。
+			const addTickerRule = () => {
+				setTickerRulesDraft([...tickerRulesShown, { find: "", replace: "" }]);
+			};
+			const removeTickerRule = (index) => {
+				void writeTickerRules(tickerRulesShown.filter((rule, i) => i !== index));
+			};
+			const applyTickerPreset = (preset) => {
+				const rules = preset && Array.isArray(preset.rules) ? preset.rules : [];
+				void writeTickerRules([...tickerRulesShown, ...rules.map((rule) => ({ find: rule.find, replace: rule.replace }))].slice(0, TICKER_RULES_MAX));
+			};
 			// 点标题行右侧的 ✕：先当拍隐藏（同一个渲染周期里整块消失），再落盘 `starHintDismissed: true`。
 			// 落盘失败时下面会显示 saveError；本会话**不再**弹回来 —— 用户意图明确，不跟写入延迟打架。
 			const dismissStarHint = () => {
@@ -1247,6 +1317,68 @@
 						(0, react_jsx_runtime.jsxs)("div", { style: { color: "var(--dsw-alias-label-tertiary)", fontSize: 11, lineHeight: 1.6 }, children: [
 							(0, react_jsx_runtime.jsx)("div", { children: "实验性新版UI，开发中" })
 						] })
+					] }),
+					// ── 侧栏按钮（2026-12-03 用户需求①②）──────────────────────────────────
+					// 按钮文字 + 轮播行的正则替换，同属"侧栏按钮看起来是什么样"。
+					// 正则**作用于整行**（名称 + " · " + 状态），可以只留一行的一半、或把状态挪到前面；
+					// 预设一键**追加**（不清空已有规则），规则可逐行增删改。
+					// 交互沿用本页既有风格：文本框失焦 / 回车提交（同上面的「名称」），
+					// 规则行的查找 / 替换同样失焦提交，增删与预设点击立即落盘（同胶囊 / 取色器）。
+					(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8, border: "1px solid var(--dsw-alias-border-l1)", borderRadius: 10, padding: "12px 14px", background: "var(--dsw-alias-bg-layer-1)" }, children: [
+						(0, react_jsx_runtime.jsx)("span", { style: { fontWeight: 600 }, children: "侧栏按钮" }),
+						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+							(0, react_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary)" }, children: "按钮文字" }),
+							(0, react_jsx_runtime.jsx)("input", {
+								type: "text",
+								value: buttonTitleShown,
+								placeholder: DEFAULT_SETTINGS.buttonTitle,
+								"aria-label": "侧栏按钮文字",
+								style: { ...inputStyle, width: 140 },
+								onChange: (e) => setButtonTitleDraft(e.target.value),
+								onBlur: commitButtonTitle,
+								onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
+							})
+						] }),
+						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+							(0, react_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary)" }, children: "轮播正则" }),
+							(0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-sort-btn", onClick: addTickerRule, children: "添加规则" })
+						] }),
+						tickerRulesShown.length > 0
+							? (0, react_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: tickerRulesShown.map((rule, index) => (0, react_jsx_runtime.jsxs)("div", {
+								style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
+								children: [
+									(0, react_jsx_runtime.jsx)("input", {
+										type: "text",
+										value: rule.find,
+										placeholder: "查找",
+										"aria-label": "规则 " + (index + 1) + " 查找",
+										style: { ...inputStyle, flex: "1 1 200px" },
+										onChange: (e) => editTickerRule(index, "find", e.target.value),
+										onBlur: saveTickerRules,
+										onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
+									}),
+									(0, react_jsx_runtime.jsx)("input", {
+										type: "text",
+										value: rule.replace,
+										placeholder: "替换",
+										"aria-label": "规则 " + (index + 1) + " 替换",
+										style: { ...inputStyle, flex: "1 1 200px" },
+										onChange: (e) => editTickerRule(index, "replace", e.target.value),
+										onBlur: saveTickerRules,
+										onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
+									}),
+									(0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-sort-btn", onClick: () => removeTickerRule(index), children: "删除" })
+								]
+							}, index)) })
+							: (0, react_jsx_runtime.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "没有规则" }),
+						(0, react_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary)" }, children: "预设" }),
+						(0, react_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: TICKER_RULE_PRESETS.map((preset) => (0, react_jsx_runtime.jsxs)("div", {
+							style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" },
+							children: [
+								(0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-chip", onClick: () => applyTickerPreset(preset), children: preset.label }),
+								(0, react_jsx_runtime.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: preset.desc })
+							]
+						}, preset.id)) })
 					] }),
 					(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6, border: "1px solid var(--dsw-alias-border-l1)", borderRadius: 10, padding: "12px 14px", background: "var(--dsw-alias-bg-layer-1)" }, children: [
 						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 4 }, children: [

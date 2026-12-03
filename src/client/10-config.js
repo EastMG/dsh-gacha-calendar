@@ -47,6 +47,19 @@
 			// 按钮轮播的范围（小时）：12 / 24 / 48 / 72，默认 72。老配置残留的 0 由 tickerRangeOf 归一。
 			// 这个键必须同时出现在 engine-head.js 的 CONFIG_KEYS 里（守卫见 test/cases-rule-lint.mjs）。
 			tickerHours: 72,
+			// **侧栏按钮文字**（2026-12-03 用户需求①）：默认「二游日历」。
+			// 只改**侧栏按钮**那一处 —— 面板内标题 / 设置页标题 / 宿主槽位 label（tooltip）仍用
+			// SETTINGS_SECTION_LABEL（80-shared-ui.js），不读这个键。空 / 全空白 / 超长 / 控制字符的
+			// 归一在 60-helpers.js 的 buttonTitleOf（设置页与按钮共用同一处，默认值就是这里的默认值）。
+			// 这个键必须同时出现在 engine-head.js 的 CONFIG_KEYS 与 src/index.js 的 schema 里
+			// （三处齐的守卫见 test/cases-sidebar-custom.mjs 与 test/cases-rule-lint.mjs）。
+			buttonTitle: "二游日历",
+			// **轮播文本正则替换**（2026-12-03 用户需求②）：JSON 字符串 `[{"find":"…","replace":"…"}]`。
+			// 默认空串 = 不替换（按钮轮播逐字保持旧行为）。正则作用于轮播的**整行**（名称 + " · " + 状态），
+			// 按顺序全局替换。解析 / 应用 / 预设库都在 60-helpers.js（tickerRulesParseOf /
+			// tickerRuleApplyOf / TICKER_RULE_PRESETS），设置页只负责增删改与一键套预设。
+			// 这个键必须同时出现在 engine-head.js 的 CONFIG_KEYS 与 src/index.js 的 schema 里。
+			tickerRules: "",
 			// 「到期提醒（送达）」总开关：**默认开**（用户 2026-10-27 认可"开箱即用"）。
 			// 真正的送达在宿主半边（src/index.js 的定时器 + 系统通知），面板只读写这个开关。
 			// 节点用**字符串**存（"72,24,6,2"），避开 array 值在设置表单里的兼容问题；
