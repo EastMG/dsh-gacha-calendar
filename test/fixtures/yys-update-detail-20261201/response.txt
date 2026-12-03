@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    
+
+
+<!--This is Git Project-->
+<!--This is Git Project From YYS/yys-gw-pc-20240309(28620)-->
+    <title>《阴阳师》手游12月2日维护更新公告__《阴阳师》手游官网  《阴阳师》手游官网_唯美奇幻 匠心巨制，开启唯美奇幻之旅</title>
+	<meta name="from" content="git:YYS/yys-gw-article-20170320">
+    <meta name="keywords" content="阴阳师下载,阴阳师官方下载,阴阳师安卓下载,阴阳师安卓官方下载,阴阳师手游,阴阳师礼包,阴阳师手游下载,阴阳师手游安卓, 阴阳师手游iOS,阴阳师手游苹果,阴阳师助手,网易手游,阴阳师手游 ios,阴阳师,阴阳师 ios,阴阳师手游ios,阴阳师手游安卓,阴阳师安卓,阴阳师 安卓,阴阳师ios,阴阳师 礼包,阴阳师礼包,阴阳师手游 安卓,阴阳师手游 礼包,阴阳师苹果,阴阳师攻略">
+    <meta name="description" content="网易匠心巨制，自研国民级手游，经典半即时回合制RPG，梦回平安时代妖怪绮谭，与百种式神缔结契约！更有全新美术迭代升级，全新LBS社交体验突破次元...">
+    <meta name="renderer" content="webkit|ie-comp|ie-stand">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta charset="utf-8">
+    <meta name="renderer" content="webkit">
+    <meta name="applicable-device" content="pc">
+    <link rel="dns-prefetch" href="https://nie.res.netease.com">
+    <link rel="canonical" href="http://yys.163.com/">
+<!--[if lt IE 9]>
+      <script src="https://nie.res.netease.com/comm/html5/html5shiv.js"></script>
+    <![endif]-->
+<link rel="stylesheet" type="text/css" href="https://nie.res.netease.com/comm/js/nie/util/alertBox/css/alertBox.css">
+
+<link rel="stylesheet" type="text/css" href="https://yys.res.netease.com/pc/qt/20170321215909/css/inpage_0b0c08a.css">
+<link rel="stylesheet" type="text/css" href="https://yys.res.netease.com/pc/qt/20170321215909/css/art_1347630.css">
+<link rel="stylesheet" type="text/css" href="https://yys.res.netease.com/pc/qt/20170321215909/css/pinglun_80c93a8.css">
+
+<!--This is Git Project From YYS/yys-gw-article-20170320(5300)-->
+  
+    
+<!--cms automatic jump code start -->
+<script type="text/javascript">
+!function(){
+var PCUrl = '//yys.163.com/news/update/20261201/23024_1321713.html';var MobileUrl = '//yys.163.com/m/news/update/20261201/23024_1321713.html';var isMobile = /iphone|android|ipod|phone/i.test(navigator.userAgent.toLowerCase()) == true;var UrlPath =  window.location.pathname;var PCPath = PCUrl.match(/\/\/[^\/]+(.+)/i) ? PCUrl.match(/\/\/[^\/]+(.+)/i)[1] : "";var MobilePath = MobileUrl.match(/\/\/[^\/]+(.+)/i) ?  MobileUrl.match(/\/\/[^\/]+(.+)/i)[1] : "";if(isMobile && UrlPath == MobilePath)return false;else if(isMobile && MobilePath){window.location.href = MobileUrl + window.location.search;}if(!isMobile && UrlPath == PCPath)return false;
+else if(!isMobile && PCPath){window.location.href = PCUrl + window.location.search;}}();
+</script>
+<!--cms automatic jump code end --></head>
+  <body data-sort="23024" data-title="《阴阳师》手游12月2日维护更新公告" id="news">
+    <!--[if lt IE 7]>
+      <div style="position:absolute;left:0;top:0;width:100%;height:50px;background:rgb(255,255,233);color:rgb(30,84,148);border-bottom:1px solid rgb(230,230,198);text-align:center;line-height:50px;font-size:12px;">
+        您使用的浏览器版本过低，可能会影响到您浏览本网页，建议您升级您的浏览器。
+      </div>
+    <![endif]-->
+    <!--[if lt IE 9]>
+      <div id="NIE-warning-tips"
+        style="width:100%;height:97px;background-color:white;position: absolute;left:0;top:0;z-index:10000000;text-align: center;line-height: 100px;border-bottom: 3px solid #c81331;">
+        <img src="https://nie.res.netease.com/comm/nie.topBar/images/warning.png" style="position:relative;top: 2px;"/>
+        <span style="font-size: 18px;color:black;">&nbsp;您使用的浏览器版本过低，可能会影响到您浏览本页面，建议升级您的浏览器：&nbsp;&nbsp;</span>
+        <a href="//www.googlechromer.cn/" style="font-size: 18px;display: inline-block;width: 180px;height: 60px;color: white;background-color: #c81331;line-height: 60px;text-align: center;">谷歌&nbsp;Chrome</a>
+      </div>
+
+      <div id="NIE-warning-bg" style="width: 100%;height: 100%;position:fixed;_position:absolute;left:0;top:0;background-color: black;z-index:9999999;opacity: 0.65;filter:alpha(opacity=65);"></div>
+
+      <div id="NIE-warning-dialog" style="width: 400px;height:190px;padding:40px 60px;position:fixed;_position:absolute;left:50%;top:50%;margin:-132px 0 0 -260px;background-color: white;z-index: 10000000;border-top: 3px solid #c81331;">
+        <p style="font-size: 18px;line-height: 30px;color:black;">
+          您使用的浏览器版本过低，可能会影响到您浏览本页面，建议升级您的浏览器：
+        </p>
+        <a href="//www.googlechromer.cn/" style="font-size: 18px;display: inline-block;width: 180px;height: 60px;color: white;background-color: #c81331;line-height: 60px;text-align: center;margin-top: 20px;">谷歌&nbsp;Chrome</a>
+        <p style="width: 100%;text-align: right;">
+          <img src="https://nie.res.netease.com/comm/nie.topBar/images/logo.png" alt=""/>
+        </p>
+
+        <a href="javascript:void(0)" onclick="document.getElementById('NIE-warning-dialog').style.display='none';document.getElementById('NIE-warning-bg').style.display='none'" style="position: absolute;top: -3px;right: -60px;display: block;width:60px;height: 60px;text-align: center;line-height: 60px;color:white;background-color: #c81331;font-size: 20px;font-weight: bolder;">&times;</a>
+      </div>
+    <![endif]-->
+
+    
+    <div id="NIE-topBar"></div>
+    <div class="wrap art">
+      <div id="share" style="display:none">
+    <div id="share_title">您收到一封来自阴阳寮的手信</div>
+    <div id="share_url"></div>
+    <img id="share_pic" src="https://yys.res.netease.com/pc/qt/20170321215909/img/share_d524193.jpg" data-src="https://yys.res.netease.com/pc/qt/20170321215909/img/share_d524193.jpg">
+    <div id="share_desc">魑魅魍魉，和风写意，以阴阳师之名行走于人鬼两界之间......来吧，与我们一同踏上这段唯美和风奇幻之旅。</div>
+</div>
+<div id="top_bar">
+  <div class="left_part">
+    <p class="download_txt">扫码下载</p>
+    <img src="https://adl.netease.com/d/g/yys/c/gw/qr">
+    <a class="logo_wrap" href="//yys.163.com/index.html" target="_blank">
+      <span class="logo_icon"></span>
+      <div class="game_name">
+        <h3>阴阳师</h3>
+        <p>唯美奇幻 匠心巨制</p>
+      </div>
+    </a>
+  </div>
+  <ul class="topnav_list">
+    <li class="topnav_li">
+      <a class="nav_item" href="//yys.163.com/index.html" target="_blank">官网首页</a><span class="line"></span>
+    </li>
+    <li class="topnav_li">
+      <a class="nav_item" href="//yys.163.com/news/index.html" target="_blank">新闻资讯</a><span class="line"></span>
+    </li>
+    <li class="topnav_li xxhd hide">
+      <a class="nav_item" href="//yys.163.com/news/huodong/index.html" target="_blank">线下活动</a><span class="line"></span>
+    </li>
+    <li class="topnav_li">
+      <a class="nav_item" href="//yys.163.com/skill/index.html" target="_blank">游戏攻略</a><span class="line"></span>
+    </li>
+    <li class="topnav_li ssl hide">
+      <a class="nav_item" href="//yys.163.com/shishen/index.html" target="_blank">式神录</a><span class="line"></span>
+    </li>
+    <li class="topnav_li zjl hide">
+      <a class="nav_item" href="//yys.163.com/zj/index.html" target="_blank">主角录</a><span class="line"></span>
+    </li>
+    
+    <li class="topnav_li">
+      <a href="//tuku.yys.163.com/s/index.html" target="_blank" class="nav_item">同人社区<em class="arrow"></em></a><span class="line"></span>
+    </li>
+    <li class="topnav_li">
+      <a href="javascript:void(0);" class="nav_item" data-tab="qudao">官方渠道<em class="arrow"></em></a><span class="line"></span>
+    </li>
+    
+    <li class="topnav_li">
+      <a href="//yys.cbg.163.com/" target="_blank" class="nav_item">藏宝阁</a><span class="line"></span>
+    </li>
+    <li class="topnav_li">
+      <a href="https://ds.163.com/square/5bed6281d545682b8bb8a761/" target="_blank" class="nav_item">网易大神</a>
+    </li>
+  </ul>
+  <div class="topbar_more">
+    <div class="topbar_more_list clearfix tongren" data-tab="tongren">
+      
+
+      
+      <a href="//tuku.yys.163.com/s/channel.html?id=57cd51f44836e916b7aed893" class="list_item" target="_blank">
+        <span class="inner_item">
+          <span class="pic cos"></span>
+          <span class="name">玩家COS</span>
+        </span>
+      </a>
+      <a href="//tuku.yys.163.com/s/channel.html?id=57cd514394ca6e78ea837ce0" class="list_item firstone" target="_blank">
+        <span class="inner_item">
+          <span class="pic huihua"></span>
+          <span class="name">同人绘画</span>
+        </span>
+      </a>
+    </div>
+    <div class="topbar_more_list qudao" data-tab="qudao">
+      <div class="qq_team" style="display: none;">
+        <ul class="clearfix">
+          <li class="qq">204422345（1群）</li>
+          <li class="qq">586180977（6群）</li>
+          <li class="qq">540687051（2群）</li>
+          <li class="qq">477094979（7群）</li>
+          <li class="qq">546653739（3群）</li>
+          <li class="qq">239033695（8群）</li>
+          <li class="qq">546027375（4群）</li>
+          <li class="qq">478814406（9群）</li>
+          <li class="qq">344590267（5群）</li>
+          <li class="qq">478027123（10群）</li>
+        </ul>
+        <p>官方QQ群</p>
+      </div>
+      <a href="https://ds.163.com/square/5bed6281d545682b8bb8a761/?type=%E6%9C%80%E6%96%B0&page=1" target="_blank" class="topbar_codewrap">
+        <img src="https://yys.res.netease.com/pc/qt/20170321215909/img/ds_aac304e.jpg">
+        <p>网易大神</p>
+      </a>
+      <div class="topbar_codewrap">
+        <img src="https://yys.res.netease.com/pc/qt/20170321215909/img/wx_d99aea4.jpg">
+        <p>官方微信</p>
+      </div>
+      <a href="javascript:;" class="topbar_codewrap">
+        <img src="https://yys.res.netease.com/pc/qt/20170321215909/img/wb_2cdebbf.png">
+        <p>官方微博</p>
+      </a>
+      <a href="javascript:;" class="topbar_codewrap" style="border: none;">
+        <img src="https://yys.res.netease.com/pc/qt/20170321215909/img/tb_d904592.png">
+        <p>百度贴吧</p>
+      </a>
+      
+    </div>
+  </div>
+</div>
+
+
+<div class="banner">
+	<a href="/index.html" target="_blank" class="logo">
+		<img src="https://webinput.nie.netease.com/img/yys/logo.png/50">
+	</a>
+</div>
+<!--This is Git Project From YYS/yys-gw-article-20170320(5300)-->
+      
+      <div class="content" id="Jcontent">
+        <div class="newsWrap clearfix main-1321713" data-href="//yys.163.com/news/update/20261201/23024_1321713.html" data-value="1321713">
+          <div class="art-tit">
+            <div class="at-set">
+              <div class="inside-page-news"></div>
+              <h1>《阴阳师》手游12月2日维护更新公告</h1>
+
+              <div class="artInfo">
+                <span class="artAuthor">作者：</span>
+
+                <span class="artDate">2026-12-01</span>
+
+                <span id="NIE-share" class="share"></span>
+
+                <span class="ft-size">字号：<a class="cg-samll" href="javascript:void(0);"></a><a class="cg-big" href="javascript:void(0);"></a></span>
+              </div>
+
+              <a href="/news/update/index.html" class="goback no-text">返回</a>
+            </div>
+          </div>
+          <div class="content-main art-1321713">
+            
+            <div id="NIE-art" class="art-con">
+              
+              <div class="artText">
+                <p><strong>※维护时间</strong><br />
+2026年12月2日7:30-9:00<br />
+<strong>※亲爱的阴阳师大人：</strong><br />
+为了给大家带来更好的游戏体验，服务器将进行停服维护，期间暂时无法进入游戏。若未能按时完成维护，则开服时间将会顺延，给各位带来的不便敬请谅解，非常感谢大家的支持和理解！（鞠躬）</p>
+
+<h2>重要更新</h2>
+
+<p>1.新式神情报！<br />
+※新式神降临平安京<br />
+心界启扉，逆命刻世。全新SSR阶式神刻世命(CV：小野友树(日)/姜子翰(中))降临平安京！<br />
+※召唤活动<br />
+12月9日维护后，使用勾玉、神秘的符咒及现世符咒进行召唤，即有机会与刻世命缔结契约！<br />
+※新区「刻世心界」火热集结中<br />
+新区将于12月9日维护后盛大开启！现在参与新区集结可领多重好礼，获得最多180次预召唤机会！详情可前往游戏内查看。</p>
+
+<p>2.相逢集结<br />
+全新SSR阶式神「刻世命」集结！<br />
+※活动时间<br />
+12月5日0:00-12月8日23:59<br />
+※集结享豪礼<br />
+集结期间，连续登录参与集结战斗可获得「神秘的符咒」×6、「三星奉为达摩」×3、「金币」×150000等丰厚好礼！<br />
+※新式神限时试用<br />
+活动期间，活动开始前已达成SSR全集赏的大人们，可以直接获得全新SSR阶式神「刻世命」的体验资格。<br />
+对于其他大人，可通过已获得体验资格的好友或寮友助力获得全新SSR阶式神「刻世命」的体验资格。<br />
+大人每次助力有1小时冷却时间。<br />
+※额外说明<br />
+SSR全集赏以图鉴中点亮的SSR式神为准（两面佛除外），不包括联动限定SSR角色。</p>
+
+<p>3.「狼影云结」活动开启<br />
+月夜狼影，百鬼登台。「狼影云结」活动开启，参与活动可获取海量奖励！<br />
+※参与条件<br />
+阴阳师等级≥15级<br />
+※月夜狂想<br />
+开放时间：12月2日维护后-12月15日23:59<br />
+①活动期间，「月夜狂想」剧目将随时间解锁，大人们观看剧目，收集线索，可逐步推理剧目隐藏的谜题。<br />
+②大人根据剧情及线索推理演员们的出演角色、回答每幕的问题，均可获得孤狼足迹奖励。<br />
+※狼呱杀<br />
+开放时间：12月2日维护后-12月15日23:59<br />
+①活动期间，阴阳师大人每日登录可获得2张邀请函，消耗邀请函可参与「狼呱杀」玩法，战斗胜利可获得孤狼足迹。<br />
+②「狼呱杀」中部分式神拥有「查验」、「毒药」、「解药」、「守护」技能，合理搭配阵容可助力大人顺利通关。<br />
+※云结商店<br />
+开放时间：12月2日维护后-12月22日23:59<br />
+①大人可消耗「孤狼足迹」，在「云结商店」中兑换彼岸花呱联动限定皮肤：「致命毒呱」、联动装扮：「头饰·悍跳之狼」、联动限定「妄夜瑰局」系列万华牌、联动限定插画「狼影绰绰」等奖励。<br />
+②此外，为保证大人们在「月夜狂想」玩法中的推理体验，「妄夜瑰局」系列万华牌中每张卡牌的身份铭牌、最终卡牌颜色将在完成「月夜狂想」剧目「谢幕之时」后解锁。大人可在万华牌详情中预览不同卡牌的颜色效果。</p>
+
+<p>4.「万华卡集」·妄夜瑰局<br />
+天黑请闭眼，今晚你要成为谁？<br />
+全新联动「万华卡集」·妄夜瑰局即将开启！<br />
+※活动时间<br />
+「妄夜瑰局」系列卡牌掉落时间：12月2日维护后-12月22日23:59<br />
+※参与等级<br />
+阴阳师等级≥40级<br />
+※活动内容<br />
+①大人们可通过参与「狼影云结」玩法获得「随机万华牌·妄夜瑰局」。<br />
+②大人们可消耗参与「狼影云结」玩法获得的「孤狼足迹」，在「云结商店」中兑换「随机万华牌·妄夜瑰局」，限购30次。<br />
+③「云结商店」和杂货铺会中提供「万华牌拓展包·妄夜瑰局」，售价：25勾玉。<br />
+④此外，购买「谎言之下」系列皮肤会额外赠送10份「随机万华牌·妄夜瑰局」<br />
+⑤本次联动万华牌为特殊规格，不包含绮妙万华牌。</p>
+
+<p>5.「谎言之下」狼人杀联动系列皮肤上新<br />
+选择相信「谎言」，或是质疑「真相」。<br />
+言语间编织的虚实，登台之人究竟藏着怎样的真面目?<br />
+阴阳师 「谎言之下」狼人杀联动系列皮肤上线。全新式神皮肤「思金神·悬灯眷佑」与「天火命铃彦姬·执铃寻真」限时上架皮肤商店，欢迎各位阴阳师大人前往购买。<br />
+※活动时间<br />
+12月2日维护后-12月15日23:59<br />
+※温馨提示<br />
+首次上架期间享最优价，阴阳师大人可消耗68魂玉购买「谎言之下」系列皮肤。<br />
+大人获得本系列任意一款皮肤后，即可获得专属插画「长夜相托」。同时获得两款皮肤，还可解锁限定动态头像框「破晓迷局·入夜」。<br />
+本次联动皮肤限定购买1件，180天内将不设返场，喜欢的大人们千万不要错过啦！</p>
+
+<p>6.「今忆召唤」活动焕新！<br />
+全新自选式神概率UP召唤模式「今昔之忆·归星逢华」即将来临，焕新后概率UP式神的可选范围将变更为加入神秘召唤卡池90天至12个月的SSR/SP式神列表，每期轮换。<br />
+※参与条件<br />
+阴阳师等级≥18级<br />
+※首期召唤时间<br />
+12月2日维护后-12月14日23:59<br />
+※自选概率UP式神范围<br />
+式神时间范围：2025年12月1日-2026年9月2日<br />
+不相狐禅、毗沙门天、天火命铃彦姬、思金神、市加美、蚀月吸血姬、灼华桃花妖、葛叶、神无月、梦山白藏主。<br />
+※召唤详情<br />
+在「今忆召唤」中召唤式神需要消耗「神秘的符咒」或「昔梦符咒」。<br />
+每期「今忆召唤」会有若干位SSR/SP式神可享受概率UP。阴阳师大人可以从中选择一位式神获得概率UP。获得概率UP的式神在召唤出SSR/SP时出现的概率提升至8%。召唤次数达到指定条件时，若仍未召唤出获得概率UP的式神，则提升该式神的出现概率。若连续499次仍未召唤到概率UP式神，则第500次召唤必定获得该式神。召唤出该式神后，则不再享受概率UP。<br />
+每期召唤活动，最多可享受1次概率UP的机会。<br />
+「昔梦福礼·新」：在「今忆召唤」中，若连续59次未召唤出SSR/SP式神，则第60次召唤必定出现SSR/SP式神。当召唤出SSR/SP式神后，该进度会重置；每期结束时该进度也将进行重置。<br />
+活动期间，累计召唤次数达到100，可获得「契约书·御行达摩」奖励。<br />
+详细规则可前往活动界面查看。<br />
+※补充说明<br />
+昔梦符咒仍可继续在新的召唤活动中使用。<br />
+原「今忆召唤」相关成就的达成情况将得到保留，若触发昔梦福礼的剩余召唤次数小于60，则该进度将得到继承。</p>
+
+<p>7.「凛夜清辉·寒枝吐蕊」召唤活动开启<br />
+※活动时间<br />
+12月5日00:00-12月6日23:59<br />
+※活动规则<br />
+召唤期内每位阴阳师大人享受2次SSR/SP概率2.5倍UP的机会。<br />
+大人们使用神秘的符咒、勾玉、现世符咒进行召唤时，有3%的概率掉落头像框「凛夜花」，60次召唤内必定获得头像框「凛夜花」。<br />
+大人们在活动期间累计召唤20次、40次、60次和100次时，分别可以获得绝版插画券、御行达摩、绝版插画券和随机SSR/SP式神的阶段奖励。</p>
+
+<p>8.特邀测试服开启<br />
+特邀测试服开启，阴阳师大人可通过「新式神测试」活动中的「前往测试服」按钮，一键切换至特邀测试服！<br />
+※开启时间<br />
+12月2日14:00-12月8日20:00<br />
+※测试内容<br />
+新SSR阶式神刻世命。<br />
+※参与条件<br />
+于11月30日斗技玩法结算时，达到名士或以上的阴阳师大人均可参加本次特邀测试服。<br />
+※体验优化<br />
+优化了特邀测试服中，预设阵容、御魂整理方案、阵容助手等功能的初始保存状态。<br />
+※有奖反馈活动<br />
+本功能持续优化中，大人可前往网易穿山甲小程序报名「阴阳师 - 新角色&amp;玩法&amp;技能特邀测试」，并在「测玩-测试任务」中提交反馈，一经采纳即可获得积分，积分可兑换现金奖励。</p>
+
+<p>9.守护的契约·公益情报更新<br />
+扫地工带来了「守护的契约·绘星筑愿」艺术疗育课堂的新情报。大人可前往宠物小屋或纸人神社，点击公益公告牌或者公益小纸人进行查看。</p>
+
+<p>10.新礼包情报<br />
+※日常樱饼礼<br />
+售价：1魂玉<br />
+购买获得：樱饼喂食次数×1，樱饼×20<br />
+限购时间：每日限购5次<br />
+※凛夜清辉限时礼·壹<br />
+售价：188魂玉<br />
+购买获得：神秘的符咒·限时×30，四星奉为达摩×1，金币×50000<br />
+限购时间：12月2日维护后-12月8日23:59限购1次<br />
+补充说明：神秘的符咒·限时有效时间为12月2日维护后-12月8日23:59<br />
+※凛夜清辉限时礼·贰<br />
+售价：268魂玉<br />
+购买获得：自选SSR/SP阶式神×1，神秘的符咒·限时×20，四星奉为达摩×1，金币×88888<br />
+限购时间：12月2日维护后-12月8日23:59限购1次<br />
+补充说明：自选式神道具可自选SSR阶式神天照、SP阶式神渺念萤草及之前上线的式神<br />
+神秘的符咒·限时有效时间为12月2日维护后-12月8日23:59<br />
+※神秘符咒补给·壹<br />
+售价：88魂玉<br />
+购买获得：神秘的符咒×10，四星奉为达摩×1，金币×50000<br />
+限购时间：12月2日维护后-12月8日23:59限购2次<br />
+※神秘符咒补给·贰<br />
+售价：328魂玉<br />
+购买获得：神秘的符咒×25，御行达摩×1，金币×500000<br />
+限购时间：12月2日维护后-12月8日23:59限购2次<br />
+※限时召唤礼壹<br />
+售价：68魂玉<br />
+购买获得：神秘的符咒·限时×10，金币×100000<br />
+限购时间：12月2日维护后-12月8日23:59限购1次<br />
+补充说明：神秘的符咒·限时有效时间为12月2日维护后-12月15日23:59<br />
+※限时召唤礼贰<br />
+售价：298魂玉<br />
+购买获得：神秘的符咒·限时×35，四星奉为达摩×2，金币×300000<br />
+限购时间：12月2日维护后-12月8日23:59限购1次<br />
+补充说明：神秘的符咒·限时有效时间为12月2日维护后-12月15日23:59<br />
+※体力补给礼<br />
+售价：68魂玉<br />
+购买获得：体力×1000，契约书·奉为达摩×3，金币×50000<br />
+限购时间：12月2日维护后-12月8日23:59限购10次<br />
+※加成补给礼<br />
+售价：15魂玉<br />
+购买获得：100%经验加成1小时×1，100%金币加成1小时×1，御魂副本掉落加成1小时×1，觉醒副本掉落加成1小时×1<br />
+限购时间：12月2日维护后-12月8日23:59限购10次</p>
+
+<p>11.阴阳师抖音创作激励计划开启<br />
+※「枷岛之章·命局无归」 抖音达人扶持计划<br />
+活动时间：12月2日9:00至12月22日23:59<br />
+前往抖音，带活动双话题#阴阳师 #我们一起玩过的阴阳师 投稿，即有机会获得丰厚现金奖励！详细活动说明可前往抖音@阴阳师手游 官方主页查看指引。</p>
+
+<h2>体验优化</h2>
+
+<p>1.SSR阶式神八岐大蛇召唤动画优化<br />
+优化了「八岐大蛇·默认」和「八岐大蛇·绀色」召唤动画的美术表现。</p>
+
+<p>2.百鬼弈玩法体验优化<br />
+调整了式神歌留多、不知火、山风、化鲸、兵俑、萤草、鸦天狗在百鬼弈玩法中的属性。</p>
+
+<p>3.协同对弈体验优化<br />
+①玩法内新增了角色毗沙门天、不相狐禅、洛天依、言和、百羽凤凰火、石长姬、咲耶、大天狗·高天铁羽、笼梦祸津神。<br />
+②调整了式神梦山白藏主、市加美、歌留多、化鲸在玩法中的属性。</p>
+
+<p>4.队伍预设提示优化<br />
+优化了队伍预设的规则说明及数量达到上限时的提示。</p>
+
+<p>5.施放技能目标选择优化<br />
+优化了部分情况下技能追击伤害的目标选择逻辑。</p>
+
+<p>6.合区角色选择优化<br />
+优化了合区角色登录时，同区角色选择界面的默认选中逻辑。</p>
+
+<p>7.庭院事务部分事件优化<br />
+优化了庭院事务部分事件的设置体验。</p>
+
+<p>8.皮肤轮换功能优化<br />
+新增阴阳师/英杰的皮肤轮换功能。大人可前往「阴阳术」-「外观」处，开启轮换开关后，选择多款皮肤进行轮换展示。</p>
+
+<p>9.胧车探索系统优化<br />
+优化了胧车探索的事件触发逻辑，优化后胧车探索将可以发现「真·八岐大蛇」副本。</p>
+
+<h2>问题修正</h2>
+
+<p>1.SP阶式神蚀月吸血姬问题修复<br />
+修复了部分情况下异常施放「月染幽红」的问题。</p>
+
+<p>2.SSR阶式神阿修罗问题修复<br />
+修复了部分情况下「诛灭」交互异常的问题。</p>
+
+<p>3.SSR阶式神茨木童子问题修复<br />
+修复了部分情况下，「怒火」免疫致命伤害触发次数异常的问题。</p>
+
+<p>4.SSR阶式神孔雀明王问题修复<br />
+修复了部分情况下，「迷离之境」施加「缴械」效果异常的问题。</p>
+
+<p>5.式神图鉴显示异常修复<br />
+修复了式神图鉴中看板式神显示异常的问题。</p>
+
+<p>6.个人称号标签显示异常问题修复<br />
+修复了组队界面中个人称号标签显示异常的问题。</p>
+
+<p>7.「前辈之守护」问题修复<br />
+修复了「前辈之守护」中，「历练」功能部分情况下结算异常的问题。</p>
+
+<p>8.「碧鸾空青·秘藏」皮肤问题修复<br />
+修复了秘藏皮肤「碧鸾空青·秘藏」在庭院时部分情况下特效显示异常的问题。</p>
+              </div>
+              
+              <div id="pop1" class="pop">
+                <a id="closeBtn" href="javascript:void(0)" class="aBut"></a>	
+                <div id="pinglunexample"></div> 
+                <p id="nie-login-info"></p>
+                
+              </div>
+              
+
+              
+              
+              
+              
+            </div>
+          </div>
+
+          <span class="fg-line"></span>
+
+          
+        </div>
+      </div>
+
+      <img class="loading" src="https://yys.res.netease.com/pc/qt/20170321215909/img/inpage/loading_50c5e3e.gif">
+
+      
+
+      
+      
+    </div>
+
+    
+    <div class="bot-menu">
+      <a class="prev nomove"><span><i></i></span></a>
+      <div class="tit-menu-box">
+        <div class="menu-overflow">
+          <div class="tit-menu">
+            
+          </div>
+        </div>
+      </div>
+      <a class="next nomove"><span><i></i></span></a>
+    </div>
+    
+    <div class="bottom-search">
+	<a class="toback" href="javascript:void(0)"><i></i></a>
+	<a class="show-btn" href="javascript:void(0)"><i></i></a>
+	<div class="search-box">
+		<input type="text" value="搜索阴阳师" class="search-input searchWords" onblur="if(this.value==''){this.value='搜索阴阳师'};" onfocus="this.value=this.value=='搜索阴阳师'?'':this.value">
+        <a href="javascript:;" class="search-btn"></a>
+	</div>
+</div>
+
+<div id="NIE-copyRight" style="display:none;"></div>
+
+<script charset="utf-8" src="https://nie.res.netease.com/comm/js/jquery(mixNIE).1.11.js"></script>
+<script type="text/javascript" src="https://nie.res.netease.com/comm/js/nie/ref/jquery.superslide.js"></script>
+<script type="text/javascript" src="https://nie.res.netease.com/comm/js/nie/ref/??baidutemplate.js"></script>
+<script charset="gb2312" type="text/javascript" src="//game.163.com/include/18v1/global/insidepage/news.js"></script>
+
+<script charset="utf-8" type="text/javascript" src="https://yys.res.netease.com/pc/qt/20170321215909/js/app/inpage_30e3f1e.js"></script>
+<script charset="utf-8" type="text/javascript" src="https://yys.res.netease.com/pc/qt/20170321215909/js/app/common_c3194a2.js"></script>
+<script charset="utf-8" type="text/javascript" src="https://yys.res.netease.com/pc/qt/20170321215909/js/app/article_c70a2f8.js"></script>
+<script charset="utf-8" type="text/javascript" src="https://yys.res.netease.com/pc/qt/20170321215909/js/app/mouse_scroll_f315adf.js"></script>
+
+<script charset="utf-8" type="text/javascript" src="https://yys.res.netease.com/pc/qt/20170321215909/js/libs/pages_33ca439.js"></script>
+<script charset="utf-8" type="text/javascript" src="https://yys.res.netease.com/pc/qt/20170321215909/js/libs/cmt.new_dcbdb8e.js"></script>
+<script charset="utf-8" type="text/javascript" src="https://yys.res.netease.com/pc/qt/20170321215909/js/libs/pinglun_f84cd44.js"></script>
+
+<script type="text/javascript">nie.config.copyRight.setWhite();</script>
+<script type="text/javascript">!function(){if("function"==typeof globalInsidePageNews){var e=globalInsidePageNews();e!={}?$(".inside-page-news").html('<a href="'+e.NewsUrl+'" target="_blank"><i class="horn"></i>'+e.ShortTitle+"</a>"):$(".inside-page-news").hide()}}();</script>
+<iframe id="js_yingxiao" src="https://gad.netease.com/mmad/point?point_id=12058&s=ISx7qMcTGU%2Bwe%2BJlECLMjhpYn%2F8%3D" pub-name="营销点代码" style="display:none"></iframe>
+<!--This is Git Project From YYS/yys-gw-article-20170320(5300)-->
+  
+
+</body>
+</html>
+
+<!--This is Git Project From YYS/yys-gw-article-20170320(5300)-->
+<!--stamp:cad21ad5-1341-427e-bbea-50e9a71714e9,tplId:16192,newsId:1321713,tplName:阴阳师-官网新闻内页-PC[news][Pub][5300]-->

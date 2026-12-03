@@ -510,6 +510,46 @@ export default async function run() {
 				!!d && d.event === "あさり先生のプロデュースゼミ" && d.eventDates === "10-30 11:00 ~ 11-09 10:59",
 				d ? JSON.stringify([d.event, d.eventDates]) : "null");
 		}
+		// ── 月中「当月页只有一侧有条目」：任一侧缺覆盖就补抓上一月（2026-12-03 修）──
+		// 现场：12-03 19:07 那轮 millisita 活动侧 nomatch。当月页 202612 只有一口生日池（cat-gacha）
+		// 与商店/登录行，**一条 cat-event 都没有**；跨月活动 `プラチナスタートレジャー…`
+		// （11/30 15:00 ~ 12/7 20:59）只登记在上一月页 202611。旧口径要求「两侧都缺覆盖」才补抓，
+		// 卡池侧一口生日池在期就把补抓挡住了。真夹具：`imas-millisita-202612`（12-03 真抓裁剪）
+		// + `imas-millisita-202611-1203`（12-03 重抓裁剪，38 行；旧 `-202611` 是 11-15 快照，留给既有用例）。
+		{
+			const PREV_ML = "https://melonpapapapa-n.com/imas_ml_202611/";
+			const prevRaw = fixtureBody(PREV_ML, { [PREV_ML]: "imas-millisita-202611-1203/response.txt" });
+			const NOW1203 = Date.parse("2026-12-03T20:00:00+09:00");
+			const sink = [];
+			const { d } = await fetchOf("millisita", NOW1203, sink, { [PREV_ML]: prevRaw });
+			check("millisita（12-03）：当月页卡池在期、活动侧 0 条 ⇒ 仍补抓上一月（2 次请求）",
+				sink.length === 2 && /imas_ml_202612\/$/.test(sink[0]) && /imas_ml_202611\/$/.test(sink[1]),
+				JSON.stringify(sink));
+			check("【修】millisita 卡池外显仍取当月页（野々原 茜Birthdayガシャ · 12-03 00:00 ~ 12-03 23:59）",
+				!!d && d.banner === "野々原 茜Birthdayガシャ" && d.bannerDates === "12-03 00:00 ~ 12-03 23:59"
+				&& d.startTs === jst(2026, 12, 3, 0, 0) && d.endTs === jst(2026, 12, 3, 23, 59),
+				d ? JSON.stringify([d.banner, d.bannerDates]) : "null");
+			check("【修】millisita 活动 = プラチナスタートレジャー～ダンス・ダンス・ダンス～（11-30 15:00 ~ 12-07 20:59，来自上一月页）",
+				!!d && d.event === "プラチナスタートレジャー～ダンス・ダンス・ダンス～"
+				&& d.eventDates === "11-30 15:00 ~ 12-07 20:59" && d.eventDatesRaw === "11/30 15:00 ~ 12/7 20:59",
+				d ? JSON.stringify([d.event, d.eventDates, d.eventDatesRaw]) : "null");
+			check("同一轮卡池数组含上一月页的在期池（みんなでダンス・ダンス・ダンス！ガシャ 11-30 15:00 ~ 12-09 14:59）",
+				!!d && Array.isArray(d.gacha)
+				&& d.gacha.some((x) => x.title === "みんなでダンス・ダンス・ダンス！ガシャ"
+					&& x.startTs === jst(2026, 11, 30, 15, 0) && x.endTs === jst(2026, 12, 9, 14, 59)),
+				d && JSON.stringify(d.gacha && d.gacha.map((x) => [x.title, x.startTs, x.endTs])));
+			check("活动数组只 1 条（11/30 那条；上一月页里已收的活动不进数组）",
+				!!d && Array.isArray(d.events) && d.events.length === 1 && d.events[0].title === d.event,
+				d && JSON.stringify(d.events && d.events.map((x) => x.title)));
+			if (d && d.bannerHover) assertHoverConvention("millisita 12-03 卡池悬停", d.bannerHover);
+			if (d && d.eventHover) assertHoverConvention("millisita 12-03 活动悬停", d.eventHover);
+			// 反向证明：上一月页取不到（这里回空串 ⇒ `imas-millisita-no-table`）⇒ 活动侧回到 nomatch。
+			// 也就是「本轮修复点 = 那次补抓」：把补抓条件改回「两侧都缺」时本断言与上面两条会一起变红。
+			const { d: d2 } = await fetchOf("millisita", NOW1203, [], { [PREV_ML]: "" });
+			check("反证：上一月页取不到 ⇒ 活动侧 nomatch（不拿当月页的空活动硬凑）",
+				!!d2 && d2.banner === "野々原 茜Birthdayガシャ" && d2.event === void 0,
+				d2 ? JSON.stringify([d2.banner, d2.event]) : "null");
+		}
 	}
 
 	// ═════════ ⑤ 反证（`{}` ⇒ 抛错；抹掉时间锚点 ⇒ 不进外显）═════════

@@ -1504,6 +1504,89 @@ export default async function runBatch2() {
 			check("反证：详情页没有 `artText` ⇒ 抛错（`yys-detail-changed:artText`，不是静默 nomatch）",
 				!!errD && /yys-detail-changed/.test(errD.message), JSON.stringify(errD && errD.message));
 		}
+		// ── 2026-12-02 源站改版（2026-12-03 修）：段头「活动焕新！」/ `※首期召唤时间` / `※自选概率UP式神范围` ──
+		// 现场：上一轮刷新 yys 卡池侧 nomatch。真夹具 = `yys-update-list-20261203`（列表，12-01 最新）
+		// + `yys-update-detail-20261201`（12-02 公告）/ `-20261124` / `-20261117`（引擎预算内的另两篇）。
+		// 已批准差异登记（行为新增：轮换池段头不再绑 `概率UP式神更新`、标签认可选前缀）：
+		//   ① 逐字证明：本段只**新增**断言，上面 11-10 夹具那组（banner/roles/档期/ts/hover/请求数）一条未改；
+		//   ② 反向守卫：下面「今忆召唤」那条逐字命中 banner / 10 位角色 / 档期 / 绝对 ms；
+		//   ③ 反向证明：把 `※首期召唤时间` 换成不认识的标签 ⇒ 该条不产出；把段头的「」去掉 ⇒ 该条不产出；
+		//      把 `※自选概率UP式神范围` 换成不认识的标签 ⇒ 该条仍产出但 roles 留空（证明角色只从新标签取）。
+		{
+			const LIST2 = "https://yys.163.com/news/update/index.html";
+			const D1201 = "https://yys.163.com/news/update/20261201/23024_1321713.html";
+			const D1124 = "https://yys.163.com/news/update/20261124/23024_1320575.html";
+			const D1117 = "https://yys.163.com/news/update/20261117/23024_1319827.html";
+			const bodyOf = (name) => fixtureBody(name, { [name]: name + "/response.txt" });
+			const list2Raw = bodyOf("yys-update-list-20261203");
+			const raw2 = { [D1201]: bodyOf("yys-update-detail-20261201"), [D1124]: bodyOf("yys-update-detail-20261124"), [D1117]: bodyOf("yys-update-detail-20261117") };
+			const dNew = YY.yysParseDetail(raw2[D1201]);
+			check("12-02 公告：列表首条 = 12-01 的「12月2日维护更新公告」（真抓列表）",
+				(() => { const l = YY.yysParseList(list2Raw); return l.length === 15 && l[0].dateText === "20261201" && l[0].title === "《阴阳师》手游12月2日维护更新公告"; })(),
+				JSON.stringify(YY.yysParseList(list2Raw).slice(0, 2)));
+			check("12-02 公告：`artText` / 标题 / artDate 结构未变（2026-12-01 / 12月2日维护更新公告）",
+				dNew.title === "《阴阳师》手游12月2日维护更新公告" && dNew.dateText === "2026-12-01",
+				JSON.stringify([dNew.title, dNew.dateText]));
+			const blocksNew = YY.yysBlocksOf(dNew.html);
+			const anchorNew = YY.yysMaintenanceOf(blocksNew[0] || []);
+			check("12-02 公告：`※维护时间 2026年12月2日7:30-9:00` ⇒ 「维护后」锚点 = 09:00",
+				!!anchorNew && anchorNew.y === 2026 && anchorNew.mo === 12 && anchorNew.d === 2 && anchorNew.h === 9 && anchorNew.mi === 0,
+				JSON.stringify(anchorNew));
+			const rowsNew = YY.yysGachaRowsOf(blocksNew, YY.YYS_TZ, YY.yysRefYearOf(dNew, anchorNew), anchorNew);
+			const rotRow = rowsNew.find((x) => x.banner === "今忆召唤") || null;
+			check("【反向守卫】新版段头 `6.「今忆召唤」活动焕新！` ⇒ 解出轮换池（banner / 10 位角色 / 档期逐字）",
+				!!rotRow
+				&& rotRow.roles === "不相狐禅、毗沙门天、天火命铃彦姬、思金神、市加美、蚀月吸血姬、灼华桃花妖、葛叶、神无月、梦山白藏主。"
+				&& rotRow.display === "12-02 09:00 ~ 12-14 23:59"
+				&& rotRow.raw === "12月2日维护后 ~ 12月14日23:59",
+				JSON.stringify(rotRow));
+			check("今忆行起点按同篇维护锚点补钟点（UTC 12-02T01:00Z = +08 09:00）/ 终点 12-14T15:59Z",
+				!!rotRow && rotRow.startTs === Date.UTC(2026, 11, 2, 1, 0) && rotRow.endTs === Date.UTC(2026, 11, 14, 15, 59),
+				JSON.stringify(rotRow && [rotRow.startTs, rotRow.endTs]));
+			check("新公告里旧口径的限时召唤（`「凛夜清辉·寒枝吐蕊」召唤活动`，12-05 开）仍按召唤条解出",
+				rowsNew.some((x) => x.banner === "凛夜清辉·寒枝吐蕊" && x.display === "12-05 00:00 ~ 12-06 23:59"),
+				JSON.stringify(rowsNew.map((x) => [x.banner, x.display])));
+			// 反向证明 ①：档期标签是硬锚点（`首期召唤时间` 换成不认识的标签 ⇒ 不产出）
+			const mutA = blocksNew.map((ls) => ls.map((l) => (l === "※首期召唤时间" ? "※召唤开启时间" : l)));
+			check("反证：`※首期召唤时间` 换成不认识的标签 ⇒ 今忆那条不产出（不猜档期）",
+				!YY.yysGachaRowsOf(mutA, YY.YYS_TZ, YY.yysRefYearOf(dNew, anchorNew), anchorNew).some((x) => x.banner === "今忆召唤"));
+			// 反向证明 ②：段头「池名」是硬锚点（去掉「」⇒ 不产出，也不拿段头文字瞎猜名字）
+			const mutB = blocksNew.map((ls) => (ls[0] === "6.「今忆召唤」活动焕新！" ? ["6.今忆召唤 活动焕新！", ...ls.slice(1)] : ls));
+			check("反证：段头没有「池名」括号 ⇒ 今忆那条不产出（不拿段头文字当池名）",
+				!YY.yysGachaRowsOf(mutB, YY.YYS_TZ, YY.yysRefYearOf(dNew, anchorNew), anchorNew).some((x) => /今忆/.test(x.banner)));
+			// 反向证明 ③：角色只从新标签取（标签被换掉 ⇒ 行仍产出但 roles 留空，不会去吃「式神时间范围」那行）
+			const mutC = blocksNew.map((ls) => ls.map((l) => (l === "※自选概率UP式神范围" ? "※可选式神范围" : l)));
+			const rotC = YY.yysGachaRowsOf(mutC, YY.YYS_TZ, YY.yysRefYearOf(dNew, anchorNew), anchorNew).find((x) => x.banner === "今忆召唤");
+			check("反证：`※自选概率UP式神范围` 被换掉 ⇒ 行仍在、roles 留空（不把「式神时间范围：…」当角色）",
+				!!rotC && rotC.roles === "" && rotC.display === "12-02 09:00 ~ 12-14 23:59", JSON.stringify(rotC));
+			// ── 引擎路径：真网同款 now = 2026-12-03 20:00 +08（上一轮刷新失败的时刻）──
+			const NOW_YYS2 = Date.parse("2026-12-03T20:00:00+08:00");
+			const calls2 = [];
+			const over2 = Object.assign({ [LIST2]: list2Raw }, raw2);
+			const tr2 = makeTransport(calls2, { override: (u) => (over2[u] != null ? over2[u] : null) });
+			const e2 = createEngine({ transport: tr2, storage: makeStore(), now: () => NOW_YYS2, timer: { setTimeout, clearTimeout } });
+			const s2 = e2.__test.SOURCES.find((x) => x.id === "yys");
+			const g2 = await e2.__test.GACHA_FETCHERS["yys"](s2.url, undefined, s2.tz);
+			check("【修】yys 卡池（12-03 20:00）：外显 = 今忆召唤 / 10 位角色 / 12-02 09:00 ~ 12-14 23:59",
+				!!g2 && g2.banner === "今忆召唤"
+				&& g2.roles === "不相狐禅、毗沙门天、天火命铃彦姬、思金神、市加美、蚀月吸血姬、灼华桃花妖、葛叶、神无月、梦山白藏主。"
+				&& g2.bannerDates === "12-02 09:00 ~ 12-14 23:59"
+				&& g2.bannerDatesRaw === "12月2日维护后 ~ 12月14日23:59"
+				&& g2.startTs === Date.UTC(2026, 11, 2, 1, 0) && g2.endTs === Date.UTC(2026, 11, 14, 15, 59),
+				JSON.stringify(g2 && [g2.banner, g2.roles, g2.bannerDates]));
+			check("【修】yys 卡池数组 = 1 条（当期只有今忆；12-05 的凛夜清辉还没开）",
+				!!g2 && Array.isArray(g2.gacha) && g2.gacha.length === 1 && g2.gacha[0].title === "今忆召唤",
+				JSON.stringify(g2 && g2.gacha && g2.gacha.map((x) => x.title)));
+			check("请求数 = 4（列表 1 + 详情 3，仍是原预算；改版没有多要请求）",
+				calls2.length === 4 && calls2[0].url === LIST2
+				&& calls2.slice(1).map((c) => (c.url.match(/\/(\d{8})\//) || [])[1]).join(",") === "20261201,20261124,20261117",
+				JSON.stringify(calls2.map((c) => c.url.slice(-36))));
+			const ev2 = await e2.__test.EVENT_FETCHERS["yys"].default(s2.url, undefined, s2.tz);
+			check("同一轮活动侧不受影响（在期活动含「狼影云结」12-02 09:00 ~ 12-15 23:59）",
+				!!ev2 && Array.isArray(ev2.events)
+				&& ev2.events.some((x) => x.title === "「狼影云结」活动开启" && x.endTs === Date.UTC(2026, 11, 15, 15, 59)),
+				JSON.stringify(ev2 && ev2.events && ev2.events.slice(0, 4).map((x) => [x.title, x.endTs])));
+		}
 	}
 
 	// ═══════════════ ⑥ 以闪亮之名（yslz）—— bwiki 两个分类：卡池 / 活动 ═══════════════

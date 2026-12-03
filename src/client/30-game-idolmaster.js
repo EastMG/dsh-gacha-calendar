@@ -349,9 +349,14 @@
 				} catch (err2) {
 					throw curErr || err2;
 				}
-			} else if (!imasCoversAny(items.gacha, now) && !imasCoversAny(items.events, now)) {
-				// 当月页在、但两侧都没有覆盖 now 的条目 ⇒ 补抓上一月（跨月条目只在上一月页里
-				// 带完整起点）。上一月页取不到**不当整侧失败**：那只是优化没命中，本月页照用 → 无覆盖即 null。
+			} else if (!imasCoversAny(items.gacha, now) || !imasCoversAny(items.events, now)) {
+				// 当月页在、但**任一侧**没有覆盖 now 的条目 ⇒ 补抓上一月（跨月条目只在上一月页里
+				// 带完整起点）。⚠️ 2026-12-03 修正：原先要求「两侧都缺」才补抓，于是当月页只要有一口
+				// 生日池在期（millisita 12/3 = 野々原茜 Birthdayガシャ）、活动侧却因当月页还没登记任何
+				// cat-event 行而空着 —— 补抓被卡住，活动侧 nomatch（真网实测：11/30 15:00 ~ 12/7 20:59
+				// 的 `プラチナスタートレジャー～ダンス・ダンス・ダンス～` 只在上一月页里）。
+				// 上一月页取不到**不当整侧失败**：那只是优化没命中，本月页照用 → 无覆盖即 null。
+				// 代价：当月页某一侧整月都没有该类条目时，每轮会多 1 次请求（总预算仍 ≤2 次/款/轮）。
 				try {
 					items = imasMergeItems(items, await imasMonthItemsOf(brandKey, prev.y, prev.mo, tz));
 				} catch { /* 跨月补抓失败 ⇒ 只用当月页 */ }

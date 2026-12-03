@@ -425,5 +425,9 @@
   "https://bbs-api.miyoushe.com/post/wapi/getPostFull?post_id=79941717": "planet-post-79941717-ratelimit-1203/response.txt",
   "https://api-takumi-static.mihoyo.com/content_v2_user/app/26702175a73c4f67/getContentList?iChanId=1262&iPage=1&iPageSize=20&sLangKey=zh-cn": "planet-cms-news-all-1203/response.txt",
   "https://api-takumi-static.mihoyo.com/content_v2_user/app/26702175a73c4f67/getContentList?iChanId=1264&iPage=1&iPageSize=20&sLangKey=zh-cn": "planet-cms-announcement-1203/response.txt",
-  "https://bbs-api.miyoushe.com/painter/wapi/getNewsList?gids=10&type=3&page_size=50": "planet-news-type3-ps50-1203/response.txt"
+  "https://bbs-api.miyoushe.com/painter/wapi/getNewsList?gids=10&type=3&page_size=50": "planet-news-type3-ps50-1203/response.txt",
+  "https://yys.163.com/news/update/20261201/23024_1321713.html": "yys-update-detail-20261201/response.txt",
+  "https://yys.163.com/news/update/20261124/23024_1320575.html": "yys-update-detail-20261124/response.txt",
+  "https://yys.163.com/news/update/20261117/23024_1319827.html": "yys-update-detail-20261117/response.txt",
+  "https://melonpapapapa-n.com/imas_ml_202612/": "imas-millisita-202612/response.txt"
 }
