@@ -29471,7 +29471,8 @@ const ns_bd2o_TZ = ns_bd2_TZ;                       // 同一款游戏，渲染�
 const ns_bd2o_API = "https://webapi.browndust2.com/api";
 const ns_bd2o_LIST_URL = ns_bd2o_API + "/notices?locale=en-us&page=0&limit=10&category=inspection";
 const ns_bd2o_REFERER = "https://www.browndust2.com/en-us/news/";
-const ns_bd2o_SOURCE_LABEL = "browndust2.com（英文）";
+// 来源标签：用户 2026-12-03 定「官方公告」（不按域名/语言起名）
+const ns_bd2o_SOURCE_LABEL = "官方公告";
 const ns_bd2o_ICON = "https://www.browndust2.com/img/seo/favicon.png";
 // 解析结果缓存 6h：公告 2 周一次，窗口边界只在维护日变（旧源 24h 在新版公告当天会白板到次日）
 const ns_bd2o_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
