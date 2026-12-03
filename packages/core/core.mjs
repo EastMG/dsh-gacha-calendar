@@ -13995,57 +13995,77 @@ EVENT_FETCHERS["pcr-tw"] = Object.assign(EVENT_FETCHERS["pcr-tw"] || {}, {
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ── 并入 30-game-batch3.js 的 ① 段：碧蓝幻想（gbf，gbf-wiki 活动一览；卡池未配置）
+// ── 并入 30-game-batch3.js 的 ① 段：碧蓝幻想（gbf，官方月度前瞻；卡池未配置）
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ══ ① 碧蓝幻想 GRANBLUE FANTASY（id `gbf`，日服，Cygames）══════════════════════════
-// ── 官方渠道为什么接不了（已实测，别再来回找）──────────────────────────────────
+// ── 官方渠道为什么接不了游戏内公告（已实测，别再来回找）──────────────────────────
 //   · `https://game.granbluefantasy.jp/` 是 SPA，且**未登录直接 `window.location.href='.../authentication'`**；
 //     `rest/*`（`/rest/info/list`、`/rest/news/list`、`/rest/gacha/list` …）在未登录下**全部回落成同一份
 //     1744 B 的 SPA 壳**（`Content-Type: text/html`，不是 JSON）—— 公告/卡池档期是登录态数据，无公开 JSON。
-//   · `https://granbluefantasy.jp/news/` 是**系列官网**（Cygames 的 GBF 品牌站，动漫/周边），不是游戏内公告。
 //   · `https://gbf.wiki/`（社区主 wiki）对非浏览器请求 **403**（正文由 WAF 拦，`api.php` 同样 403）；
 //     `granbluefantasy.fandom.com` 同名的 Fandom 站**已停更**（首页活动块停在 2021-07）。
 //   ⇒ 卡池侧按口径**留空**（`url: ""` = 设置页/面板显示「未配置」，一个请求都不发）。
 //
-// ── 活动侧源（2026-11-15 实测；夹具 test/fixtures/gbf-events）────────────────────
-//   `GET https://gbf-wiki.com/?イベント/開催予定・開催中`（PukiWiki 1.5.2，服务端渲染 HTML，200 / 166,127 B）
-//   页面里有两张同构表格（表头第 6 列都是 `開催日時`）：
-//     ·「現在開催中のイベント」——本期正在跑的（实测 1 行）
-//     ·「今後の開催予定」——下一期/已公布档期（实测 3 行）
-//   行 = `イベント種別 | 回数 | イベント名 | ボス属性 | 有利属性 | 開催日時 | 備考`
-//   实测原样（2026-11-15）：
-//     十天衆戦記 / 9 / 十天衆戦記 / 水 / 土 / `2026/11/13 17:00～2026/11/20 16:59`
-//     コラボイベント / 1 /（SHAMAN KING） / — / — / `2027/01/15 ～`（**只有起点**）
-//     シナリオイベント / 1 /（不明） / — / — / `2026/11/28 17:00～2026/12/06 20:59`
-//     決戦！星の古戦場 / 85 / 決戦！星の古戦場 / 光 / 闇 / `2026/11/21 19:00～2026/11/28 23:59`
-//   ⇒ 档期一律 `YYYY/MM/DD [HH:MM]～YYYY/MM/DD [HH:MM]`：带时刻就用，只写日期 → 起点 00:00 / 终点 23:59
-//     （仓库通用约定，与 bwiki 系一致）；**只有起点**（`2027/01/15 ～`）⇒ 终点 null，不冒充"在期"。
-//   名称：`（SHAMAN KING）`/`（不明）` 这种**占位括号**补上 `イベント種別` 前缀（`コラボイベント（SHAMAN KING）` /
-//     `シナリオイベント（不明）`）—— 否则面板上只剩一个括号，看不出是什么。
-//     PukiWiki 的「新建页面」问号链接（`<span class="noexists">名<a href="?cmd=edit…">?</a></span>`）要先摘掉，
-//     否则名字尾巴会多一个 `?`。
-//   时区 = `Asia/Tokyo`（源站自身口径，不换算）。
+// ── 活动侧默认源（2026-12-03 改）：官方月度前瞻「これからの『グランブルーファンタジー』」──────────
+//   官网 `https://granbluefantasy.com` 是 SvelteKit SPA：文章页 `/ja/news/{id}/` 的 HTML 只有应用壳
+//   （4.2 KB，标题/正文都不在 HTML 里，也没有 SSR 数据端点）⇒ **不能抓页面**。
+//   它自己的前端读的是 Kuroco CMS 的列表接口（`chunks/page_settings` 里的 serviceDomain/apiId 可证）：
+//     `GET https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=1&_lang=ja`
+//   实测（2026-12-03）：200 / `application/json;charset=UTF-8` / gzip 104,258 B / `x-rcms-api-id: 1` /
+//   **没有 `Access-Control-Allow-Origin`**（带 `Origin: dsh-app://dsh` 再测一遍也是空）⇒ 浏览器直连
+//   必被 CORS 拦，必须走宿主代理。
+//   一次响应 = 最近 20 条新闻，**每条都带完整正文 HTML（`content` 字段）**；「これからの…」各月号就是
+//   其中一条（`subject` = `これからの『グランブルーファンタジー』YYYY年M月号`）。
+//   实测 2026-12-03 page 1 同时含 2026年12月号（第 1 条）、11月号（第 7 条）、10月号（第 20 条）
+//   ⇒ **一次请求就能拿到当月号 + 上一月号**；只有当 page 1 里凑不齐两期月号时，才补抓 `pageID=2`
+//   （请求预算 1~2 次/轮，≤3）。解析结果按 URL 缓存 24h。
 //
-// ── 请求预算 / 缓存 ────────────────────────────────────────────────────────────────
-//   1 次请求（单页；行里自带名字与档期，没有详情页）。解析结果按 **URL** 缓存，TTL 24h ⇒ 稳态 1 次/天。
-//   （该源没有"条目 id"可缓存 —— 一页即一期，URL 就是它的 id。）
+// ── 月号正文结构（2026-12-03 实测 12月号 / 11月号）────────────────────────────────
+//   正文按 `<h1>` 分节；事件小节长这样：
+//     `<h1>イベント「四象降臨」開催</h1>` … `<h4>開催期間</h4><p>12/7（月）17:00 ～ 12/14（月）16:59</p>`
+//     `<h1>新イベント「レリキア・ディ・リナシタ」開催</h1>` … `<h4>開催期間</h4><p>12/15（火）17:00 ～ 12/22（火）16:59</p>`
+//     `<h1>イベント「神滅戦」開催</h1>` … `<h4>開催期間</h4><p>12/22（火）17:00 ～ 12/29（火）16:59</p>`
+//   事件名 = h1 里 `イベント「…」開催` 的「…」（`新イベント` 同形）。
+//   **只有带 `開催期間` 小节的条目才产出**：例 12月号「イベント「年年歳歳 十二神将奉納大祭」開催」
+//   只写「12/25（金）より」、没有结束时刻 ⇒ 不产出（不猜终点、不拿 23:59 冒充）。
+//   档期写法 `M/D（曜）HH:MM ～ M/D（曜）HH:MM`（**不带年份**）⇒ 年份按**月号发布日**就近推定：
+//   起点取离月号 `ymd` 最近、且在 ±45 天内的一年（12月号里的 `1/5` ⇒ 次年）；终点取「不早于起点」
+//   的最近一年；推不出（超出 ±45 天）⇒ 该条目窗口无效、不产出。
 //
 // ── 失败语义（与全仓一致）─────────────────────────────────────────────────────────
 //   · HTTP 非 2xx ⇒ 抛（`fetchText` 自己抛 `http-…`）；
-//   · 结构变了（**一张带 `開催日時` 表头的表都没有** / 表在但**一行 `<td>` 行都没有**）⇒ 抛
-//     `gbf-events-changed:…`（抓取失败 ≠ 未公布；`{}` / 改版页 / 空响应都落这里）；
-//   · 表正常但**时间锚点被抹掉** ⇒ 不抛，这一页就是"没有窗口"（不产出条目）；
+//   · JSON 坏了 / 没有 `list` / 一条「これからの…」月号都没有 / 月号正文是空串 ⇒ 抛
+//     `gbf-events-changed:…`（抓取失败 ≠ 未公布；改版页 / 空响应都落这里）；
+//   · 月号正文里一条带 `開催期間` 的事件都抽不到 ⇒ 不抛（这一期没有可用窗口）；
 //   · 有窗口但没有一条覆盖 now ⇒ `null`（未公布，不硬凑过期档期）。
+//
+// ── 旧活动源（2026-12-03 起降为 `eventAltSources` 手动备选）：gbf-wiki 活动一览 ──────────
+//   `GET https://gbf-wiki.com/?イベント/開催予定・開催中`（PukiWiki，服务端渲染 HTML，166 KB）
+//   两张同构表（表头第 6 列都是 `開催日時`）：「現在開催中」+「今後の開催予定」。
+//   行 = `イベント種別 | 回数 | イベント名 | ボス属性 | 有利属性 | 開催日時 | 備考`；
+//   档期 `YYYY/MM/DD [HH:MM]～YYYY/MM/DD [HH:MM]`（只有起点 ⇒ 终点 null）。
+//   ⚠️ 2026-12-03 复核：该站**全站被 WAF 挑战页顶掉**（HTTP 200 + ~12 KB JS「One moment, please...」、
+//      0 处「開催/イベント」）⇒ 已不可用；按仓库规矩**不绕过 WAF**，只保留手动切换语义（切过去会如实报错）。
+//
+// ── 请求预算 / 缓存（旧 wiki 源）────────────────────────────────────────────────────
+//   1 次请求（单页；行里自带名字与档期，没有详情页）。解析结果按 **URL** 缓存，TTL 24h。
 
 //#region ① 碧蓝幻想：常量
 const ns_gbf_TZ = "Asia/Tokyo";
-// 活动一览（PukiWiki 页面名 = `イベント/開催予定・開催中`；百分号编码是站点自己的规范形态）
+// 活动一览（旧 wiki，现为手动备选；PukiWiki 页面名 = `イベント/開催予定・開催中`，百分号编码是站点自己的规范形态）
 const ns_gbf_EVENTS_URL = "https://gbf-wiki.com/?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%2F%E9%96%8B%E5%82%AC%E4%BA%88%E5%AE%9A%E3%83%BB%E9%96%8B%E5%82%AC%E4%B8%AD";
+// 官方月度前瞻：Kuroco CMS 列表接口（page 1 = 最近 20 条新闻，正文 HTML 内联）
+const ns_gbf_OFFICIAL_URL = "https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=1&_lang=ja";
+// 同接口第 2 页（只在 page 1 凑不齐「当月号 + 上一月号」两期时补抓）
+const ns_gbf_OFFICIAL_PAGE2_URL = "https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=2&_lang=ja";
 // 官方游戏图标（game.granbluefantasy.jp 的 SPA `<link rel="apple-touch-icon-precomposed">`，实测 200 / image/png）
 const ns_gbf_ICON = "https://prd-game-a-granbluefantasy.akamaized.net/assets/img/sp/touch_icon.png";
+// 旧活动来源标签（逐字保留给手动备选源）
 const ns_gbf_SOURCE_LABEL = "wiki 活动一览（gbf-wiki）";
-// 解析结果缓存 TTL = 24h（用户口径；一页即一期，URL 就是它的 id）
+// 官方月度前瞻来源标签（官方页面措辞逐字：系列名「これからの『グランブルーファンタジー』」）
+const ns_gbf_OFFICIAL_SOURCE_LABEL = "これからの『グランブルーファンタジー』";
+// 解析结果缓存 TTL = 24h（一页即一期，URL 就是它的 id）
 const ns_gbf_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 // 表头认这一列（两张活动表都有；报表/商城表没有 ⇒ 天然被过滤掉）
 const ns_gbf_DATE_HEAD = "開催日時";
@@ -14053,9 +14073,15 @@ const ns_gbf_DATE_HEAD = "開催日時";
 const ns_gbf_RANGE_RE = /(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?\s*[～~]\s*(?:(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?)?/;
 // 占位名：整格就是一对括号（`（不明）` / `（SHAMAN KING）`）
 const ns_gbf_PLACEHOLDER_RE = /^（[^）]*）$/;
+// 月号标题：`これからの『グランブルーファンタジー』2026年12月号`（引号兼容全角/半角）
+const ns_gbf_ISSUE_SUBJECT_RE = /^これからの[『「]グランブルーファンタジー[』」]\s*(\d{4})\s*年\s*(\d{1,2})\s*月号/;
+// 月号正文的档期：`12/7（月）17:00 ～ 12/14（月）16:59`（星期可缺、时刻可缺 ⇒ 缺时刻按仓库通用约定补 00:00 / 23:59）
+const ns_gbf_OFFICIAL_WINDOW_RE = /(\d{1,2})\/(\d{1,2})(?:\s*[（(][^）)]*[）)])?\s*(?:(\d{1,2}):(\d{2}))?\s*[～〜~]\s*(\d{1,2})\/(\d{1,2})(?:\s*[（(][^）)]*[）)])?\s*(?:(\d{1,2}):(\d{2}))?/;
+// 年份就近推定的允许半径（月号发布日 ±45 天；月号只预告当月与跨月条目）
+const ns_gbf_ISSUE_RADIUS_MS = 45 * 24 * 60 * 60 * 1000;
 //#endregion
 
-//#region ② 碧蓝幻想：纯解析（HTML → 条目事实）
+//#region ② 碧蓝幻想：旧 wiki 纯解析（HTML → 条目事实；2026-12-03 起只服务手动备选源）
 // `<table>` 块（PukiWiki 1.5.2 的活动表没有嵌套表，非贪婪切即可）
 function ns_gbf_tablesOf(html) {
 	return [...String(html == null ? "" : html).matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)].map((m) => m[1]);
@@ -14130,9 +14156,174 @@ function ns_gbf_itemsOf(html, tz = ns_gbf_TZ) {
 }
 //#endregion
 
-//#region ③ 碧蓝幻想：抓取器（契约：async (url, signal, tz, now = nowMs()) → 载荷 | null）
+//#region ③ 碧蓝幻想：官方月度前瞻（Kuroco 列表 JSON → 条目事实）
+// 列表 JSON → 月号数组（**结构异常才抛**；一期都没有 ⇒ 抛 `gbf-events-changed:no-issue`）
+//   每期：`{ topicsId, year, month, subject, ymd, content }` —— `content` 是该月号的完整正文 HTML。
+function ns_gbf_officialIssuesOf(text) {
+	let json;
+	try { json = JSON.parse(String(text == null ? "" : text)); } catch (e) { throw new Error("gbf-events-changed:bad-json"); }
+	const list = json && Array.isArray(json.list) ? json.list : null;
+	if (!list) throw new Error("gbf-events-changed:no-list");
+	const issues = [];
+	for (const it of list) {
+		if (!it || typeof it !== "object") continue;
+		const m = ns_gbf_ISSUE_SUBJECT_RE.exec(String(it.subject == null ? "" : it.subject));
+		if (!m) continue;
+		const year = +m[1], month = +m[2];
+		if (!(year >= 2014 && year <= 2100 && month >= 1 && month <= 12)) continue;
+		const content = typeof it.content === "string" ? it.content : "";
+		if (!content.trim()) throw new Error("gbf-events-changed:no-content");
+		issues.push({
+			topicsId: it.topics_id == null ? "" : String(it.topics_id),
+			year, month,
+			subject: String(it.subject),
+			ymd: String(it.ymd == null ? "" : it.ymd),
+			content
+		});
+	}
+	if (issues.length === 0) throw new Error("gbf-events-changed:no-issue");
+	// 期号从新到旧（同一期只留一条；page 2 补抓时可能重复）
+	issues.sort((a, b) => (b.year - a.year) || (b.month - a.month) || ((b.topicsId > a.topicsId) ? 1 : -1));
+	const out = [];
+	const seen = new Set();
+	for (const x of issues) {
+		const k = `${x.year}-${x.month}`;
+		if (seen.has(k)) continue;
+		seen.add(k);
+		out.push(x);
+	}
+	return out;
+}
+// 月号 → 年份推定的锚点（发布日 12:00 JST；`ymd` 缺失/非法时退回当月 1 日）
+function ns_gbf_officialAnchorTsOf(issue, tz = ns_gbf_TZ) {
+	const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(issue && issue.ymd || ""));
+	if (m) return sourceInstant(+m[1], +m[2], +m[3], 12, 0, tz);
+	return sourceInstant(issue.year, issue.month, 1, 12, 0, tz);
+}
+// 月号正文里的 `M/D HH:MM` → 绝对时刻：按锚点就近取年（±45 天）；推不出 ⇒ null
+function ns_gbf_officialPointOf(month, day, hour, minute, anchorTs, tz) {
+	if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+	const base = wallOf(anchorTs, tz);
+	let best = null;
+	for (const y of [base.y - 1, base.y, base.y + 1]) {
+		const ts = sourceInstant(y, month, day, hour, minute, tz);
+		if (ts - anchorTs < -ns_gbf_ISSUE_RADIUS_MS || ts - anchorTs > ns_gbf_ISSUE_RADIUS_MS) continue;
+		if (best == null || Math.abs(ts - anchorTs) < Math.abs(best - anchorTs)) best = ts;
+	}
+	return best;
+}
+// 一个小节里 `<h4>開催期間</h4>` 之后的第一段档期文本 → `{ startTs, endTs, raw, display }`
+//   · 没有 `開催期間` 小节 / 抽不到 `M/D（曜）HH:MM ～ M/D（曜）HH:MM` ⇒ null（该条目不产出）
+//   · 只写 `M/D`（无时刻）⇒ 起点 00:00 / 终点 23:59（仓库通用约定）
+function ns_gbf_officialWindowOf(sectionHtml, anchorTs, tz = ns_gbf_TZ) {
+	const src = String(sectionHtml == null ? "" : sectionHtml);
+	const heads = [...src.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi)];
+	const at = heads.findIndex((h) => htmlTextTight(h[2]).trim() === "開催期間");
+	if (at < 0) return null;
+	const from = heads[at].index + heads[at][0].length;
+	const to = at + 1 < heads.length ? heads[at + 1].index : src.length;
+	const block = src.slice(from, to);
+	const text = htmlTextTight(block).replace(/\s+/g, " ");
+	const m = ns_gbf_OFFICIAL_WINDOW_RE.exec(text);
+	if (!m) return null;
+	const startTs = ns_gbf_officialPointOf(+m[1], +m[2], m[3] != null ? +m[3] : 0, m[4] != null ? +m[4] : 0, anchorTs, tz);
+	if (startTs == null) return null;
+	let endTs = null;
+	if (m[5] != null) {
+		const endMonth = +m[5], endDay = +m[6], endHour = m[7] != null ? +m[7] : 23, endMinute = m[8] != null ? +m[8] : 59;
+		if (endMonth < 1 || endMonth > 12 || endDay < 1 || endDay > 31 || endHour > 23 || endMinute > 59) return null;
+		// 终点：不早于起点的最近一年（跨年窗口 `12/29 ～ 1/5` 的终点落在次年）
+		const startWall = wallOf(startTs, tz);
+		for (const y of [startWall.y, startWall.y + 1]) {
+			const ts = sourceInstant(y, endMonth, endDay, endHour, endMinute, tz);
+			if (ts > startTs) { endTs = ts; break; }
+		}
+		if (endTs == null || endTs - startTs > ns_gbf_ISSUE_RADIUS_MS) return null;
+	}
+	const raw = m[0].replace(/\s+/g, " ").trim();
+	return { startTs, endTs, raw, display: endTs != null ? fmtWindow(startTs, endTs, tz) : raw };
+}
+// 月号正文 → 条目事实数组（只认 `<h1>イベント「…」開催`；窗口抽不到的条目不产出）
+//   结构异常（一条 `<h1>` 都没有）⇒ 抛 `gbf-events-changed:no-section`
+function ns_gbf_officialItemsOf(html, issue, tz = ns_gbf_TZ) {
+	const src = String(html == null ? "" : html);
+	const anchorTs = ns_gbf_officialAnchorTsOf(issue, tz);
+	const starts = [];
+	for (const m of src.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)) {
+		starts.push({ at: m.index, end: m.index + m[0].length, head: htmlTextTight(m[1]).trim() });
+	}
+	if (starts.length === 0) throw new Error("gbf-events-changed:no-section");
+	const items = [];
+	const seen = new Set();
+	for (let i = 0; i < starts.length; i++) {
+		const body = src.slice(starts[i].end, i + 1 < starts.length ? starts[i + 1].at : src.length);
+		// `イベント「四象降臨」開催` / `新イベント「レリキア・ディ・リナシタ」開催`
+		const nameM = /^(?:新)?イベント[「『]([^」』]+)[」』][^。]{0,24}開催/.exec(starts[i].head);
+		if (!nameM) continue;                          // サイドストーリー / キャンペーン / 商品 等不是"活动"
+		const win = ns_gbf_officialWindowOf(body, anchorTs, tz);
+		if (!win) continue;                            // 没有 `開催期間` ⇒ 不产出（不猜终点）
+		const name = nameM[1].trim();
+		if (!name) continue;
+		const key = `${name}|${win.startTs}|${win.endTs}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		items.push({
+			_i: items.length,
+			event: name,
+			category: "",
+			startTs: win.startTs, endTs: win.endTs,
+			raw: win.raw, display: win.display
+		});
+	}
+	return items;
+}
+// 列表接口 URL 的翻页（`pageID=N`；没有该参数就补一个）
+function ns_gbf_officialPageUrl(url, page) {
+	const u = String(url == null ? "" : url).trim() || ns_gbf_OFFICIAL_URL;
+	const n = Math.max(1, Math.floor(Number(page) || 1));
+	if (/[?&]pageID=\d+/.test(u)) return u.replace(/([?&])pageID=\d+/, "$1pageID=" + n);
+	return u + (u.includes("?") ? "&" : "?") + "pageID=" + n;
+}
+//#endregion
+
+//#region ④ 碧蓝幻想：抓取器（契约：async (url, signal, tz, now = nowMs()) → 载荷 | null）
 let ns_gbf_cache = null;                           // { url, at, items }
 function ns_gbf_resetCache() { ns_gbf_cache = null; }
+// 官方月度前瞻：1 次列表请求（必要时补第 2 页）→ 当月号 + 上一月号 → 条目事实
+async function ns_gbf_officialEvents(url, signal, tz = ns_gbf_TZ, now = nowMs()) {
+	const key = String(url == null ? "" : url).trim() || ns_gbf_OFFICIAL_URL;
+	const at = typeof now === "number" && Number.isFinite(now) ? now : nowMs();
+	const hit = ns_gbf_cache;
+	let items;
+	if (hit && hit.url === key && at >= hit.at && at - hit.at < ns_gbf_CACHE_TTL_MS) items = hit.items;
+	else {
+		let issues = ns_gbf_officialIssuesOf(await fetchText(key, { mode: "proxy", signal }));
+		if (issues.length < 2) {
+			// page 1 里凑不齐一期以上（例如月底新闻太多把上一月号挤到第 2 页）⇒ 补抓 page 2
+			const page2 = ns_gbf_officialPageUrl(key, 2);
+			const more = ns_gbf_officialIssuesOf(await fetchText(page2, { mode: "proxy", signal }));
+			const seen = new Set(issues.map((x) => `${x.year}-${x.month}`));
+			issues = issues.concat(more.filter((x) => !seen.has(`${x.year}-${x.month}`)));
+			issues.sort((a, b) => (b.year - a.year) || (b.month - a.month));
+		}
+		const target = issues.slice(0, 2);          // 当月号 + 上一月号（跨月条目）
+		const seen = new Set();
+		items = [];
+		for (const issue of target) {
+			for (const it of ns_gbf_officialItemsOf(issue.content, issue, tz)) {
+				const k = `${it.event}|${it.startTs}|${it.endTs}`;
+				if (seen.has(k)) continue;
+				seen.add(k);
+				it._i = items.length;
+				items.push(it);
+			}
+		}
+		ns_gbf_cache = { url: key, at, items };
+	}
+	if (items.length === 0) return null;            // 两期都没有可用窗口 ⇒ 不当"有活动"
+	return ns_bwiki_eventPayload(items, tz, at, 0, "gbf");
+}
+// 旧 wiki 活动一览（手动备选源；站已被 WAF 挑战页顶掉，切过去会如实报错）
 async function ns_gbf_events(url, signal, tz = ns_gbf_TZ, now = nowMs()) {
 	const key = String(url == null ? "" : url).trim() || ns_gbf_EVENTS_URL;
 	const at = typeof now === "number" && Number.isFinite(now) ? now : nowMs();
@@ -14150,7 +14341,8 @@ async function ns_gbf_events(url, signal, tz = ns_gbf_TZ, now = nowMs()) {
 //#endregion
 
 // 碧蓝幻想：**卡池侧留空**（`url: ""` + 不写 `source` ⇒ 设置页/面板显示「未配置」，不发请求）；
-// 活动侧 = gbf-wiki 的活动一览（标签逐字「wiki 活动一览（gbf-wiki）」）。
+// 活动侧默认 = 官方月度前瞻「これからの『グランブルーファンタジー』」（标签逐字按官方系列名）；
+// 旧 gbf-wiki 活动一览保留为手动备选（标签逐字「wiki 活动一览（gbf-wiki）」）。
 registerSource({
 	id: "gbf",
 	// 卡池侧未配置（`url` 为空）⇒ 出厂隐藏（用户 2026-11-19 口径）。
@@ -14159,11 +14351,15 @@ registerSource({
 	name: "碧蓝幻想·日服",
 	icon: ns_gbf_ICON,
 	url: "",
-	eventUrl: ns_gbf_EVENTS_URL,
-	eventSource: ns_gbf_SOURCE_LABEL
+	eventUrl: ns_gbf_OFFICIAL_URL,
+	eventSource: ns_gbf_OFFICIAL_SOURCE_LABEL,
+	eventAltSources: [
+		{ label: ns_gbf_SOURCE_LABEL, url: ns_gbf_EVENTS_URL, fetcher: "gbf-wiki-event" }
+	]
 });
 EVENT_FETCHERS["gbf"] = Object.assign(EVENT_FETCHERS["gbf"] || {}, {
-	default: (url, signal, tz, now) => ns_gbf_events(url, signal, tz, now)
+	default: (url, signal, tz, now) => ns_gbf_officialEvents(url, signal, tz, now),
+	"gbf-wiki-event": (url, signal, tz, now) => ns_gbf_events(url, signal, tz, now)
 });
 
 

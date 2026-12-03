@@ -2407,16 +2407,24 @@ export default async function runBatch2() {
 			!!gbf && gbf.url === "" && gbf.source == null, gbf && JSON.stringify({ url: gbf.url, source: gbf.source }));
 		check("kancolle 卡池侧未配置（url = \"\" 且不写 source）",
 			!!kc && kc.url === "" && kc.source == null, kc && JSON.stringify({ url: kc.url, source: kc.source }));
-		// 活动侧 = 源站单页；标签逐字
-		check("gbf eventUrl = gbf-wiki 的「イベント/開催予定・開催中」",
-			!!gbf && gbf.eventUrl === GF.GBF_EVENTS_URL && /^https:\/\/gbf-wiki\.com\/\?/.test(String(gbf.eventUrl)), gbf && String(gbf.eventUrl));
+		// 活动侧默认 = 官方月度前瞻（Kuroco 列表接口）；旧 wiki 源降为手动备选
+		check("gbf eventUrl = 官方月度前瞻的列表接口（granbluefantasy.com/rcms-api）",
+			!!gbf && gbf.eventUrl === GF.GBF_OFFICIAL_URL && /^https:\/\/granbluefantasy\.com\/rcms-api\/1\/news\?/.test(String(gbf.eventUrl)), gbf && String(gbf.eventUrl));
 		check("kancolle eventUrl = wikiwiki 的「期間限定出撃」",
 			!!kc && kc.eventUrl === KC.KANCOLLE_EVENTS_URL && /^https:\/\/wikiwiki\.jp\/kancolle\//.test(String(kc.eventUrl)), kc && String(kc.eventUrl));
-		check("gbf 活动来源标签逐字 = wiki 活动一览（gbf-wiki）",
-			!!gbf && gbf.eventSource === "wiki 活动一览（gbf-wiki）", gbf && String(gbf.eventSource));
+		check("gbf 活动来源标签逐字 = これからの『グランブルーファンタジー』（官方系列名）",
+			!!gbf && gbf.eventSource === "これからの『グランブルーファンタジー』", gbf && String(gbf.eventSource));
 		check("kancolle 活动来源标签逐字 = wiki 活动一览（wikiwiki）",
 			!!kc && kc.eventSource === "wiki 活动一览（wikiwiki）", kc && String(kc.eventSource));
-		check("gbf 标签与常量同源", GF.GBF_SOURCE_LABEL === (gbf && gbf.eventSource), GF.GBF_SOURCE_LABEL);
+		check("gbf 标签与常量同源", GF.GBF_OFFICIAL_SOURCE_LABEL === (gbf && gbf.eventSource), GF.GBF_OFFICIAL_SOURCE_LABEL);
+		// 旧 wiki 源保留为手动备选（2026-12-03 起；标签/URL 逐字，抓取器键独立）
+		const gbfAlt = (gbf && gbf.eventAltSources && gbf.eventAltSources[0]) || null;
+		check("gbf 旧 wiki 活动源保留为 1 条 eventAltSources（标签逐字 wiki 活动一览（gbf-wiki））",
+			!!gbfAlt && gbfAlt.label === GF.GBF_SOURCE_LABEL && gbfAlt.label === "wiki 活动一览（gbf-wiki）", gbfAlt && gbfAlt.label);
+		check("gbf 备选源 url = gbf-wiki 的「イベント/開催予定・開催中」",
+			!!gbfAlt && gbfAlt.url === GF.GBF_EVENTS_URL && /^https:\/\/gbf-wiki\.com\/\?/.test(String(gbfAlt.url)), gbfAlt && String(gbfAlt.url));
+		check("gbf 备选源抓取器键 = gbf-wiki-event（与默认源分开）",
+			!!gbfAlt && gbfAlt.fetcher === "gbf-wiki-event" && typeof T.EVENT_FETCHERS.gbf["gbf-wiki-event"] === "function", gbfAlt && String(gbfAlt.fetcher));
 		check("kancolle 标签与常量同源", KC.KANCOLLE_SOURCE_LABEL === (kc && kc.eventSource), KC.KANCOLLE_SOURCE_LABEL);
 		check("gbf 活动抓取器已登记（EVENT_FETCHERS.gbf.default）",
 			typeof (T.EVENT_FETCHERS.gbf && T.EVENT_FETCHERS.gbf.default) === "function");
@@ -2483,14 +2491,15 @@ export default async function runBatch2() {
 	}
 
 	{
-		section("2026-11-15 第三批③：碧蓝幻想 —— 抓取器（单页 1 请求 / 按 URL 缓存 24h / 走代理）");
+		section("2026-11-15 第三批③：碧蓝幻想 —— 旧 wiki 备选源抓取器（1 请求 / 按 URL 缓存 24h / 走代理）");
 		const GF = T.parsers.gbf;
 		const NOW = Date.parse("2026-11-15T12:00:00+09:00");
+		// 2026-12-03 起旧 wiki 源降为 `eventAltSources`：抓取器键 = `gbf-wiki-event`（默认源已换成官方前瞻）
+		const wikiFetch = e0 => e0.__test.EVENT_FETCHERS.gbf["gbf-wiki-event"];
 		const sink = [];
 		GF.gbfResetCache();
 		const e = engineAt(NOW, sink);
-		const s = e.__test.SOURCES.find((x) => x.id === "gbf");
-		const p = await e.__test.EVENT_FETCHERS.gbf.default(s.eventUrl, undefined, s.tz);
+		const p = await wikiFetch(e)(GF.GBF_EVENTS_URL, undefined, GF.GBF_TZ);
 		check("在期活动 = 十天衆戦記", !!p && p.event === "十天衆戦記", p && p.event);
 		check("活动档期文本 = 11-13 17:00 ~ 11-20 16:59", !!p && p.eventDates === "11-13 17:00 ~ 11-20 16:59", p && p.eventDates);
 		check("活动档期原文保留源站写法", !!p && p.eventDatesRaw === "2026/11/13 17:00～2026/11/20 16:59", p && p.eventDatesRaw);
@@ -2501,7 +2510,7 @@ export default async function runBatch2() {
 		check("走宿主代理（源站无 ACAO）且目标就是 gbf-wiki.com",
 			sink.length === 1 && sink[0].via === "proxy" && /^https:\/\/gbf-wiki\.com\//.test(sink[0].url), sink[0] && sink[0].url);
 		// 缓存：同一 now 再调一次不再发请求
-		const p2 = await e.__test.EVENT_FETCHERS.gbf.default(s.eventUrl, undefined, s.tz);
+		const p2 = await wikiFetch(e)(GF.GBF_EVENTS_URL, undefined, GF.GBF_TZ);
 		check("缓存命中（同一 now 再取一次：请求数仍是 1）", sink.length === 1, String(sink.length));
 		check("缓存命中后载荷逐字相同", JSON.stringify(p2) === JSON.stringify(p), JSON.stringify(p2).slice(0, 80));
 		// 换 now 看档期切换（每次复位缓存，避免跨引擎命中上一轮的 at）
@@ -2509,8 +2518,7 @@ export default async function runBatch2() {
 			GF.gbfResetCache();
 			const sk = [];
 			const en = engineAt(Date.parse(iso), sk);
-			const so = en.__test.SOURCES.find((x) => x.id === "gbf");
-			return en.__test.EVENT_FETCHERS.gbf.default(so.eventUrl, undefined, so.tz);
+			return wikiFetch(en)(GF.GBF_EVENTS_URL, undefined, GF.GBF_TZ);
 		};
 		const p3 = await at("2026-11-22T12:00:00+09:00");
 		check("2026-11-22 ⇒ 決戦！星の古戦場（今後の予定表の行が当期になる）",
@@ -2525,17 +2533,167 @@ export default async function runBatch2() {
 		// `{}` ⇒ 抛错（经抓取器）
 		GF.gbfResetCache();
 		const e2 = engineAt(NOW, [], null, { override: () => "{}" });
-		const s2 = e2.__test.SOURCES.find((x) => x.id === "gbf");
 		let err = null;
-		try { await e2.__test.EVENT_FETCHERS.gbf.default(s2.eventUrl, undefined, s2.tz); } catch (e3) { err = e3; }
+		try { await wikiFetch(e2)(GF.GBF_EVENTS_URL, undefined, GF.GBF_TZ); } catch (e3) { err = e3; }
 		check("反证：源站回 `{}` ⇒ 抓取器抛 `gbf-events-changed:no-table`",
 			!!err && /gbf-events-changed:no-table/.test(err.message), err && err.message);
 		// 抹掉档期 ⇒ null（不抛）
 		GF.gbfResetCache();
 		const e3 = engineAt(NOW, [], null, { override: () => fixtureBody(GF.GBF_EVENTS_URL).replace(/\d{4}\/\d{1,2}\/\d{1,2}/g, "") });
-		const s3 = e3.__test.SOURCES.find((x) => x.id === "gbf");
-		const p6 = await e3.__test.EVENT_FETCHERS.gbf.default(s3.eventUrl, undefined, s3.tz);
+		const p6 = await wikiFetch(e3)(GF.GBF_EVENTS_URL, undefined, GF.GBF_TZ);
 		check("反证：档期全被抹掉 ⇒ 活动侧 null（不抛错、不算失败）", p6 === null, JSON.stringify(p6));
+	}
+
+	{
+		// ═══════════════ 2026-12-03：碧蓝幻想活动默认源换成官方月度前瞻「これからの『グランブルーファンタジー』」═══════════════
+		// 源站是 SvelteKit SPA（文章页只有应用壳）⇒ 抓它自己的 Kuroco CMS 列表接口：
+		//   `GET https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=1&_lang=ja`
+		// 一次响应 = 最近 20 条新闻，**每条内联完整正文 HTML（`content`）**；「これからの…」各月号就在其中
+		// ⇒ 一次请求同时拿到当月号 + 上一月号（凑不齐两期时补抓 pageID=2，请求预算 ≤3）。
+		// 真夹具：
+		//   · `gbf-official-news-202612` = 上述 page 1 的真抓（2026-12-03T19:46+08），裁剪时只留
+		//     12月号（题 id 9792）+ 11月号（9783）两条 —— 其余字段与 errors/messages/pageInfo 逐字未改；
+		//   · `gbf-official-news-page2-202609` = 同一接口 pageID=2 的真抓（同日），裁剪只留 9月号（9756），
+		//     用来钉「page 1 凑不齐两期 ⇒ 补抓第 2 页」这条路径。
+		section("2026-12-03 第三批⑤：碧蓝幻想 —— 官方月度前瞻（列表 JSON / 正文抽档期 / 两期合并）");
+		const GF = T.parsers.gbf;
+		const NEWS = GF.GBF_OFFICIAL_URL;
+		const raw = fixtureBody(NEWS);
+		const issues = GF.gbfOfficialIssuesOf(raw);
+		check("列表 JSON 认出两期月号：2026年12月号 / 2026年11月号（从新到旧）",
+			issues.length === 2 && issues[0].year === 2026 && issues[0].month === 12 && issues[1].year === 2026 && issues[1].month === 11,
+			JSON.stringify(issues.map((x) => x.subject)));
+		check("月号条目带 topics_id / ymd / 非空正文（列表接口内联 `content`）",
+			issues.every((x) => /^\d+$/.test(x.topicsId) && /^\d{4}-\d{2}-\d{2}$/.test(x.ymd) && x.content.length > 1000),
+			JSON.stringify(issues.map((x) => [x.topicsId, x.ymd, x.content.length])));
+		// 12月号：三条带「開催期間」的活动（四象降臨 / レリキア・ディ・リナシタ / 神滅戦）
+		const dec = GF.gbfOfficialItemsOf(issues[0].content, issues[0], GF.GBF_TZ);
+		const decWant = [
+			["四象降臨", Date.UTC(2026, 11, 7, 8, 0), Date.UTC(2026, 11, 14, 7, 59), "12/7（月）17:00 ～ 12/14（月）16:59", "12-07 17:00 ~ 12-14 16:59"],
+			["レリキア・ディ・リナシタ", Date.UTC(2026, 11, 15, 8, 0), Date.UTC(2026, 11, 22, 7, 59), "12/15（火）17:00 ～ 12/22（火）16:59", "12-15 17:00 ~ 12-22 16:59"],
+			["神滅戦", Date.UTC(2026, 11, 22, 8, 0), Date.UTC(2026, 11, 29, 9, 59), "12/22（火）17:00 ～ 12/29（火）18:59", "12-22 17:00 ~ 12-29 18:59"]
+		];
+		check("12月号解析出 3 条带档期的事件（无「開催期間」的 年年歳歳 等不产出）",
+			dec.length === 3, JSON.stringify(dec.map((x) => x.event)));
+		decWant.forEach(([name, st, en, rawTxt, disp], i) => {
+			const it = dec[i];
+			check(`12月号第 ${i + 1} 条名称 = ${name}`, !!it && it.event === name, it && it.event);
+			check(`12月号第 ${i + 1} 条 startTs（12月号墙钟 → 绝对毫秒）`, !!it && it.startTs === st, it && new Date(it.startTs).toISOString());
+			check(`12月号第 ${i + 1} 条 endTs`, !!it && it.endTs === en, it && String(it.endTs));
+			check(`12月号第 ${i + 1} 条 raw 保留源站原文（不换算）`, !!it && it.raw === rawTxt, it && it.raw);
+			check(`12月号第 ${i + 1} 条 display`, !!it && it.display === disp, it && it.display);
+		});
+		check("名字里的引号「」被剥掉（不出 `イベント「四象降臨」開催` 这种整段标题）",
+			dec.every((x) => !/イベント|開催|「|」/.test(x.event)), JSON.stringify(dec.map((x) => x.event)));
+		// 11月号：只有 神滅戦 一条带「開催期間」
+		const nov = GF.gbfOfficialItemsOf(issues[1].content, issues[1], GF.GBF_TZ);
+		check("11月号解析出 1 条带档期的事件（神滅戦）",
+			nov.length === 1 && nov[0].event === "神滅戦", JSON.stringify(nov.map((x) => [x.event, x.raw])));
+		check("11月号 神滅戦 档期 = 11/6 17:00 ～ 11/13 16:59（JST）",
+			nov.length === 1 && nov[0].startTs === Date.UTC(2026, 10, 6, 8, 0) && nov[0].endTs === Date.UTC(2026, 10, 13, 7, 59),
+			nov[0] && new Date(nov[0].startTs).toISOString());
+		// 年份就近推定（月号不带年份）
+		check("跨年推定：12月号里的 `1/5` ⇒ 次年（2027-01-05）",
+			GF.gbfOfficialPointOf(1, 5, 5, 0, GF.gbfOfficialAnchorTsOf(issues[0], GF.GBF_TZ), GF.GBF_TZ) === Date.UTC(2027, 0, 4, 20, 0),
+			String(GF.gbfOfficialPointOf(1, 5, 5, 0, GF.gbfOfficialAnchorTsOf(issues[0], GF.GBF_TZ), GF.GBF_TZ)));
+		check("同月推定：12月号里的 `12/7` ⇒ 2026-12-07",
+			GF.gbfOfficialPointOf(12, 7, 17, 0, GF.gbfOfficialAnchorTsOf(issues[0], GF.GBF_TZ), GF.GBF_TZ) === Date.UTC(2026, 11, 7, 8, 0),
+			String(GF.gbfOfficialPointOf(12, 7, 17, 0, GF.gbfOfficialAnchorTsOf(issues[0], GF.GBF_TZ), GF.GBF_TZ)));
+		check("超出 ±45 天推不出年份 ⇒ null（不猜）",
+			GF.gbfOfficialPointOf(6, 7, 17, 0, GF.gbfOfficialAnchorTsOf(issues[0], GF.GBF_TZ), GF.GBF_TZ) === null,
+			String(GF.gbfOfficialPointOf(6, 7, 17, 0, GF.gbfOfficialAnchorTsOf(issues[0], GF.GBF_TZ), GF.GBF_TZ)));
+		// 结构异常 ⇒ 抛结构化错误（抓取失败 ≠ 未公布）
+		const toss = (fn) => { try { fn(); return null; } catch (e) { return e; } };
+		const eBad = toss(() => GF.gbfOfficialIssuesOf("{"));
+		check("反证：列表 JSON 坏了 ⇒ 抛 `gbf-events-changed:bad-json`",
+			!!eBad && /gbf-events-changed:bad-json/.test(eBad.message), eBad && eBad.message);
+		const eNoList = toss(() => GF.gbfOfficialIssuesOf("{}"));
+		check("反证：没有 `list` ⇒ 抛 `gbf-events-changed:no-list`",
+			!!eNoList && /gbf-events-changed:no-list/.test(eNoList.message), eNoList && eNoList.message);
+		const eNoIssue = toss(() => GF.gbfOfficialIssuesOf(JSON.stringify({ errors: [], list: [{ subject: "别的东西", content: "<p>x</p>" }] })));
+		check("反证：一条「これからの…」月号都没有 ⇒ 抛 `gbf-events-changed:no-issue`",
+			!!eNoIssue && /gbf-events-changed:no-issue/.test(eNoIssue.message), eNoIssue && eNoIssue.message);
+		const eNoContent = toss(() => GF.gbfOfficialIssuesOf(JSON.stringify({ list: [{ subject: "これからの『グランブルーファンタジー』2026年12月号", ymd: "2026-12-01", content: "" }] })));
+		check("反证：月号正文是空串 ⇒ 抛 `gbf-events-changed:no-content`",
+			!!eNoContent && /gbf-events-changed:no-content/.test(eNoContent.message), eNoContent && eNoContent.message);
+		const eNoSection = toss(() => GF.gbfOfficialItemsOf("<p>no headings</p>", issues[0], GF.GBF_TZ));
+		check("反证：月号正文一条 `<h1>` 都没有 ⇒ 抛 `gbf-events-changed:no-section`",
+			!!eNoSection && /gbf-events-changed:no-section/.test(eNoSection.message), eNoSection && eNoSection.message);
+		// 反向守卫：改夹具里的档期 ⇒ 断言必须变红
+		const tampered = issues[0].content.replace("12/7（月）17:00 ～ 12/14（月）16:59", "12/8（火）17:00 ～ 12/15（火）16:59");
+		const decTampered = GF.gbfOfficialItemsOf(tampered, issues[0], GF.GBF_TZ);
+		check("反向守卫：把 12月号夹具里的四象降臨改为 12/8～12/15 ⇒ 第 1 条 startTs 必须变化",
+			!!decTampered[0] && decTampered[0].startTs === Date.UTC(2026, 11, 8, 8, 0) && decTampered[0].startTs !== decWant[0][1],
+			decTampered[0] && new Date(decTampered[0].startTs).toISOString());
+		// 抹掉 `開催期間` 小节 ⇒ 该期一条都不产出（不抛错）
+		const noWindows = GF.gbfOfficialItemsOf(issues[0].content.replace(/開催期間/g, "xx"), issues[0], GF.GBF_TZ);
+		check("反证：把「開催期間」小标题全抹掉 ⇒ 该期 0 条（不抛错）", noWindows.length === 0, String(noWindows.length));
+	}
+
+	{
+		// ═══════════════ 2026-12-03：官方前瞻抓取器（请求预算 ≤3 / 两期合并 / 补抓 page 2 / 走代理）═══════════════
+		section("2026-12-03 第三批⑥：碧蓝幻想 —— 官方前瞻抓取器（1~2 请求 / 两期合一 / 24h 缓存）");
+		const GF = T.parsers.gbf;
+		const NEWS = GF.GBF_OFFICIAL_URL;
+		// 12/10 12:00 JST ⇒ 四象降臨（12/7 17:00 ～ 12/14 16:59）在期
+		const NOW = Date.parse("2026-12-10T12:00:00+09:00");
+		const sink = [];
+		GF.gbfResetCache();
+		const e = engineAt(NOW, sink);
+		const s = e.__test.SOURCES.find((x) => x.id === "gbf");
+		const p = await e.__test.EVENT_FETCHERS.gbf.default(s.eventUrl, undefined, s.tz);
+		check("在期活动 = 四象降臨", !!p && p.event === "四象降臨", p && p.event);
+		check("活动档期文本 = 12-07 17:00 ~ 12-14 16:59", !!p && p.eventDates === "12-07 17:00 ~ 12-14 16:59", p && p.eventDates);
+		check("活动档期原文 = 12/7（月）17:00 ～ 12/14（月）16:59", !!p && p.eventDatesRaw === "12/7（月）17:00 ～ 12/14（月）16:59", p && p.eventDatesRaw);
+		check("数据数组 events[] 只含覆盖当期的 1 条（今后 2 条不冒充在期）",
+			!!p && Array.isArray(p.events) && p.events.length === 1, p && (p.events || []).length);
+		assertHoverConvention("gbf 官方前瞻活动悬停", p && p.eventHover);
+		check("请求 1 次（page 1 里已有两期月号，不补抓 page 2）", sink.length === 1, JSON.stringify(sink.map((x) => x.via)));
+		check("走宿主代理（源站无 ACAO）且目标 = granbluefantasy.com 的 rcms-api",
+			sink.length === 1 && sink[0].via === "proxy" && /^https:\/\/granbluefantasy\.com\/rcms-api\/1\/news\?/.test(sink[0].url), sink[0] && sink[0].url);
+		check("请求预算 ≤3 次/轮", sink.length <= 3, String(sink.length));
+		// 缓存：同一 now 再调一次不再发请求
+		const p2 = await e.__test.EVENT_FETCHERS.gbf.default(s.eventUrl, undefined, s.tz);
+		check("缓存命中（同一 now 再取一次：请求数仍是 1）", sink.length === 1, String(sink.length));
+		check("缓存命中后载荷逐字相同", JSON.stringify(p2) === JSON.stringify(p), JSON.stringify(p2).slice(0, 80));
+		// 换 now 看档期切换：12/18 ⇒ レリキア・ディ・リナシタ；1/2 ⇒ 两期都没覆盖 ⇒ null
+		const at = async (iso) => {
+			GF.gbfResetCache();
+			const sk = [];
+			const en = engineAt(Date.parse(iso), sk);
+			const so = en.__test.SOURCES.find((x) => x.id === "gbf");
+			return en.__test.EVENT_FETCHERS.gbf.default(so.eventUrl, undefined, so.tz);
+		};
+		const p3 = await at("2026-12-18T12:00:00+09:00");
+		check("2026-12-18 ⇒ レリキア・ディ・リナシタ（上一期月号/跨月合并后仍能选当期）",
+			!!p3 && p3.event === "レリキア・ディ・リナシタ" && p3.eventDates === "12-15 17:00 ~ 12-22 16:59",
+			p3 && (p3.event + " / " + p3.eventDates));
+		const p4 = await at("2027-01-02T12:00:00+09:00");
+		check("2027-01-02 ⇒ 两期月号都没有覆盖当期 ⇒ null（不是抛错）", p4 === null, JSON.stringify(p4));
+		// 补抓 page 2：把 page 1 的 11月号条目抹掉 ⇒ 只剩 1 期 ⇒ 第 2 次请求打 pageID=2
+		GF.gbfResetCache();
+		const sk2 = [];
+		const e2 = engineAt(NOW, sk2, null, {
+			override: (url) => {
+				if (!/pageID=1/.test(url)) return null;
+				const j = JSON.parse(fixtureBody(NEWS));
+				j.list = j.list.filter((x) => !/2026年11月号/.test(String(x.subject)));
+				return JSON.stringify(j);
+			}
+		});
+		const p5 = await e2.__test.EVENT_FETCHERS.gbf.default(GF.GBF_OFFICIAL_URL, undefined, GF.GBF_TZ);
+		check("page 1 只剩 1 期月号 ⇒ 补抓 page 2（共 2 次请求，仍 ≤3）", sk2.length === 2, JSON.stringify(sk2.map((x) => x.url)));
+		check("第 2 次请求 = 同接口 pageID=2",
+			sk2.length === 2 && /pageID=2/.test(sk2[1].url), sk2[1] && sk2[1].url);
+		check("补抓后仍能选当期（page 2 的 9月号不覆盖 12 月 ⇒ 结果与只取 page 1 一致）",
+			!!p5 && p5.event === "四象降臨", p5 && p5.event);
+		// 结构异常经抓取器 ⇒ 抛；不是 null
+		GF.gbfResetCache();
+		const e3 = engineAt(NOW, [], null, { override: () => "{}" });
+		let err = null;
+		try { await e3.__test.EVENT_FETCHERS.gbf.default(GF.GBF_OFFICIAL_URL, undefined, GF.GBF_TZ); } catch (e4) { err = e4; }
+		check("反证：接口回 `{}` ⇒ 抓取器抛 `gbf-events-changed:no-list`（不静默降级）",
+			!!err && /gbf-events-changed:no-list/.test(err.message), err && err.message);
 	}
 
 	{

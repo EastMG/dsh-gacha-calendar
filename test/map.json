@@ -429,5 +429,7 @@
   "https://yys.163.com/news/update/20261201/23024_1321713.html": "yys-update-detail-20261201/response.txt",
   "https://yys.163.com/news/update/20261124/23024_1320575.html": "yys-update-detail-20261124/response.txt",
   "https://yys.163.com/news/update/20261117/23024_1319827.html": "yys-update-detail-20261117/response.txt",
-  "https://melonpapapapa-n.com/imas_ml_202612/": "imas-millisita-202612/response.txt"
+  "https://melonpapapapa-n.com/imas_ml_202612/": "imas-millisita-202612/response.txt",
+  "https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=1&_lang=ja": "gbf-official-news-202612/response.txt",
+  "https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=2&_lang=ja": "gbf-official-news-page2-202609/response.txt"
 }

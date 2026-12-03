@@ -247,12 +247,18 @@ const PROXY_ALLOW_HOSTS = [
 	// ⚠️ 与 `www.princessconnect.so-net.tw` 上的静态资源（`/images/*`、`/uploads/*` 公告配图）
 	//   同域，但那些是图片、插件不抓；这里登记的是页面本体。
 	"www.princessconnect.so-net.tw",
-	// 碧蓝幻想（gbf，2026-11-15 接入，**只接活动侧**）—— gbf-wiki.com 的「イベント/開催予定・開催中」
-	// （PukiWiki 1.5.2 服务端渲染 HTML，166 KB）。实测（2026-11-15）：
-	// 200 / `content-type: text/html; charset=UTF-8` / **完全没有 `Access-Control-Allow-Origin`**
-	// （带 `Origin: dsh-app://dsh` 再测一遍也是空）⇒ 浏览器直连必被 CORS 拦，必须走宿主代理。
-	// ⚠️ 官方 `game.granbluefantasy.jp` 未登录下 `rest/*` 全部回落 SPA 壳（无公开 JSON，见
-	//    `src/client/30-game-batch3.js` 文件头 ①），所以这里登记的**不是**官网页，是社区攻略 wiki。
+	// 碧蓝幻想（gbf，2026-11-15 接入，**只接活动侧**）
+	// ① 官方月度前瞻（2026-12-03 起为默认活动源）：`https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=1&_lang=ja`
+	//    （Cygames 官网的 Kuroco CMS 列表 JSON，每条新闻内联完整正文 HTML）。实测（2026-12-03）：
+	//    200 / `application/json;charset=UTF-8` / gzip 104 KB / `x-rcms-api-id: 1` /
+	//    **完全没有 `Access-Control-Allow-Origin`**（带 `Origin: dsh-app://dsh` 再测一遍也是空）
+	//    ⇒ 浏览器直连必被 CORS 拦，必须走宿主代理。
+	// ② 旧活动源（现为 `eventAltSources` 手动备选）：`gbf-wiki.com` 的「イベント/開催予定・開催中」
+	//    （PukiWiki 1.5.2 服务端渲染 HTML，166 KB）。实测（2026-11-15）：
+	//    200 / `content-type: text/html; charset=UTF-8` / **完全没有 `Access-Control-Allow-Origin`**
+	//    （带 `Origin: dsh-app://dsh` 再测一遍也是空）⇒ 浏览器直连必被 CORS 拦，必须走宿主代理。
+	//    ⚠️ 2026-12-03 复核：该站全站被 WAF 挑战页顶掉（200 + ~12 KB JS「One moment, please...」）。
+	"granbluefantasy.com",
 	"gbf-wiki.com",
 	// 舰队Collection（kancolle，2026-11-15 接入，**只接活动侧**）—— wikiwiki.jp 的「期間限定出撃」
 	// （服务端渲染 HTML，445 KB，历年大型活动档案）。实测（2026-11-15）：

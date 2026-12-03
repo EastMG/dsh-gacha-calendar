@@ -1068,18 +1068,37 @@
 			//      `{}` ⇒ 抛 `gbf-events-changed:no-table`、抹掉档期 ⇒ null；
 			// kancolle：44 个 `anchor_super` 段位取活动名（去期次后缀）、`期間限定！【起～止】` 只写日期 ⇒
 			//      00:00 / 23:59、`{}` ⇒ 抛 `kancolle-events-changed:no-sections`、抹掉档期 ⇒ null。
+			// 2026-12-03：活动侧默认源换成官方月度前瞻（Kuroco 列表 JSON），旧 wiki 源降为
+			// `eventAltSources`（抓取器键 `gbf-wiki-event`）。导出两层都留着：
+			// 官方：列表 JSON → 月号（subject 认「これからの『グランブルーファンタジー』YYYY年M月号」）、
+			//      月号正文 → 条目（`<h1>イベント「…」開催` + `<h4>開催期間</h4>`；`M/D（曜）HH:MM ～ …`
+			//      按发布日就近推定年份）+ 翻页 URL 拼接 + 抓取器；
+			// 旧 wiki：两张表（現在開催中 / 今後の予定）都认、占位名补前缀、`2027/01/15 ～` 只有起点 ⇒ endTs=null、
+			//      `{}` ⇒ 抛 `gbf-events-changed:no-table`、抹掉档期 ⇒ null。
 			"gbf": {
 				GBF_CACHE_TTL_MS: ns_gbf_CACHE_TTL_MS,
 				GBF_DATE_HEAD: ns_gbf_DATE_HEAD,
 				GBF_EVENTS_URL: ns_gbf_EVENTS_URL,
 				GBF_ICON: ns_gbf_ICON,
+				GBF_ISSUE_SUBJECT_RE: ns_gbf_ISSUE_SUBJECT_RE,
+				GBF_OFFICIAL_PAGE2_URL: ns_gbf_OFFICIAL_PAGE2_URL,
+				GBF_OFFICIAL_SOURCE_LABEL: ns_gbf_OFFICIAL_SOURCE_LABEL,
+				GBF_OFFICIAL_URL: ns_gbf_OFFICIAL_URL,
+				GBF_OFFICIAL_WINDOW_RE: ns_gbf_OFFICIAL_WINDOW_RE,
 				GBF_PLACEHOLDER_RE: ns_gbf_PLACEHOLDER_RE,
 				GBF_RANGE_RE: ns_gbf_RANGE_RE,
 				GBF_SOURCE_LABEL: ns_gbf_SOURCE_LABEL,
 				GBF_TZ: ns_gbf_TZ,
 				eventsGbf: ns_gbf_events,
+				eventsGbfOfficial: ns_gbf_officialEvents,
 				gbfCellText: ns_gbf_cellText,
 				gbfItemsOf: ns_gbf_itemsOf,
+				gbfOfficialAnchorTsOf: ns_gbf_officialAnchorTsOf,
+				gbfOfficialIssuesOf: ns_gbf_officialIssuesOf,
+				gbfOfficialItemsOf: ns_gbf_officialItemsOf,
+				gbfOfficialPageUrl: ns_gbf_officialPageUrl,
+				gbfOfficialPointOf: ns_gbf_officialPointOf,
+				gbfOfficialWindowOf: ns_gbf_officialWindowOf,
 				gbfResetCache: ns_gbf_resetCache,
 				gbfTablesOf: ns_gbf_tablesOf,
 				gbfWindowOf: ns_gbf_windowOf

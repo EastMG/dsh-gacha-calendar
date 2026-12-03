@@ -1,0 +1,6 @@
+{
+  "url": "https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=2&_lang=ja",
+  "status": 200,
+  "capturedAt": "2026-12-03T20:00:00+08:00",
+  "trim": "真实响应裁剪：list[] 只保留「これからの『グランブルーファンタジー』」月号条目（其余字段逐字未改；errors/messages/pageInfo 原样保留）"
+}
