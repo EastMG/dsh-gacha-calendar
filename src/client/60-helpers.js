@@ -1186,17 +1186,26 @@
 		//   ① **侧栏按钮文字**可自定义（默认「二游日历」）。只改**按钮**那一处 —— 面板内标题、
 		//      设置页标题、宿主槽位 label（tooltip）都仍是 SETTINGS_SECTION_LABEL，不受这个键影响；
 		//   ② 轮播每一行改成**格式模板**（像 PixPin「保存变量」那样）：一组 `%变量%` + 一个输入框，
-		//      不再给一堆预设按钮。默认模板 "%name% · %status%" 的输出与旧版逐字相同；
-		//   ③ 正则替换降为「高级（可选）」：在模板展开之后按顺序作用于**整行**，默认空 = 不替换。
+		//      不再给一堆预设按钮。默认模板 "%Name% · %Status%" 的输出与旧版逐字相同
+		//      （2026-12-04 起默认值改用 CamelCase 规范写法；老写法 %name% 仍可解析）；
+		//   ③ 正则替换降为「高级（可选）」：在模板展开之后按顺序作用于**整行**，默认空 = 不替换；
+		//   ④ 2026-12-04 凌晨用户反馈：变量名改 **CamelCase**（%Name% / %Status% …；解析仍
+		//      **大小写不敏感**，老写法 %name% 仍可用）、替换串里也能写 `%变量%`（同一套修饰符，
+		//      先按该格变量展开再做 replace）、变量说明默认折叠 + 实时预览、失焦不再先清草稿
+		//      （输入框瞬间弹回旧值 = 用户说的「卡一下」，见 84-settings-page.js 的 commit 注释）。
 		// 配置：
 		//   · buttonTitle  —— 字符串；空 / 全空白 / 非字符串 ⇒ 回落到 DEFAULT_SETTINGS.buttonTitle；
 		//   · tickerFormat —— 格式模板字符串；trim / 空 ⇒ 默认 / 超长截断 200 码点（见 tickerFormatOf）；
 		//   · tickerRules  —— JSON 字符串 `[{ "find": "…", "replace": "…" }]`，默认 ""（不替换）。
 		// 本区全是纯函数（零宿主依赖）：设置页 / 面板渲染 / 测试共用这一处，**不许**再抄第二份。
-		// ⚠️ 变量替换**大小写敏感**、未知变量原样保留；修饰符 `%name%#8`（前 8 码点）/
-		//    `%name%!`（去掉末尾括号内容与标点）。
+		// ⚠️ 变量名**大小写不敏感**（规范写法 CamelCase、展示一律用大写形式；2026-12-04 用户反馈
+		//    「变量内的单词首字母要大写」，老写法 %name% 仍可用）、未知变量原样保留；
+		//    修饰符 `%Name%#8`（前 8 码点）/ `%Name%!`（去掉末尾括号内容与标点）。
 		// ⚠️ 正则一律 `new RegExp(find, "g")`（全局替换）。替换串是 JS 的 replace 语义，
 		//    所以 `$1` / `$2` 这类反向引用可用（如「名称与状态对调」）。
+		// ⚠️ 2026-12-04：**替换串里也能写 `%变量%`**（同一套 `#N` / `!` 修饰符）—— 先按这一格的
+		//    变量展开，再做 `String.replace`，`$1` 等反向引用照旧可用。例：find `^(.+) · (.+)$`、
+		//    replace `%Status% · %Name%`（= 把名称与状态对调，且大小写不敏感）。
 		// ⚠️ 用户手写正则有可能写坏（少个括号）或触发极端回溯：**解析时**丢弃编译不过的条目，
 		//    **应用时**单条抛错就跳过该条（不影响其它规则、更不能让侧栏按钮整个渲染不出来）。
 
@@ -1257,7 +1266,10 @@
 
 		// 按顺序把规则应用到一行文本上：每条都 `new RegExp(find, "g")` 全局替换一次。
 		// 返回新字符串（不改入参）；空规则 / 脏输入原样返回。单条规则抛错（极端正则）⇒ 跳过该条。
-		function tickerRuleApplyOf(text, rules) {
+		// 第 3 参 vars = 这一格的变量表（可选）：给了就先按**同一套变量 / 修饰符**展开 replace，
+		// 再做替换 —— 例：find `^(.+) · (.+)$`、replace `%Status% · %Name%`。
+		// `$1` 等 JS 反向引用不受影响（变量展开不碰 `$`）；未知变量在替换串里原样保留。
+		function tickerRuleApplyOf(text, rules, vars) {
 			const src = typeof text === "string" ? text : (text == null ? "" : String(text));
 			if (!Array.isArray(rules) || rules.length === 0) return src;
 			let out = src;
@@ -1267,7 +1279,7 @@
 				const replace = typeof rule.replace === "string" ? rule.replace : "";
 				if (!find) continue;
 				try {
-					out = out.replace(new RegExp(find, "g"), replace);
+					out = out.replace(new RegExp(find, "g"), tickerFormatExpandOf(replace, vars));
 				} catch {
 					// 单条规则坏了就跳过（下一轮配置修好即可），绝不让整行/整个按钮不渲染
 				}
@@ -1278,23 +1290,30 @@
 // ── 轮播格式模板（2026-12-03 晚，用户定）────────────────────────────────────
 		// 语义 = PixPin「保存变量」那种对话框：一个格式输入框 + 一组只读的变量说明，
 		// 不再给一堆预设按钮。模板里写 `%变量%`，渲染时展开成这一格的数据。
-		// 变量（值都是字符串；未知 / 不适用 ⇒ 空串）：
-		//   %name%       卡池/活动名称（回退链与 tickerCaptionOf 一致：title → name → gameId）
-		//   %status%     状态（「3 天」「今天开池」…，与按钮那一份逐字相同，不带「还剩」）
-		//   %statusFull% 完整状态（结束方向带「还剩」，读屏/悬停那一份）
-		//   %game%       游戏名（item.name）
-		//   %side%       「卡池」/「活动」（其它 ⇒ 空串）
-		//   %kind%       「开始」/「结束」（其它 ⇒ 空串）
-		//   %days% / %hours% / %mins%  剩余天 / 时 / 分（**数字串**；结束方向按 endTs-now 拆，
+		// 变量（值都是字符串；未知 / 不适用 ⇒ 空串；时间类一律按**本机时区**格式化）：
+		//   %Name%       卡池/活动名称（回退链与 tickerCaptionOf 一致：title → name → gameId）
+		//   %Status%     状态（「3 天」「今天开池」…，与按钮那一份逐字相同，不带「还剩」）
+		//   %StatusFull% 完整状态（结束方向带「还剩」，读屏/悬停那一份）
+		//   %Game%       游戏名（item.name）
+		//   %Side%       「卡池」/「活动」（其它 ⇒ 空串）
+		//   %Kind%       「开始」/「结束」（其它 ⇒ 空串）
+		//   %Days% / %Hours% / %Mins%  剩余天 / 时 / 分（**数字串**；结束方向按 endTs-now 拆，
 		//                开始方向与已结束 ⇒ 空串）
-		//   %remain%     剩余合计（「3天2时」「45分」；结束方向，开始方向 ⇒ 空串）
+		//   %Remain%     剩余合计（「3天2时」「45分」；结束方向，开始方向 ⇒ 空串）
+		//   %Date%       今天日期 MM-DD；%Month% / %Day% 今天的月 / 日（两位数字串）
+		//   %Weekday%    今天星期（周一 … 周日）
+		//   %Today%      这一格指向的那天相对今天（今天 / 明天 / N 天后；与 %Status% 同一口径）
+		//   %StartTime% / %EndTime%    开始 / 结束时刻 MM-DD HH:MM（item.startTs / item.endTs）
+		//   %StartClock% / %EndClock%  开始 / 结束时刻 HH:MM
 		// 修饰符（紧跟在变量后面）：
-		//   %name%#8     只保留前 8 个**码点**（不按 UTF-16 单元切，emoji / 生僻字不会被切一半）
-		//   %name%!      去掉末尾括号内容（全角（）、半角()）与末尾标点（，,。.、；;：:…~～），再 trim
-		// ⚠️ 变量名**大小写敏感**（%Name% 不是变量，原样保留）；未知变量**原样保留**，
-		//    这样用户写错一个变量时能一眼看出来，而不是被悄悄吞成空串。
+		//   %Name%#8     只保留前 8 个**码点**（不按 UTF-16 单元切，emoji / 生僻字不会被切一半）
+		//   %Name%!      去掉末尾括号内容（全角（）、半角()）与末尾标点（，,。.、；;：:…~～），再 trim
+		// ⚠️ 变量名**大小写不敏感**（%Name% / %name% / %NAME% 等价；规范展示一律用大写/CamelCase），
+		//    未知变量**原样保留** —— 用户写错一个变量时能一眼看出来，而不是被悄悄吞成空串。
 		// ⚠️ 模板是用户自由文本：没有变量的纯文本模板照原样输出（可以只写「二游日历」）。
-		const TICKER_FORMAT_DEFAULT = "%name% · %status%";
+		// 默认模板用 **CamelCase 规范写法**（2026-12-04 用户反馈：变量内单词首字母要大写；
+		// 解析大小写不敏感 ⇒ 老配置里存的 "%name% · %status%" 输出逐字相同）。
+		const TICKER_FORMAT_DEFAULT = "%Name% · %Status%";
 		// 模板长度上限（码点）：侧栏按钮那一行放不下长文，也防止配置里塞进一整篇文章。
 		const TICKER_FORMAT_MAX_CHARS = 200;
 		// `%变量%` + 可选修饰符（#N 或 !）。只认字母开头的变量名（与变量表一致），
@@ -1349,52 +1368,135 @@
 			}
 		}
 
-		// 用 vars 展开模板。替换 `%var%`（大小写敏感；未知变量连同修饰符原样保留），
+		// 两位数字补齐（日期 / 时钟片段用；不依赖 Intl —— 侧栏按钮在渲染热路径上，且
+		// Date#getMonth 等本来就按**本机时区**取值）。
+		function tickerPad2Of(n) {
+			return n < 10 ? "0" + n : String(n);
+		}
+
+		// 星期名（周日 … 周六，与 Date#getDay 的下标对齐）。
+		const TICKER_WEEKDAY_NAMES = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+		// 时间戳 → 本机时区的日期 / 时钟片段；取不到（null / 空串 / 非有限值 / ≤0）⇒ null，
+		// 调用方据此给空串（契约：取不到 ⇒ 空串，绝不编一个 1970 年的日期）。
+		function tickerClockPartsOf(ts) {
+			if (ts == null || ts === "") return null;
+			const t = Number(ts);
+			if (!Number.isFinite(t) || t <= 0) return null;
+			const d = new Date(t);
+			if (!Number.isFinite(d.getTime())) return null;
+			return {
+				month: tickerPad2Of(d.getMonth() + 1),
+				day: tickerPad2Of(d.getDate()),
+				hour: tickerPad2Of(d.getHours()),
+				minute: tickerPad2Of(d.getMinutes()),
+				weekday: TICKER_WEEKDAY_NAMES[d.getDay()]
+			};
+		}
+
+		// 变量表查找：**大小写不敏感**。先精确命中（快路径），再忽略大小写扫一遍；
+		// 都找不到 ⇒ undefined（调用方据此把 `%未知变量%` 原样保留）。
+		function tickerVarOf(vars, key) {
+			if (!vars || typeof vars !== "object") return undefined;
+			if (Object.prototype.hasOwnProperty.call(vars, key)) return vars[key];
+			const lower = key.toLowerCase();
+			for (const k of Object.keys(vars)) {
+				if (k.toLowerCase() === lower) return vars[k];
+			}
+			return undefined;
+		}
+
+		// 用 vars 展开一段文本里的 `%变量%`（大小写不敏感；未知变量连同修饰符原样保留），
+		// 再按修饰符截断 / 去尾巴。**不做**"空模板 ⇒ 默认模板"的兜底（那是 tickerFormatApplyOf 的事）——
+		// 正则替换串为空串是有意义的（= 删除）。
+		function tickerFormatExpandOf(text, vars) {
+			const src = typeof text === "string" ? text : (text == null ? "" : String(text));
+			return src.replace(TICKER_FORMAT_VAR_RE, (whole, key, mod, digits) => {
+				const raw = tickerVarOf(vars, key);
+				if (raw === undefined) return whole;   // 未知变量原样保留
+				let out = raw == null ? "" : String(raw);
+				if (mod === "!") out = tickerStripTailOf(out);
+				else if (digits !== undefined) out = Array.from(out).slice(0, Number(digits)).join("");
+				return out;
+			});
+		}
+
+		// 用 vars 展开模板。替换 `%变量%`（**大小写不敏感**；未知变量连同修饰符原样保留），
 		// 再按修饰符截断 / 去尾巴。空模板 / 非字符串 ⇒ 用 TICKER_FORMAT_DEFAULT。
 		// 纯文本模板（没有变量）也照原样输出 —— 模板是用户自由写的。
 		function tickerFormatApplyOf(template, vars) {
 			const src = typeof template === "string" ? template : "";
 			const tpl = src.trim() ? src : TICKER_FORMAT_DEFAULT;
-			const table = vars && typeof vars === "object" ? vars : {};
-			const out = tpl.replace(TICKER_FORMAT_VAR_RE, (whole, key, mod, digits) => {
-				if (!Object.prototype.hasOwnProperty.call(table, key)) return whole;   // 未知变量原样保留
-				const raw = table[key];
-				let text = raw == null ? "" : String(raw);
-				if (mod === "!") text = tickerStripTailOf(text);
-				else if (digits !== undefined) text = Array.from(text).slice(0, Number(digits)).join("");
-				return text;
-			});
+			const out = tickerFormatExpandOf(tpl, vars);
 			// 默认模板 + 状态为空时的收口：旧版 status 恒非空，这里只是防御 ——
 			// 不留下悬空的「名称 · 」（契约：默认模板下状态空 ⇒ 只输出名称）。
-			if (tpl === TICKER_FORMAT_DEFAULT && !String(table.status == null ? "" : table.status)) {
-				return String(table.name == null ? "" : table.name);
+			// 比较**大小写不敏感**：老配置存的 "%name% · %status%" 与新默认 "%Name% · %Status%"
+			// 是同一个模板（2026-12-04），两种写法都不能留悬空分隔符。
+			if (tpl.toLowerCase() === TICKER_FORMAT_DEFAULT.toLowerCase()) {
+				const status = tickerVarOf(vars, "Status");
+				if (!String(status == null ? "" : status)) {
+					const name = tickerVarOf(vars, "Name");
+					return String(name == null ? "" : name);
+				}
 			}
 			return out;
 		}
 
 		// 一条轮播条目的**变量表**（tickerFormatApplyOf 的输入）。
+		// 键一律用**规范 CamelCase**（2026-12-04 用户反馈：变量内的单词首字母要大写；
+		// 查找端大小写不敏感，所以 `%name%` 这类老模板仍然可用）。
 		// 名称 / 状态直接复用 tickerCaptionOf（按钮那一行的口径只有那一处），其余从 item 上取：
-		//   · game  = item.name（游戏名）
-		//   · side  = item.side === "gacha" ? 卡池 : item.side === "event" ? 活动 : 空
-		//   · kind  = item.kind === "start" ? 开始 : item.kind === "end" ? 结束 : 空
+		//   · Game  = item.name（游戏名）
+		//   · Side  = item.side === "gacha" ? 卡池 : item.side === "event" ? 活动 : 空
+		//   · Kind  = item.kind === "start" ? 开始 : item.kind === "end" ? 结束 : 空
 		//   · 剩余三件套 / 合计只在**结束方向**有值（开始方向按契约留空串）
+		//   · 时间类（Date / Weekday / Month / Day / Today / StartTime / EndTime / StartClock /
+		//     EndClock）一律按**本机时区**格式化；取不到时刻 ⇒ 空串。
 		function tickerFormatVarsOf(item, nowTs) {
 			const it = item || {};
 			const cap = tickerCaptionOf(it, nowTs);
 			const isStart = it.kind === "start";
 			const remain = !isStart && it.kind === "end" ? tickerRemainOf(Number(it.endTs) - Number(nowTs)) : null;
+			const nowParts = tickerClockPartsOf(nowTs);
+			const startParts = tickerClockPartsOf(it.startTs);
+			const endParts = tickerClockPartsOf(it.endTs);
+			// %Today% 取的是这一格**真正指向的那一天**（结束方向 = endTs、开始方向 = startTs），
+			// 走与 %Status% 同一个 tickerDayWord（今天 / 明天 / N 天后）。
+			const dueTs = it.kind === "end" ? it.endTs : isStart ? it.startTs : null;
+			const dueT = dueTs == null || dueTs === "" ? NaN : Number(dueTs);
+			const dueWord = Number.isFinite(dueT) && dueT > 0 ? tickerDayWord(dueT, nowTs) : "";
 			return {
-				name: cap.name,
-				status: cap.status,
-				statusFull: cap.statusFull,
-				game: typeof it.name === "string" ? it.name : "",
-				side: it.side === "gacha" ? "卡池" : it.side === "event" ? "活动" : "",
-				kind: isStart ? "开始" : it.kind === "end" ? "结束" : "",
-				days: remain ? String(remain.days) : "",
-				hours: remain ? String(remain.hours) : "",
-				mins: remain ? String(remain.mins) : "",
-				remain: remain ? tickerRemainTextOf(remain) : ""
+				Name: cap.name,
+				Status: cap.status,
+				StatusFull: cap.statusFull,
+				Game: typeof it.name === "string" ? it.name : "",
+				Side: it.side === "gacha" ? "卡池" : it.side === "event" ? "活动" : "",
+				Kind: isStart ? "开始" : it.kind === "end" ? "结束" : "",
+				Days: remain ? String(remain.days) : "",
+				Hours: remain ? String(remain.hours) : "",
+				Mins: remain ? String(remain.mins) : "",
+				Remain: remain ? tickerRemainTextOf(remain) : "",
+				Date: nowParts ? nowParts.month + "-" + nowParts.day : "",
+				Weekday: nowParts ? nowParts.weekday : "",
+				Month: nowParts ? nowParts.month : "",
+				Day: nowParts ? nowParts.day : "",
+				Today: dueWord,
+				StartTime: startParts ? startParts.month + "-" + startParts.day + " " + startParts.hour + ":" + startParts.minute : "",
+				EndTime: endParts ? endParts.month + "-" + endParts.day + " " + endParts.hour + ":" + endParts.minute : "",
+				StartClock: startParts ? startParts.hour + ":" + startParts.minute : "",
+				EndClock: endParts ? endParts.hour + ":" + endParts.minute : ""
 			};
+		}
+
+		// 设置页「实时预览」用的纯函数（2026-12-04 用户需求）：不写设置、不碰宿主、无副作用。
+		// 输入 = 正在编辑的模板（未归一也行，内部按 tickerFormatOf 归一）/ 规则数组（未清洗也行，
+		// 坏条目跳过）/ 一组变量；输出 = 展开模板、再按顺序过规则之后的**整行**。
+		// 与真实渲染同一条链（tickerFormatOf → tickerFormatApplyOf → tickerRuleApplyOf），
+		// 所以预览看到的就是按钮上会显示的，不另写一份"预览口径"。
+		function tickerFormatPreviewOf(format, rules, vars) {
+			const table = vars && typeof vars === "object" ? vars : {};
+			const text = tickerFormatApplyOf(tickerFormatOf(format), table);
+			return tickerRuleApplyOf(text, Array.isArray(rules) ? rules : [], table);
 		}
 		//#endregion
 
@@ -1488,7 +1590,8 @@
 		//   · format —— 格式模板（tickerFormat 配置过 tickerFormatOf 归一；缺省 / 脏值 ⇒ 默认模板）。
 		//     用 tickerFormatVarsOf 取这一格的变量，再 tickerFormatApplyOf 展开；
 		//   · rules  —— 可选的正则替换数组（tickerRules 经 tickerRulesParseOf 解析）。
-		//     在模板展开**之后**按顺序作用于**整行**（见 tickerRuleApplyOf）。缺省 / 非数组 ⇒ 不替换。
+		//     在模板展开**之后**按顺序作用于**整行**（见 tickerRuleApplyOf）；替换串里的
+		//     `%变量%` 也按这一格的变量表展开（2026-12-04）。缺省 / 非数组 ⇒ 不替换。
 		// 语义要点：
 		//   · **默认模板 + 无规则 ⇒ 输出与旧版（名称 + " · " + 状态）逐字相同**：对象不多出任何键，
 		//     golden 可直接钉；`text` 与这条"旧默认行"相同 ⇒ 不标记；
@@ -1505,18 +1608,21 @@
 			const ruleList = Array.isArray(o.rules) ? o.rules : [];
 			return items.filter(Boolean).map((it) => {
 				const vars = tickerFormatVarsOf(it, nowTs);
-				const text = tickerRuleApplyOf(tickerFormatApplyOf(format, vars), ruleList);
+				// 规则的第 3 参 = 这一格的变量表：替换串里的 `%变量%` 也按它展开（2026-12-04）。
+				const text = tickerRuleApplyOf(tickerFormatApplyOf(format, vars), ruleList, vars);
 				// 旧默认行（默认模板在**同一份变量**上的输出）—— 用来判定"这一格是否被改过"。
 				const baseline = tickerFormatApplyOf(TICKER_FORMAT_DEFAULT, vars);
 				const textChanged = text !== baseline;
+				// 读屏 / 悬停那一份 = 同一模板，但 %Status% 取完整句（「还剩 3 天」）；规则用同一份变量展开。
+				const ariaVars = { ...vars, Status: vars.StatusFull };
 				const slide = {
 					gameId: String(it.gameId || it.id || ""),
 					gameIcon: String(it.gameIcon || ""),
 					gameName: String(it.name || ""),
-					itemName: vars.name,
-					statusText: vars.status,
+					itemName: vars.Name,
+					statusText: vars.Status,
 					text,
-					ariaText: tickerRuleApplyOf(tickerFormatApplyOf(format, { ...vars, status: vars.statusFull }), ruleList),
+					ariaText: tickerRuleApplyOf(tickerFormatApplyOf(format, ariaVars), ruleList, ariaVars),
 					kind: String(it.kind || "")
 				};
 				if (textChanged) slide.textChanged = true;

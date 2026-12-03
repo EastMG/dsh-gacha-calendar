@@ -64,23 +64,33 @@
 
 		// ── 侧栏按钮卡片：轮播格式的变量说明（只读）────────────────────────────────
 		// 形态照 PixPin「保存变量」对话框：左边变量、右边一行说明，用户照着填上面的格式输入框。
-		// `%days%` / `%hours%` / `%mins%` 三个是一组（都是数字串），挤成一行省高度。
+		// 2026-12-04 用户反馈：变量名统一 **CamelCase**（解析大小写不敏感，`%name%` 老写法仍可用），
+		// 展示一律用大写形式；时间类变量按**本机时区**格式化。说明表**默认折叠**（点「变量说明」展开）。
 		// 对外文案：不加句号、不写解释性括注（说明里的括号是变量含义本身）。
 		const TICKER_FORMAT_VAR_DOCS = [
-			["%name%", "卡池/活动名称"],
-			["%status%", "状态（如「3 天」「今天开池」）"],
-			["%statusFull%", "完整状态（结束方向带「还剩」）"],
-			["%game%", "游戏名"],
-			["%side%", "类型（卡池/活动）"],
-			["%kind%", "方向（开始/结束）"],
-			["%days% / %hours% / %mins%", "剩余天/时/分"],
-			["%remain%", "剩余合计（如「3天2时」）"]
+			["%Name%", "卡池/活动名称"],
+			["%Status%", "状态（如「3 天」「今天开池」）"],
+			["%StatusFull%", "完整状态（结束方向带「还剩」）"],
+			["%Game%", "游戏名"],
+			["%Side%", "类型（卡池/活动）"],
+			["%Kind%", "方向（开始/结束）"],
+			["%Days% / %Hours% / %Mins%", "剩余天/时/分"],
+			["%Remain%", "剩余合计（如「3天2时」）"],
+			["%Date%", "今天日期（MM-DD）"],
+			["%Weekday%", "今天星期（周一…周日）"],
+			["%Today%", "指向那天（今天/明天/N 天后）"],
+			["%Month% / %Day%", "今天的月/日（两位数字）"],
+			["%StartTime% / %EndTime%", "开始/结束时刻（MM-DD HH:MM）"],
+			["%StartClock% / %EndClock%", "开始/结束时刻（HH:MM）"]
 		];
 		// 修饰符说明（紧跟在变量表下面，同样左变量、右说明）。
 		const TICKER_FORMAT_MODIFIER_DOCS = [
-			["%name%#8", "只保留前 8 字"],
-			["%name%!", "去掉末尾括号内容与标点"]
+			["%Name%#8", "只保留前 8 字"],
+			["%Name%!", "去掉末尾括号内容与标点"]
 		];
+		// 「实时预览」示例行里列出来的变量（2026-12-04 用户需求）：值是这一格的示例数据，
+		// 让用户不用把变量插进模板就能看到它们长什么样。
+		const TICKER_PREVIEW_VAR_DOCS = ["%Name%", "%Status%", "%Game%", "%Side%", "%Kind%", "%Days%", "%Hours%", "%Mins%"];
 
 		// engine：core 引擎（设置页的「解析器自检」用它跑 selfCheck()）
 		function CalendarSettingsPage({ scope, engine }) {
@@ -123,6 +133,10 @@
 			const [buttonTitleDraft, setButtonTitleDraft] = (0, react.useState)(null);
 			const [tickerFormatDraft, setTickerFormatDraft] = (0, react.useState)(null);
 			const [tickerRulesDraft, setTickerRulesDraft] = (0, react.useState)(null);
+			// 变量说明表 / 「高级（可选）」正则区的展开状态（2026-12-04 用户需求③）：
+			// **纯 UI 状态、不写设置** —— 它只是"我现在想不想看说明"，不是偏好，也没有可解释的设置项。
+			const [tickerVarDocsOpen, setTickerVarDocsOpen] = (0, react.useState)(false);
+			const [tickerAdvancedOpen, setTickerAdvancedOpen] = (0, react.useState)(false);
 			// 规则写入的串行链：连点「添加规则 / 删除」时后一笔等前一笔落盘，终态 = 最后一次操作。
 			const tickerRulesWriteChain = (0, react.useRef)(Promise.resolve());
 			const [customInputs, setCustomInputs] = (0, react.useState)({});
@@ -469,6 +483,21 @@
 			const tickerRulesSavedKey = JSON.stringify(tickerRulesSaved);
 			const tickerRulesShown = tickerRulesDraft === null ? tickerRulesSaved : tickerRulesDraft;
 
+			// 实时预览（2026-12-04 用户需求）：固定一组**示例数据** + 当前草稿里的模板 / 规则，
+			// 纯前端计算（tickerFormatPreviewOf），**不写设置**。示例条目 = 结束方向、还剩 3 小时
+			// ⇒ %Status% 正好是「3 小时」；日期 / 星期 / 时刻这类变量按当前时刻算（与真实渲染
+			// 同一套本机时区格式化，所以预览里的值和按钮上会看到的是同一种形状）。
+			const tickerPreviewNow = Date.now();
+			const tickerPreviewVars = tickerFormatVarsOf({
+				title: "耀嘉音",
+				name: "绝区零",
+				side: "gacha",
+				kind: "end",
+				startTs: tickerPreviewNow - 2 * 3600000,
+				endTs: tickerPreviewNow + 3 * 3600000
+			}, tickerPreviewNow);
+			const tickerPreviewText = tickerFormatPreviewOf(tickerFormatShown, tickerRulesShown, tickerPreviewVars);
+
 			// 草稿只在"宿主还没追上"的窗口里存在：已保存值与草稿等价 ⇒ 撤掉草稿（回落去读 `s`）。
 			// 不等价就保留 —— 用户的输入还没被接受时不能自己消失（与 gameColors / 提醒胶囊同一套）。
 			(0, react.useEffect)(() => {
@@ -482,28 +511,39 @@
 			}, [tickerRulesSavedKey, tickerRulesDraft]);
 
 			// 按钮文字：失焦 / 回车提交（与上面「名称」那个窄输入框同一交互）。归一后与已保存值相同就不写。
-			const commitButtonTitle = () => {
+			// ⚠️ 2026-12-04 修「卡一下」（用户反馈⑤）：**不再在 commit 前 setButtonTitleDraft(null)** ——
+			// 那样输入框会立刻弹回旧值、等宿主往返（1.4~3.6s）后才恢复，观感就是"卡一下"。
+			// 现在草稿一直留着，由上面的 useEffect 在 `buttonTitleOf(draft) === buttonTitleSaved`
+			// （宿主追上了）时撤掉；**只有保存失败才清**（saveError 横幅已在说明原因）。
+			const commitButtonTitle = async () => {
 				if (buttonTitleDraft === null) return;
 				const next = buttonTitleOf(buttonTitleDraft);
-				setButtonTitleDraft(null);
-				if (next === buttonTitleSaved) return;
-				void commit("buttonTitle", next);
+				if (next === buttonTitleSaved) { setButtonTitleDraft(null); return; }   // 没变：不写设置
+				const ok = await commit("buttonTitle", next);
+				if (!ok) setButtonTitleDraft(null);
 			};
 
 			// 轮播格式：同样失焦 / 回车提交。归一后（tickerFormatOf：trim / 空 ⇒ 默认 / 超长截断）
 			// 与已保存值相同就不写 —— 用户清空输入框 = 回到默认模板，不会把模板写空。
-			const commitTickerFormat = () => {
+			// ⚠️ 与按钮文字同一套「卡一下」修复：保留草稿直到宿主追上，失败才清。
+			const commitTickerFormat = async () => {
 				if (tickerFormatDraft === null) return;
 				const next = tickerFormatOf(tickerFormatDraft);
-				setTickerFormatDraft(null);
-				if (next === tickerFormatSaved) return;
-				void commit("tickerFormat", next);
+				if (next === tickerFormatSaved) { setTickerFormatDraft(null); return; }
+				const ok = await commit("tickerFormat", next);
+				if (!ok) setTickerFormatDraft(null);
 			};
 
 			// 轮播正则：保存 = 把**当前草稿**过 tickerRulesParseOf（丢掉空 find / 坏正则 / 非字符串 replace），
 			// 序列化后写 tickerRules。草稿按"解析后的结果"回填 —— 已保存值追上后草稿自动撤。
+			// 2026-12-04 复查「失焦卡一下」：这里本来就是**先留着草稿再 commit**（回填的是用户输入的
+			// 归一结果，不是旧值），不会弹回；本轮只补一条"归一后与已保存值相同就不写"的短路。
 			const writeTickerRules = (nextRules) => {
 				const clean = tickerRulesParseOf(JSON.stringify(nextRules));
+				if (JSON.stringify(clean) === tickerRulesSavedKey) {
+					setTickerRulesDraft(null);
+					return Promise.resolve(true);
+				}
 				setTickerRulesDraft(clean);
 				const run = tickerRulesWriteChain.current.then(async () => {
 					const ok = await commit("tickerRules", JSON.stringify(clean));
@@ -1352,12 +1392,13 @@
 							(0, react_jsx_runtime.jsx)("div", { children: "实验性新版UI，开发中" })
 						] })
 					] }),
-					// ── 侧栏按钮（2026-12-03 用户需求；晚间改为变量模板）────────────────────
-					// 三段，同属"侧栏按钮看起来是什么样"：
-					//   ① 按钮文字（原来的单输入框）；
-					//   ② 轮播格式：一个变量模板输入框 + 只读的变量说明表（照 PixPin「保存变量」那种
-					//      「左变量、右说明」列表）—— 用户不用记变量名，也不用点一堆预设；
-					//   ③ 高级（可选）：整行正则替换（模板展开之后再生效），默认空 = 不替换。
+					// ── 侧栏按钮（2026-12-03 用户需求；2026-12-04 凌晨按反馈重排）──────────────
+					// 五段，同属"侧栏按钮看起来是什么样"：
+					//   ① 按钮文字；
+					//   ② 轮播格式：变量模板输入框 + **点击展开的**变量说明（默认折叠，纯 UI 状态）；
+					//   ③ 实时预览：示例数据 + 当前模板 / 规则算出来的整行（纯前端计算，不写设置）；
+					//   ④ 变量说明表（默认折叠，展开后左变量、右说明）；
+					//   ⑤ 高级（可选）：整行正则替换（默认折叠；替换串里也能写 %变量%）。
 					// 交互沿用本页既有风格：文本框失焦 / 回车提交（同上面的「名称」），
 					// 规则行的查找 / 替换同样失焦提交，增删规则立即落盘（同胶囊 / 取色器）。
 					(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 8, border: "1px solid var(--dsw-alias-border-l1)", borderRadius: 10, padding: "12px 14px", background: "var(--dsw-alias-bg-layer-1)" }, children: [
@@ -1390,56 +1431,91 @@
 								onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
 							})
 						] }),
-						// 变量说明表（只读）：左边变量、右边一行说明；修饰符单独排在后面。
-						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 2, fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: [
-							TICKER_FORMAT_VAR_DOCS.map(([token, desc]) => (0, react_jsx_runtime.jsxs)("div", {
-								style: { display: "flex", gap: 10 },
-								children: [
-									(0, react_jsx_runtime.jsx)("span", { style: { flex: "0 0 auto", fontFamily: "monospace" }, children: token }),
-									(0, react_jsx_runtime.jsx)("span", { children: desc })
-								]
-							}, token)),
-							TICKER_FORMAT_MODIFIER_DOCS.map(([token, desc]) => (0, react_jsx_runtime.jsxs)("div", {
-								style: { display: "flex", gap: 10 },
-								children: [
-									(0, react_jsx_runtime.jsx)("span", { style: { flex: "0 0 auto", fontFamily: "monospace" }, children: token }),
-									(0, react_jsx_runtime.jsx)("span", { children: desc })
-								]
-							}, token))
+						// ③ 实时预览（2026-12-04 用户需求）：当前模板 + 规则展开后的整行；下面一行把常用
+						// 变量的取值列出来（`%Name% = 耀嘉音` …），用户不用把变量插进模板就能看到它们长什么样。
+						// 纯前端计算（tickerFormatPreviewOf），**不写设置**。
+						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 3, borderRadius: 8, background: "var(--dsw-alias-bg-base)", padding: "6px 8px" }, children: [
+							(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", gap: 8, alignItems: "baseline", minWidth: 0 }, children: [
+								(0, react_jsx_runtime.jsx)("span", { style: { flex: "none", fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "预览" }),
+								(0, react_jsx_runtime.jsx)("span", { style: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "var(--dsw-alias-label-primary)" }, children: tickerPreviewText })
+							] }),
+							(0, react_jsx_runtime.jsx)("div", { style: { fontSize: 11, lineHeight: 1.7, color: "var(--dsw-alias-label-tertiary)" }, children: TICKER_PREVIEW_VAR_DOCS.map((token) => token + " = " + (tickerPreviewVars[token.slice(1, -1)] || "")).join(" · ") })
 						] }),
-						// ③ 高级（可选）：正则替换。规则在模板展开之后按顺序作用于整行。
+						// 变量说明的折叠开关（2026-12-04 用户需求③）：点一下展开 / 再点收起，**不写设置**。
+						(0, react_jsx_runtime.jsx)("div", { style: { display: "flex" }, children: (0, react_jsx_runtime.jsx)("button", {
+							type: "button",
+							"aria-expanded": tickerVarDocsOpen,
+							onClick: () => setTickerVarDocsOpen((v) => !v),
+							style: { height: 22, padding: "0 8px", border: "1px solid transparent", borderRadius: 6, background: "transparent", color: "var(--dsw-alias-label-secondary)", font: "inherit", fontSize: 11, lineHeight: 1, whiteSpace: "nowrap", cursor: "pointer" },
+							children: tickerVarDocsOpen ? "收起变量说明" : "展开变量说明"
+						}) }),
+						// ④ 变量说明表（只读，默认折叠）：左边变量、右边一行说明；修饰符单独排在后面。
+						tickerVarDocsOpen
+							? (0, react_jsx_runtime.jsxs)("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: "2px 14px", fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: [
+								TICKER_FORMAT_VAR_DOCS.map(([token, desc]) => (0, react_jsx_runtime.jsxs)("div", {
+									style: { display: "flex", gap: 8, minWidth: 0 },
+									children: [
+										(0, react_jsx_runtime.jsx)("span", { style: { flex: "0 0 auto", fontFamily: "monospace" }, children: token }),
+										(0, react_jsx_runtime.jsx)("span", { children: desc })
+									]
+								}, token)),
+								TICKER_FORMAT_MODIFIER_DOCS.map(([token, desc]) => (0, react_jsx_runtime.jsxs)("div", {
+									style: { display: "flex", gap: 8, minWidth: 0 },
+									children: [
+										(0, react_jsx_runtime.jsx)("span", { style: { flex: "0 0 auto", fontFamily: "monospace" }, children: token }),
+										(0, react_jsx_runtime.jsx)("span", { children: desc })
+									]
+								}, token))
+							] })
+							: null,
+						// ⑤ 高级（可选）：正则替换。默认**折叠**（用户反馈：这块平时用不到，展开太占高度）；
+						// 展开后规则在模板展开之后按顺序作用于整行，替换串里的 %变量% 也按这一格展开。
 						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-							(0, react_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: "var(--dsw-alias-label-secondary)" }, children: "高级（可选）：正则替换" }),
-							(0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-sort-btn", onClick: addTickerRule, children: "添加规则" })
-						] }),
-						tickerRulesShown.length > 0
-							? (0, react_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: tickerRulesShown.map((rule, index) => (0, react_jsx_runtime.jsxs)("div", {
-								style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
+							(0, react_jsx_runtime.jsxs)("button", {
+								type: "button",
+								"aria-expanded": tickerAdvancedOpen,
+								onClick: () => setTickerAdvancedOpen((v) => !v),
+								style: { height: 22, padding: "0 8px", border: "1px solid transparent", borderRadius: 6, background: "transparent", color: "var(--dsw-alias-label-secondary)", font: "inherit", fontSize: 11, lineHeight: 1, whiteSpace: "nowrap", cursor: "pointer" },
 								children: [
-									(0, react_jsx_runtime.jsx)("input", {
-										type: "text",
-										value: rule.find,
-										placeholder: "查找",
-										"aria-label": "规则 " + (index + 1) + " 查找",
-										style: { ...inputStyle, flex: "1 1 200px" },
-										onChange: (e) => editTickerRule(index, "find", e.target.value),
-										onBlur: saveTickerRules,
-										onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
-									}),
-									(0, react_jsx_runtime.jsx)("input", {
-										type: "text",
-										value: rule.replace,
-										placeholder: "替换",
-										"aria-label": "规则 " + (index + 1) + " 替换",
-										style: { ...inputStyle, flex: "1 1 200px" },
-										onChange: (e) => editTickerRule(index, "replace", e.target.value),
-										onBlur: saveTickerRules,
-										onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
-									}),
-									(0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-sort-btn", onClick: () => removeTickerRule(index), children: "删除" })
+									(0, react_jsx_runtime.jsx)("span", { children: "高级（可选）：正则替换" }),
+									(0, react_jsx_runtime.jsx)("span", { style: { marginLeft: 6, color: "var(--dsw-alias-label-tertiary)" }, children: tickerAdvancedOpen ? "收起" : "展开" + (tickerRulesShown.length > 0 ? "（" + tickerRulesShown.length + " 条）" : "") })
 								]
-							}, index)) })
-							: (0, react_jsx_runtime.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "没有规则" })
+							})
+						] }),
+						tickerAdvancedOpen
+							? (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+								(0, react_jsx_runtime.jsx)("div", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "替换串里也能写 %变量%（支持 #N / ! 修饰符），先展开变量再做正则替换" }),
+								tickerRulesShown.length > 0
+									? (0, react_jsx_runtime.jsx)("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: tickerRulesShown.map((rule, index) => (0, react_jsx_runtime.jsxs)("div", {
+										style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
+										children: [
+											(0, react_jsx_runtime.jsx)("input", {
+												type: "text",
+												value: rule.find,
+												placeholder: "查找",
+												"aria-label": "规则 " + (index + 1) + " 查找",
+												style: { ...inputStyle, flex: "1 1 200px" },
+												onChange: (e) => editTickerRule(index, "find", e.target.value),
+												onBlur: saveTickerRules,
+												onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
+											}),
+											(0, react_jsx_runtime.jsx)("input", {
+												type: "text",
+												value: rule.replace,
+												placeholder: "替换",
+												"aria-label": "规则 " + (index + 1) + " 替换",
+												style: { ...inputStyle, flex: "1 1 200px" },
+												onChange: (e) => editTickerRule(index, "replace", e.target.value),
+												onBlur: saveTickerRules,
+												onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }
+											}),
+											(0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-sort-btn", onClick: () => removeTickerRule(index), children: "删除" })
+										]
+									}, index)) })
+									: (0, react_jsx_runtime.jsx)("span", { style: { fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }, children: "没有规则" }),
+								(0, react_jsx_runtime.jsx)("div", { style: { display: "flex" }, children: (0, react_jsx_runtime.jsx)("button", { type: "button", className: "gacha-cal-sort-btn", onClick: addTickerRule, children: "添加规则" }) })
+							] })
+							: null
 					] }),
 					(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", flexDirection: "column", gap: 6, border: "1px solid var(--dsw-alias-border-l1)", borderRadius: 10, padding: "12px 14px", background: "var(--dsw-alias-bg-layer-1)" }, children: [
 						(0, react_jsx_runtime.jsxs)("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 4 }, children: [
