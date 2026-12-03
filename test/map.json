@@ -431,5 +431,8 @@
   "https://yys.163.com/news/update/20261117/23024_1319827.html": "yys-update-detail-20261117/response.txt",
   "https://melonpapapapa-n.com/imas_ml_202612/": "imas-millisita-202612/response.txt",
   "https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=1&_lang=ja": "gbf-official-news-202612/response.txt",
-  "https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=2&_lang=ja": "gbf-official-news-page2-202609/response.txt"
+  "https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=2&_lang=ja": "gbf-official-news-page2-202609/response.txt",
+  "https://webapi.browndust2.com/api/notices?locale=en-us&page=0&limit=10&category=inspection": "bd2-official-notices/response.txt",
+  "https://webapi.browndust2.com/api/notices/01M8QM4E99SY09KHT4DNMCCBKR?locale=en-us": "bd2-official-patch-12-02/response.txt",
+  "https://webapi.browndust2.com/api/notices/01M7HG6T82PXGSMCHAMAJZ1TRN?locale=en-us": "bd2-official-patch-11-18/response.txt"
 }

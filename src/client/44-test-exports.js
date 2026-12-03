@@ -1212,7 +1212,26 @@
 				browndust2LangOf: ns_bd2_langOf,
 				browndust2ResetCache: ns_bd2_resetCache,
 				browndust2StreamOf: ns_bd2_streamOf,
-				browndust2WindowsOf: ns_bd2_windowsOf
+				browndust2WindowsOf: ns_bd2_windowsOf,
+				// 2026-12-03 换源：官方公告 API（默认源）—— 常量 + 纯解析各步 + 抓取器 + 缓存复位，
+				// 回归可以分别钉住：列表只收 `Routine Maintenance and Update` 结尾那版（排除 "… Complete"）、
+				// 维护时刻表 → 开池绝对时刻、`Costume Pickup Schedule` 表三种档期写法、
+				// 名称剥 `[NEW]/[RERUN]/[LIMITED]`、请求数（首轮 3 = 列表 1 + 详情 2 / 稳态 0）。
+				BROWNDUST2_OFFICIAL_CACHE_TTL_MS: ns_bd2o_CACHE_TTL_MS,
+				BROWNDUST2_OFFICIAL_ICON: ns_bd2o_ICON,
+				BROWNDUST2_OFFICIAL_LIST_URL: ns_bd2o_LIST_URL,
+				BROWNDUST2_OFFICIAL_REFERER: ns_bd2o_REFERER,
+				BROWNDUST2_OFFICIAL_SOURCE_LABEL: ns_bd2o_SOURCE_LABEL,
+				browndust2OfficialDetailUrlOf: ns_bd2o_detailUrlOf,
+				browndust2OfficialGacha: ns_bd2o_gacha,
+				browndust2OfficialMaintWindowOf: ns_bd2o_maintWindowOf,
+				browndust2OfficialNameOf: ns_bd2o_nameOf,
+				browndust2OfficialPatchDetailOf: ns_bd2o_patchDetailOf,
+				browndust2OfficialPatchNoticesOf: ns_bd2o_patchNoticesOf,
+				browndust2OfficialPeriodOf: ns_bd2o_periodOf,
+				browndust2OfficialResetCache: ns_bd2o_resetCache,
+				browndust2OfficialScheduleRowsOf: ns_bd2o_scheduleRowsOf,
+				browndust2OfficialWindowsOf: ns_bd2o_windowsOf
 			},
 			// 2026-11-15 第五批：4 款 bwiki 游戏（langrisser / crashfever / bfzy / gwdz）。
 			// 导出纯解析步与条目事实入口，回归可以分别钉住：SMW `_dat` 的 `1/2026/9/10` 形态 /

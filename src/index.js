@@ -291,10 +291,12 @@ const PROXY_ALLOW_HOSTS = [
 	// 实测（2026-11-15）：**完全没有 `Access-Control-Allow-Origin`**（带 `Origin: dsh-app://dsh`
 	// 再测一遍也是空）⇒ 浏览器直连必被 CORS 拦，必须走宿主代理。
 	"soli-reso.com",
-	// 棕色尘埃2（browndust2，2026-11-15 接入，**只接卡池侧**）—— 第三方卡池史站点 bannerhistory.app
-	// 的 `GET /en/bd2-pickup-history`。实测（2026-11-15）：200 / `text/html; charset=utf-8` /
-	// **完全没有 `Access-Control-Allow-Origin`**（带 `Origin: dsh-app://dsh` 再测也是空）
-	// ⇒ 浏览器直连必被 CORS 拦，必须走宿主代理。
+	// 棕色尘埃2（browndust2，2026-11-15 接入，**只接卡池侧**）——
+	// 2026-12-03 换源：默认源改成**官方公告 API**（`webapi.browndust2.com`，AWS CloudFront，Node 直连 200
+	// / JSON / 无 ACAO ⇒ 必走宿主代理）；旧第三方站点 bannerhistory.app 降为手动备选（2026-12-03 复测
+	// 它对 Node fetch 回 403 + `cf-mitigated: challenge`，线上已不可用，但保留给能用的宿主/环境）。
+	// bannerhistory 实测（2026-11-15）：200 / `text/html; charset=utf-8` / 没有 ACAO。
+	"webapi.browndust2.com",
 	"bannerhistory.app",
 	// 蓝色星原：旅谣（promilia 国服 / promilia-global 国际服，2026-11-27 接入）——
 	// ① 国服**官方公告 API**（官网前端在用的接口）：`/announce/web/announcement/{pagelist,getdetail}`。

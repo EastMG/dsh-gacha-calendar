@@ -325,6 +325,9 @@ export const EXTRA_GACHA_FETCHERS = {
 	"ddlezj-biligame": resolve("biligame-announce.gachaDdlezj"),
 	// 2026-11-15：雷索纳斯备选源 = 官网首页内联 JSON（主源换回 bwiki 后，它降为手动备选）
 	"reso-official": resolve("reso.gachaResoOfficial"),
+	// 2026-12-03：棕色尘埃2 默认源换成官方公告 API（browndust2），旧第三方 bannerhistory.app
+	// 降为该条目的手动备选 —— 抓取器仍是原解析入口（备选源不另造一份实现）。
+	"bd2-bannerhistory": resolve("browndust2.browndust2Gacha"),
 	// 抓取器直接别名到原解析器（解析代码只有一份）。
 };
 export const EXTRA_EVENT_FETCHERS = {

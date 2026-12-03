@@ -29170,6 +29170,45 @@ EVENT_FETCHERS["cytq"] = Object.assign(EVENT_FETCHERS["cytq"] || {}, {
 // 源：第三方 bannerhistory.app 卡池史（Next.js RSC flight 负载；绝对毫秒起止）；只接卡池侧。
 // 复用关系：公共层 fetchText / 悬停与数组生成器；符号名 `ns_browndust2_*` 一个都没改。
 // 请求预算：整页解析结果按 URL 缓存 24h（首轮 1 次 / 稳态 0 次）。
+//
+// ── 2026-12-03 换源：默认源改成**官方公告 API**，bannerhistory 降为手动备选 ─────────────
+// 为什么换：bannerhistory.app 2026-11-15 接入时 Node 直连 200；2026-12-03 复测 **Cloudflare 按 TLS
+//   指纹拦 Node**（`fetch` 带真实 UA + 全头仍 403 + `cf-mitigated: challenge`；curl 带浏览器 UA 200）
+//   ⇒ 线上 403，必须换。备选行情（实测，2026-12-03）：
+//     · browndust2.fandom.com / browndust2.wiki.gg / www.prydwen.gg —— 同样 Cloudflare 挑战页 403，淘汰；
+//     · kamigame.jp 可 200，但只有「每池一页、開催期間到日」的攻略页，没有可解析的当前池总表；
+//     · dotgg.gg 可 200（官方公告镜像站），正文与官方公告同源，不如直接用官方；
+//     · browndust2-db.souseha.com（BD2DB）可 200，但 `/en/history` 是纯前端 SPA（`<div id="app">` 空壳），
+//       只有给 Googlebot/Bingbot UA 才回预渲染快照，且该快照是 CDN 缓存的旧版本（实测停在 11-21）⇒ 淘汰；
+//     · **官方公告 API `webapi.browndust2.com/api`（AWS CloudFront）Node 直连 200 / JSON**，免费、无 key、
+//       robots `Allow: /` ⇒ 选它。它不是 WAF 后门：2026-11-15 那次是 403 CloudFront，现在服务端已放行。
+// 新源结构（实测 2026-12-03 20:2x +08）：
+//   `GET https://webapi.browndust2.com/api/notices?locale=en-us&page=0&limit=10&category=inspection`
+//     → `{ items: [{ id, subject, category, publishedAt, contentPreview }], totalCount, … }`（按发布倒序）
+//   维护/更新公告 = subject 以 `Routine Maintenance and Update` 结尾（"… Complete" 那条是维护结束通报，排除）。
+//   `GET https://webapi.browndust2.com/api/notices/<id>?locale=en-us`
+//     → 扁平对象 `{ id, subject, category, publishedAt, content, contentHtml }`（**不是** `{ item: … }`）。
+//   `contentHtml` 里有两块数据：
+//     ① `■ Maintenance Schedule: December 2, 9:50 PM (UTC) - December 3, 3:25 AM (UTC)` ⇒ 维护窗口；
+//     ② 一张 `<table>` 标题 `Costume Pickup Schedule`：每行 `[档期, 名称, 商店说明]`，例
+//        `After the November 18 maintenance - before the December 16 maintenance` /
+//        `After the December 2 maintenance - December 9, 11:59 PM (UTC)` /
+//        `December 10, 12:00 AM (UTC) - before the December 16 maintenance`，名称带 `[NEW]`/`[RERUN]`/
+//        `[LIMITED]` 前缀（如 `[LIMITED][RERUN] Bittersweet Bunny Darian`）。
+//   **这张表是完整当期表**（含上一批仍在期的复刻池），所以只要最新一版公告 + 上一版公告的维护时刻。
+// 解析口径：
+//   · 起 = 该池写的那次维护**结束**时刻（公告 ① 的第二个 UTC 时刻，直接是绝对时刻，无时区歧义）；
+//     上上批以前开的池（表里仍可能列着）不在最近两版公告里 ⇒ 拿不到开池时刻，**丢弃**（多为已结束）。
+//   · 止 = `before the <Month D> maintenance` ⇒ 该 UTC 日 23:59（= 次日 08:59 KST）。
+//     这条是**推算**：官方只给「维护前」，不给下一次维护时刻；08:59 KST 是仓库旧口径，
+//     且与 bannerhistory 的结束档期逐日交叉验证一致（例：`before the December 16 maintenance`
+//     ↔ 该站 `2026-12-17 08:59 KST`）。绝对时刻的档期（`December 9, 11:59 PM (UTC)`）直接采用。
+//   · 名称只按公告原文给（`[NEW]/[RERUN]/[LIMITED]` 前缀剥掉）；公告不区分「服装名 / 角色名」
+//     ⇒ `roles` 留空，外显与悬停就只显示公告写的池名（不猜拆名）。
+// 请求预算：一轮 = 1 次列表 + 2 次详情 = **3 次**（公告改版 2 周一次）；解析结果缓存 6h（稳态 0 次）。
+// 失败语义：列表/详情非 2xx ⇒ fetchText 抛；JSON 坏 / 没有 `items` / 没有维护公告 ⇒
+//   `browndust2-official-list-changed:*`；公告里没有维护时刻表 / 没有档期表 ⇒
+//   `browndust2-official-patch-changed:*`；解出窗口但都不覆盖 now ⇒ null（不硬凑过期档期）。
 
 //
 // ── 落点 ────────────────────────────────────────────────────────────────────────
@@ -29427,19 +29466,270 @@ async function ns_bd2_gacha(url, signal, tz = ns_bd2_TZ, now = nowMs()) {
 }
 //#endregion
 
-//#region ④ 条目登记（只接卡池侧）
+//#region ⑤ 官方公告源（2026-12-03 起的**默认源**）：维护公告的 `Costume Pickup Schedule` 表
+const ns_bd2o_TZ = ns_bd2_TZ;                       // 同一款游戏，渲染口径不变（Asia/Seoul）
+const ns_bd2o_API = "https://webapi.browndust2.com/api";
+const ns_bd2o_LIST_URL = ns_bd2o_API + "/notices?locale=en-us&page=0&limit=10&category=inspection";
+const ns_bd2o_REFERER = "https://www.browndust2.com/en-us/news/";
+const ns_bd2o_SOURCE_LABEL = "browndust2.com（英文）";
+const ns_bd2o_ICON = "https://www.browndust2.com/img/seo/favicon.png";
+// 解析结果缓存 6h：公告 2 周一次，窗口边界只在维护日变（旧源 24h 在新版公告当天会白板到次日）
+const ns_bd2o_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const ns_bd2o_ROUND_TTL_MS = ns_bd2_ROUND_TTL_MS;
+// 维护/更新公告（排除 "… Complete" 的维护结束通报）
+const ns_bd2o_PATCH_SUBJECT_RE = /Routine Maintenance and Update\s*$/;
+// `■ Maintenance Schedule: December 2, 9:50 PM (UTC) - December 3, 3:25 AM (UTC)`
+const ns_bd2o_MAINT_RE = /Maintenance Schedule:\s*([A-Z][a-z]+)\s+(\d{1,2}),\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*\(UTC\)\s*-\s*([A-Z][a-z]+)\s+(\d{1,2}),\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*\(UTC\)/;
+const ns_bd2o_MONTHS = { January: 0, February: 1, March: 2, April: 3, May: 4, June: 5, July: 6, August: 7, September: 8, October: 9, November: 10, December: 11 };
+//#endregion
+
+//#region ⑥ 官方公告纯解析（HTML/JSON → 窗口条目）
+// 一段 HTML → 纯文本（`<br>` 与块级标签换行；实体解到够用为止；不引入 DOM）
+function ns_bd2o_plainOf(html) {
+	return String(html == null ? "" : html)
+		.replace(/<br\s*\/?>/gi, "\n")
+		.replace(/<\/(div|p|li|tr|h[1-6]|td|th|span)>/gi, "\n")
+		.replace(/<[^>]*>/g, " ")
+		.replace(/&nbsp;/g, " ")
+		.replace(/&amp;/g, "&")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&quot;/g, "\"")
+		.replace(/&#0?39;/g, "'")
+		.replace(/[ \t]+/g, " ")
+		.replace(/\n{2,}/g, "\n")
+		.trim();
+}
+// 单元格 → 文本（`<strong>[NEW]</strong>` 之类只留字面）
+function ns_bd2o_cellOf(cell) {
+	return String(cell == null ? "" : cell)
+		.replace(/<br\s*\/?>/gi, " ")
+		.replace(/<[^>]*>/g, " ")
+		.replace(/&nbsp;/g, " ")
+		.replace(/&amp;/g, "&")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+// 公告 JSON 文本 → 对象（列表与详情同一套，结构变了要抛）
+function ns_bd2o_jsonOf(text) {
+	const src = String(text == null ? "" : text);
+	if (src.trim() === "") throw new Error("browndust2-official-list-changed:empty");
+	let out;
+	try {
+		out = JSON.parse(src);
+	} catch {
+		throw new Error("browndust2-official-list-changed:bad-json");
+	}
+	if (!out || typeof out !== "object") throw new Error("browndust2-official-list-changed:bad-json");
+	return out;
+}
+// 公告列表文本 → 维护/更新公告（按源站顺序 = 发布倒序；只留最近两版要用的字段）
+function ns_bd2o_patchNoticesOf(text) {
+	const data = ns_bd2o_jsonOf(text);
+	const items = Array.isArray(data.items) ? data.items : null;
+	if (!items) throw new Error("browndust2-official-list-changed:no-items");
+	const out = [];
+	for (const it of items) {
+		if (!it || typeof it !== "object") continue;
+		if (!it.id || !it.publishedAt) continue;
+		if (!ns_bd2o_PATCH_SUBJECT_RE.test(String(it.subject == null ? "" : it.subject))) continue;
+		out.push({ id: String(it.id), subject: String(it.subject), publishedAt: String(it.publishedAt) });
+	}
+	if (out.length === 0) throw new Error("browndust2-official-list-changed:no-patch");
+	return out;
+}
+// 详情 JSON 文本 → `{ publishedAt, html }`（详情是扁平对象：`content` / `contentHtml` 在顶层）
+function ns_bd2o_patchDetailOf(text) {
+	const data = ns_bd2o_jsonOf(text);
+	if (!data.id || !data.publishedAt) throw new Error("browndust2-official-patch-changed:bad-detail");
+	const html = typeof data.contentHtml === "string" && data.contentHtml !== "" ? data.contentHtml : data.content;
+	if (typeof html !== "string" || html === "") throw new Error("browndust2-official-patch-changed:bad-detail");
+	return { id: String(data.id), publishedAt: String(data.publishedAt), html };
+}
+// 「December 2, 9:50 PM (UTC)」→ 绝对毫秒（公告里的时刻**已经是 UTC 墙钟**，无时区换算）
+function ns_bd2o_utcOf(monthName, day, hour, minute, ampm) {
+	const m = ns_bd2o_MONTHS[monthName];
+	if (m == null) return NaN;
+	let h = Number(hour) % 12;
+	if (/pm/i.test(String(ampm))) h += 12;
+	const ts = Date.UTC(2026, m, Number(day), h, Number(minute));
+	return ts;
+}
+// 公告正文 → 维护窗口：`{ key: "December 2", endTs }`；`endTs` = 维护结束 = 新池开池时刻
+function ns_bd2o_maintWindowOf(plain) {
+	const m = ns_bd2o_MAINT_RE.exec(String(plain == null ? "" : plain));
+	if (!m) throw new Error("browndust2-official-patch-changed:no-maintenance");
+	const endTs = ns_bd2o_utcOf(m[6], m[7], m[8], m[9], m[10]);
+	if (!Number.isFinite(endTs)) throw new Error("browndust2-official-patch-changed:no-maintenance");
+	return { key: `${m[1]} ${m[2]}`, startTs: ns_bd2o_utcOf(m[1], m[2], m[3], m[4], m[5]), endTs };
+}
+// 公告正文 → `Costume Pickup Schedule` 表的行 `[{ period, name }]`（标题行/装备表都不收）
+function ns_bd2o_scheduleRowsOf(html) {
+	const src = String(html == null ? "" : html);
+	const at = src.indexOf("Costume Pickup Schedule");
+	if (at < 0) throw new Error("browndust2-official-patch-changed:no-schedule");
+	const open = src.lastIndexOf("<table", at);
+	const close = src.indexOf("</table>", at);
+	if (open < 0 || close < 0 || close <= open) throw new Error("browndust2-official-patch-changed:no-schedule");
+	const table = src.slice(open, close + 8);
+	const rows = [];
+	const trRe = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+	let tr;
+	while ((tr = trRe.exec(table))) {
+		const cells = [];
+		const tdRe = /<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi;
+		let td;
+		while ((td = tdRe.exec(tr[1]))) cells.push(ns_bd2o_cellOf(td[1]));
+		if (cells.length < 2) continue;                    // 标题行（colspan=3 的 th）
+		const period = cells[0], name = cells[1];
+		if (!period || !name) continue;
+		rows.push({ period, name });
+	}
+	if (rows.length === 0) throw new Error("browndust2-official-patch-changed:no-schedule");
+	return rows;
+}
+// 名称去标记：`[NEW]` / `[RERUN]` / `[LIMITED]`（可连写）只剥前缀，正文原样
+function ns_bd2o_nameOf(text) {
+	return String(text == null ? "" : text)
+		.replace(/\[(?:NEW|RERUN|LIMITED)\]\s*/gi, "")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+// 「Month D」→ 该 UTC 日 23:59（= 次日 08:59 KST，见文件头「推算」）；跨年按公告发布月修正
+function ns_bd2o_dayEndOf(monthName, day, baseYear, baseMonth) {
+	const m = ns_bd2o_MONTHS[monthName];
+	if (m == null) return NaN;
+	const year = m < baseMonth - 6 ? baseYear + 1 : (m > baseMonth + 6 ? baseYear - 1 : baseYear);
+	return Date.UTC(year, m, Number(day), 23, 59);
+}
+// 档期文本 → `{ startTs, endTs }`（三种写法都收；拿不到的端点给 NaN）
+function ns_bd2o_periodOf(text, maintMap, baseYear, baseMonth) {
+	const t = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+	const fromMaint = /After the ([A-Z][a-z]+) (\d{1,2}) maintenance/.exec(t);
+	const toMaint = /before the ([A-Z][a-z]+) (\d{1,2}) maintenance/.exec(t);
+	const abs = [];
+	const absRe = /([A-Z][a-z]+)\s+(\d{1,2}),\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*\(UTC\)/g;
+	let m;
+	while ((m = absRe.exec(t))) {
+		const year = ns_bd2o_MONTHS[m[1]] < baseMonth - 6 ? baseYear + 1 : (ns_bd2o_MONTHS[m[1]] > baseMonth + 6 ? baseYear - 1 : baseYear);
+		abs.push(Date.UTC(year, ns_bd2o_MONTHS[m[1]], Number(m[2]), (Number(m[3]) % 12) + (/pm/i.test(m[5]) ? 12 : 0), Number(m[4])));
+	}
+	let startTs = NaN, endTs = NaN;
+	if (fromMaint) {
+		const key = `${fromMaint[1]} ${fromMaint[2]}`;
+		startTs = maintMap[key] == null ? NaN : maintMap[key];
+	} else if (abs.length) {
+		startTs = abs[0];
+	}
+	if (toMaint) endTs = ns_bd2o_dayEndOf(toMaint[1], toMaint[2], baseYear, baseMonth);
+	else if (abs.length) endTs = abs[abs.length - 1];
+	return { startTs, endTs };
+}
+// 最近两版维护公告 → 窗口条目（含上一批仍在期的复刻池）
+// ⚠️ 档期表 `Costume Pickup Schedule` 是**最新一版公告**才必须有的（旧公告只用它的维护时刻去解
+//    「After the <旧维护日> maintenance」这类起点；旧公告本身没有这张表也正常）。
+function ns_bd2o_windowsOf(patches, tz = ns_bd2o_TZ) {
+	const list = Array.isArray(patches) ? patches : [];
+	if (list.length === 0) throw new Error("browndust2-official-patch-changed:no-patch");
+	const parsed = list.map((p, i) => {
+		const html = String(p && p.html == null ? "" : p.html);
+		const plain = ns_bd2o_plainOf(html);
+		let rows;
+		if (i === 0) rows = ns_bd2o_scheduleRowsOf(html);   // 最新公告：没有档期表 ⇒ 结构变，抛
+		else { try { rows = ns_bd2o_scheduleRowsOf(html); } catch { rows = []; } }
+		return { maint: ns_bd2o_maintWindowOf(plain), rows };
+	});
+	const maintMap = {};
+	for (const p of parsed) if (Number.isFinite(p.maint.endTs)) maintMap[p.maint.key] = p.maint.endTs;
+	const out = [], seen = new Set();
+	for (const p of parsed) {
+		// 跨年修正的基准月 = 这次维护开始的 UTC 月（档期日期都在它附近）
+		const base = new Date(p.maint.startTs);
+		const baseYear = base.getUTCFullYear(), baseMonth = base.getUTCMonth();
+		for (const row of p.rows) {
+			const banner = ns_bd2o_nameOf(row.name);
+			if (!banner) continue;
+			const w = ns_bd2o_periodOf(row.period, maintMap, baseYear, baseMonth);
+			if (!Number.isFinite(w.startTs) || !Number.isFinite(w.endTs) || !(w.endTs > w.startTs)) continue;
+			const key = `${banner}|${w.startTs}|${w.endTs}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			out.push({
+				banner,
+				roles: "",
+				startTs: w.startTs,
+				endTs: w.endTs,
+				// 源站原文：档期整句（公告只给这一句，不给「池名 + 起止」的行文本）
+				raw: row.period,
+				display: fmtWindow(w.startTs, w.endTs, tz)
+			});
+		}
+	}
+	if (out.length === 0) throw new Error("browndust2-official-patch-changed:no-window");
+	return out;
+}
+//#endregion
+
+//#region ⑦ 官方公告抓取器（契约同上：async (url, signal, tz, now = nowMs()) → 数据对象 | null）
+let ns_bd2o_dataCache = null;                  // { url, at, windows }（6h 快照）
+let ns_bd2o_roundCache = { round: -1, promise: null };
+function ns_bd2o_resetCache() { ns_bd2o_dataCache = null; ns_bd2o_roundCache = { round: -1, promise: null }; }
+function ns_bd2o_detailUrlOf(id) { return `${ns_bd2o_API}/notices/${String(id)}?locale=en-us`; }
+// 一轮 = 列表 1 次 + 最近两版公告详情各 1 次（= 3 次）；结果缓存 6h
+async function ns_bd2o_windowsDataOf(url, signal, tz, now) {
+	const key = String(url == null ? "" : url).trim() || ns_bd2o_LIST_URL;
+	const at = ns_bwiki_nowOf(now);
+	const hit = ns_bd2o_dataCache;
+	if (hit && hit.url === key && at - hit.at < ns_bd2o_CACHE_TTL_MS) return hit;
+	const round = fetchRoundSeqOf();
+	const rc = ns_bd2o_roundCache;
+	if (fetchRoundActive() && rc.round === round && rc.promise && at - rc.at < ns_bd2o_ROUND_TTL_MS) return rc.promise;
+	const promise = (async () => {
+		const listText = await fetchText(ns_bd2o_LIST_URL, { mode: "proxy", referer: ns_bd2o_REFERER, signal });
+		const notices = ns_bd2o_patchNoticesOf(listText).slice(0, 2);
+		const patches = [];
+		for (const n of notices) {
+			const detailText = await fetchText(ns_bd2o_detailUrlOf(n.id), { mode: "proxy", referer: ns_bd2o_REFERER, signal });
+			patches.push(ns_bd2o_patchDetailOf(detailText));
+		}
+		const windows = ns_bd2o_windowsOf(patches, tz);
+		const value = { url: key, at, windows };
+		ns_bd2o_dataCache = value;
+		return value;
+	})();
+	ns_bd2o_roundCache = { round, at, promise };
+	promise.catch(() => {
+		if (ns_bd2o_roundCache.promise === promise) ns_bd2o_roundCache = { round: -1, promise: null };
+	});
+	return promise;
+}
+// 卡池侧：窗口条目 → 共用卡池载荷（没有覆盖 now 的 ⇒ null，不硬凑过期档期）
+async function ns_bd2o_gacha(url, signal, tz = ns_bd2o_TZ, now = nowMs()) {
+	const at = ns_bwiki_nowOf(now);
+	const data = await ns_bd2o_windowsDataOf(url, signal, tz, at);
+	const items = ns_bd2_itemsOf(data.windows);
+	if (items.length === 0) return null;
+	return ns_bwiki_wikitext_gachaPayload(items, tz, at, {});
+}
+//#endregion
+
+//#region ⑧ 条目登记（只接卡池侧）
+// 默认源 = 官方公告 API（2026-12-03 换源）；bannerhistory 降为**手动备选**，标签不变（仍要能证明它认得旧源）。
 // 该站只有卡池史（没有活动档期）⇒ 不注册活动侧：设置页显示「未配置」，不请求、不抛错。
 registerSource({
 	id: "browndust2",
 	// 活动侧未配置（`eventUrl` 为空）⇒ 出厂隐藏（用户 2026-11-19 口径）。
 	defaultHidden: true,
-	tz: ns_bd2_TZ,
+	tz: ns_bd2o_TZ,
 	name: "棕色尘埃2·国际服",
-	icon: ns_bd2_ICON,
-	url: ns_bd2_URL,
-	source: ns_bd2_SOURCE_LABEL
+	icon: ns_bd2o_ICON,
+	url: ns_bd2o_LIST_URL,
+	source: ns_bd2o_SOURCE_LABEL,
+	altSources: [{ label: ns_bd2_SOURCE_LABEL, url: ns_bd2_URL, fetcher: "bd2-bannerhistory" }]
 });
-GACHA_FETCHERS["browndust2"] = (url, signal, tz, now) => ns_bd2_gacha(url, signal, tz, now);
+GACHA_FETCHERS["browndust2"] = (url, signal, tz, now) => ns_bd2o_gacha(url, signal, tz, now);
+// 备选源：旧 bannerhistory.app 解析器原样保留（它仍要能被切到并解析）
+GACHA_FETCHERS["bd2-bannerhistory"] = (url, signal, tz, now) => ns_bd2_gacha(url, signal, tz, now);
 //#endregion
 
 // src/client/30-game-gongguo.js —— 上海弓谷：雷索纳斯（reso，国服）
