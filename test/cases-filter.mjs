@@ -504,8 +504,8 @@ export default function runFilter() {
 		check("不存在：dragId 或 targetId 不在数组里 ⇒ 原样返回（不硬塞）",
 			JSON.stringify(orderMoveTo(base, "zz", "c", true)) === JSON.stringify(base)
 			&& JSON.stringify(orderMoveTo(base, "a", "zz", true)) === JSON.stringify(base));
-		check("orderIdsComplete：缺的新 id 按默认顺序**就近插入**（2026-12-03 起；旧行为是补到末尾）",
-			JSON.stringify(orderIdsComplete(["c", "a"], ["a", "b", "c", "d"])) === JSON.stringify(["b", "c", "a", "d"]),
+		check("orderIdsComplete：缺的新 id 贴「默认顺序里的前驱」插入（2026-12-03 起；旧行为是补到末尾）",
+			JSON.stringify(orderIdsComplete(["c", "a"], ["a", "b", "c", "d"])) === JSON.stringify(["c", "d", "a", "b"]),
 			JSON.stringify(orderIdsComplete(["c", "a"], ["a", "b", "c", "d"])));
 		check("orderIdsComplete：缺的 id 落在开头也算（默认序最前）",
 			JSON.stringify(orderIdsComplete(["c"], ["a", "b", "c"])) === JSON.stringify(["a", "b", "c"]),
@@ -513,8 +513,8 @@ export default function runFilter() {
 		// applyOrder 与 orderIdsComplete 同一口径：已存顺序里缺的新条目按默认顺序就近插入，
 		// 而不是甩到列表末尾（2026-12-03「蓝色星原怎么跑到后面去了」的修复点）。
 		const mkSources = (ids) => ids.map((id) => ({ id }));
-		check("applyOrder：用户顺序缺新条目 ⇒ 按默认顺序就近插入（不甩末尾）",
-			JSON.stringify(applyOrder(mkSources(["a", "b", "c", "d"]), ["c", "a"]).map((x) => x.id)) === JSON.stringify(["b", "c", "a", "d"]),
+		check("applyOrder：用户顺序缺新条目 ⇒ 贴默认前驱插入（不甩末尾）",
+			JSON.stringify(applyOrder(mkSources(["a", "b", "c", "d"]), ["c", "a"]).map((x) => x.id)) === JSON.stringify(["c", "d", "a", "b"]),
 			JSON.stringify(applyOrder(mkSources(["a", "b", "c", "d"]), ["c", "a"]).map((x) => x.id)));
 		check("applyOrder：未设置 / 空顺序 ⇒ 原样（保持 SOURCES 顺序）",
 			JSON.stringify(applyOrder(mkSources(["a", "b"]), null).map((x) => x.id)) === JSON.stringify(["a", "b"])
