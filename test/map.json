@@ -434,5 +434,6 @@
   "https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=2&_lang=ja": "gbf-official-news-page2-202609/response.txt",
   "https://webapi.browndust2.com/api/notices?locale=en-us&page=0&limit=10&category=inspection": "bd2-official-notices/response.txt",
   "https://webapi.browndust2.com/api/notices/01M8QM4E99SY09KHT4DNMCCBKR?locale=en-us": "bd2-official-patch-12-02/response.txt",
-  "https://webapi.browndust2.com/api/notices/01M7HG6T82PXGSMCHAMAJZ1TRN?locale=en-us": "bd2-official-patch-11-18/response.txt"
+  "https://webapi.browndust2.com/api/notices/01M7HG6T82PXGSMCHAMAJZ1TRN?locale=en-us": "bd2-official-patch-11-18/response.txt",
+  "https://api-takumi-static.mihoyo.com/content_v2_user/app/26702175a73c4f67/getContentList?iChanId=1264&iPage=1&iPageSize=100&sLangKey=zh-cn": "planet-cms-announcement-1205/response.txt"
 }

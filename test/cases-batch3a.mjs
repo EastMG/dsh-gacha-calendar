@@ -6,6 +6,8 @@
 //      + 星布谷地外观限定池的池名拼装（「星海唤舟」+「套装部件」）+ 活动名前缀清洗；
 //   ③ 抓取器（**全部走真抓夹具**，禁真网络）：hna 卡池当前无公告 ⇒ null /
 //      hna 活动 / planet 卡池（开服前 ⇒ null、开服后在期）/ planet 活动（内容中台 1263）；
+  //   ⑥ 2026-12-05（公测后）：planet 两侧默认源换成**游戏内公告 1264**（正文内联、各 1 次请求）；
+  //      米游社资讯（type=3）降卡池备选；1263 活动频道退役（新增 announcement 用例；旧资讯照旧作备选回归）。
 //   ④ 反向守卫 + 结构异常：改掉夹具里的档期 ⇒ 断言变红；响应结构损坏 ⇒ 抓取器抛错
 //      （不静默降级成「未公布」）；请求预算（列表 1 次 + 详情上限 5 篇，全部经宿主代理）与夹具 meta；
 //   ⑤ 2026-12-03 第二轮「完善」（夹具 hna-news-type3-1203 / planet-news-type3-ps50-1203 /
@@ -32,7 +34,7 @@ const NOW_AFTER_ALL = Date.parse("2027-03-01T12:00:00+08:00");
 const TS_PLANET_LAUNCH = Date.parse("2026-12-04T09:00:00+08:00");
 // 内容中台频道 URL（1263 是默认活动源；1262 NEWS_ALL / 1264 ANNOUNCEMENT 只作本轮"不并"的证据夹具）
 const CMS_LIST_URL = (chan) => `https://api-takumi-static.mihoyo.com/content_v2_user/app/26702175a73c4f67/getContentList?iChanId=${chan}&iPage=1&iPageSize=20&sLangKey=zh-cn`;
-const PLANET_NEWS_ALL_URL = CMS_LIST_URL(1262);
+const PLANET_1263_URL = CMS_LIST_URL(1263);
 // hna 版区 `type=3` 资讯频道（第二轮复核用：证明卡池侧没有档期可接）
 const HNA_INFO_URL = "https://bbs-api.miyoushe.com/painter/wapi/getNewsList?gids=9&type=3&page_size=20";
 const reqs = [];
@@ -79,11 +81,17 @@ export default async function runBatch3a() {
 		check("planet 已登记且默认不展示（2026-12-03 用户指定；出厂隐藏）", !!planet && planet.defaultHidden === true, JSON.stringify(planet && planet.defaultHidden));
 		check("planet 名字 = 星布谷地", planet.name === "星布谷地", planet.name);
 		check("planet tz = Asia/Shanghai", planet.tz === "Asia/Shanghai", planet.tz);
-		check("planet 卡池源 = 米游社公告（资讯频道）+ gids=10&type=3&page_size=50", planet.source === "米游社公告" && /gids=10&type=3&page_size=50$/.test(planet.url), planet.source + " " + planet.url);
-		// page_size 50 的理由：`page=2` 实测不生效（返回与第 1 页逐条相同），只能靠 page_size 覆盖长池
-		// （20 条 ≈ 14 天；本期「花野栖居」池 2026-12-04 ~ 2027-02-24 共 82 天）。夹具见 planet-news-type3-ps50-1203（50 条）。
-		check("planet 卡池列表 page_size=50（长池不掉线）", /page_size=50$/.test(planet.url), planet.url);
-		check("planet 活动源 = 官方公告 + 内容中台 iChanId=1263", planet.eventSource === "官方公告" && /iChanId=1263&/.test(planet.eventUrl), planet.eventSource + " " + planet.eventUrl);
+		// 2026-12-04 公测后（用户「找游戏内公告」）：两侧默认源都改成内容中台**公告频道 1264**（正文内联）。
+		check("planet 卡池源 = 官方公告（游戏内公告 1264；iPageSize=100）",
+			planet.source === "官方公告" && /iChanId=1264/.test(planet.url) && /iPageSize=100/.test(planet.url),
+			planet.source + " " + planet.url);
+		const planetAlt = Array.isArray(planet.altSources) ? planet.altSources[0] : null;
+		check("planet 卡池备选 = 米游社公告（资讯 type=3 / page_size=50 / 旧抓取器）",
+			!!planetAlt && planetAlt.label === "米游社公告"
+			&& /gids=10&type=3&page_size=50$/.test(planetAlt.url)
+			&& planetAlt.fetcher === "planet-miyoushe-info",
+			planetAlt && JSON.stringify(planetAlt));
+		check("planet 活动源 = 官方公告 + **同一条** 1264 列表", planet.eventSource === "官方公告" && planet.eventUrl === planet.url, planet.eventSource + " " + planet.eventUrl);
 		check("planet 图标是 App Store 的官方图标", /^https:\/\/is1-ssl\.mzstatic\.com\/image\/thumb\//.test(planet.icon), planet.icon);
 
 		check("GACHA_FETCHERS 两侧都登记了", typeof T.GACHA_FETCHERS["hna"] === "function" && typeof T.GACHA_FETCHERS["planet"] === "function");
@@ -120,7 +128,7 @@ export default async function runBatch3a() {
 		check("无年份且没有发布时刻可借 ⇒ 不解（不猜今年）", M.windowsOf(detailOf(76687258).content, TZ, null).length === 0);
 
 		// 星球活动：`✨活动时间：即日起-2026年12月25日上午10:00`（「即日起」= 公告发布时刻）
-		const cms = JSON.parse(fixtureBody(M.PLANET_EVENT_URL)).data.list;
+		const cms = JSON.parse(fixtureBody(PLANET_1263_URL)).data.list;
 		const it539 = cms.find((x) => x.iInfoId === 167539);
 		const hint539 = Date.parse("2026-12-01T12:30:00+08:00");
 		const winOpen = M.windowsOf(it539.sContent, TZ, hint539);
@@ -286,13 +294,35 @@ export default async function runBatch3a() {
 		const gAfter = await grab(M.fetchPlanetGacha, M.PLANET_GACHA_URL, NOW_AFTER_ALL);
 		check("planet 卡池：并列池全部过期 ⇒ null（不硬凑过期档期）", gAfter.data === null, JSON.stringify(gAfter.data));
 
-		// ── planet 活动：内容中台 1263，正文自带档期，1 次请求 ──
-		const pev = await grab(M.fetchPlanetEvents, M.PLANET_EVENT_URL, NOW_PRE);
-		check("planet 活动：外显 = 预下载开启，10000份杏鲍菇大放送！", pev.data && pev.data.event === "预下载开启，10000份杏鲍菇大放送！", pev.data && pev.data.event);
-		check("planet 活动：档期 = 12-01 12:30 ~ 12-25 10:00（「即日起」取发布时刻）", pev.data && pev.data.eventDates === "12-01 12:30 ~ 12-25 10:00", pev.data && pev.data.eventDates);
-		check("planet 活动：raw 是正文原文（即日起-2026年12月25日上午10:00）", pev.data && pev.data.eventDatesRaw === "即日起-2026年12月25日上午10:00", pev.data && pev.data.eventDatesRaw);
-		check("planet 活动：数组 2 条在期（预下载 / 好星友）", !!(pev.data && pev.data.events.length === 2), pev.data && String(pev.data.events.length));
-		check("planet 活动：只 1 次请求（正文自带档期，不抓详情）", pev.reqs.length === 1, String(pev.reqs.length));
+		// ── planet 公告源（1264）：卡池 4 个限定池 / 活动说明，各 1 次请求 ──
+		const ap = await grab(M.fetchPlanetAnnouncementGacha, M.PLANET_ANNOUNCEMENT_URL, NOW_PRE);
+		check("planet 公告卡池：开服前 ⇒ null（不提前当当期）", ap.data === null, JSON.stringify(ap.data));
+		check("planet 公告卡池：开服前也只 1 次请求（正文内联，不抓详情）", ap.reqs.length === 1, String(ap.reqs.length));
+		const al = await grab(M.fetchPlanetAnnouncementGacha, M.PLANET_ANNOUNCEMENT_URL, NOW_LIVE);
+		check("planet 公告卡池：外显 = 星海唤舟「寻梦星辰」「寻梦星河」", !!al.data && al.data.banner === "星海唤舟「寻梦星辰」「寻梦星河」", al.data && al.data.banner);
+		check("planet 公告卡池：档期 = 2026-12-04 09:00 ~ 2027-01-13 05:59", !!al.data && al.data.bannerDates === "2026-12-04 09:00 ~ 2027-01-13 05:59", al.data && al.data.bannerDates);
+		check("planet 公告卡池：raw = 公告正文原文（含秒）", !!al.data && al.data.bannerDatesRaw === "2026年12月4日公测开服后 - 2027年1月13日 5:59:59", al.data && al.data.bannerDatesRaw);
+		check("planet 公告卡池：4 个在期池、起始同为开服时刻", !!(al.data && al.data.gacha.length === 4 && al.data.gacha.every((x) => x.startTs === TS_PLANET_LAUNCH)), al.data && JSON.stringify(al.data.gacha.map((x) => x.startTs)));
+		check("planet 公告卡池：悬停 4 行池名 + 4 行档期（不含元信息）", !!(al.data && al.data.bannerHover && al.data.bannerHover.split("\n").length === 8 && al.data.bannerHover.indexOf("星海唤舟「花野栖居」") >= 0), al.data && String(al.data.bannerHover).slice(0, 160));
+		check("planet 公告卡池：只 1 次请求（正文内联，不抓详情）", al.reqs.length === 1, String(al.reqs.length));
+		const aAfter = await grab(M.fetchPlanetAnnouncementGacha, M.PLANET_ANNOUNCEMENT_URL, NOW_AFTER_ALL);
+		check("planet 公告卡池：四个池全部过期 ⇒ null（不硬凑过期档期）", aAfter.data === null, JSON.stringify(aAfter.data));
+
+		// 活动说明：`「X」活动说明` 才收；「永久开放」不算当期（windowsOf 不产出窗口）。
+		const aePre = await grab(M.fetchPlanetAnnouncementEvents, M.PLANET_ANNOUNCEMENT_URL, NOW_PRE);
+		check("planet 公告活动：开服前 ⇒ null（「致种星人的一封信」12-04 09:00 才开始）", aePre.data === null, JSON.stringify(aePre.data));
+		const ae = await grab(M.fetchPlanetAnnouncementEvents, M.PLANET_ANNOUNCEMENT_URL, NOW_LIVE);
+		check("planet 公告活动：外显 = 致种星人的一封信", !!ae.data && ae.data.event === "致种星人的一封信", ae.data && ae.data.event);
+		check("planet 公告活动：档期 = 2026-12-04 09:00 ~ 2027-01-03 05:59", !!ae.data && ae.data.eventDates === "2026-12-04 09:00 ~ 2027-01-03 05:59", ae.data && ae.data.eventDates);
+		check("planet 公告活动：raw = 正文原文（含 UTC+8）", !!ae.data && ae.data.eventDatesRaw === "2026年12月4日 公测开服后~2027年1月3日 5:59:59", ae.data && ae.data.eventDatesRaw);
+		check("planet 公告活动：数组 1 条在期；永久开放的两篇不收", !!(ae.data && ae.data.events.length === 1), ae.data && String(ae.data.events.length));
+		check("planet 公告活动：只 1 次请求（正文内联）", ae.reqs.length === 1, String(ae.reqs.length));
+
+		// 反向守卫（纯函数）：公告标题里的部件名优先 —— 拿正文那套取法会掺进「奇物星布」等无关引号。
+		{
+			const p = M.planetPoolsOf("「星海唤舟」限时上新：「云摇晴空」「乌有雨」服饰套装限时上新！", "「星海唤舟」即将限时上新！获得「云摇晴空」「乌有雨」，可换「奇物星布」「奇迹花车广播」。\n⭐活动时间⭐\n2026年12月4日公测开服后—2027年1月5日 5:59:59", TZ, Date.parse("2026-12-03T17:08:00+08:00"));
+			check("planet 公告池名：只取标题引号里的部件（不把正文「奇物星布」等混进来）", p.length === 1 && p[0].banner === "星海唤舟「云摇晴空」「乌有雨」", JSON.stringify(p.map((x) => x.banner)));
+		}
 	}
 
 	// ══════════════════════════════════════════════════════════════════════════
@@ -325,44 +355,29 @@ export default async function runBatch3a() {
 	}
 
 	// ══════════════════════════════════════════════════════════════════════════
-	section("星布谷地：活动频道取舍（1262 / 1264 不并）+ 开服锚点证据");
+	section("星布谷地：游戏内公告（1264）—— 开服锚点证据 + 公告内容形态");
 	{
 		setFetchImpl(fixtureImpl);
-		// 1263（默认）= 活动专用频道；1262 = NEWS_ALL 上位合集；1264 = ANNOUNCEMENT。
-		const base = await grab(M.fetchPlanetEvents, M.PLANET_EVENT_URL, NOW_PRE);
-		const all = await grab(M.fetchPlanetEvents, PLANET_NEWS_ALL_URL, NOW_PRE);
-		const keyOf = (evs) => (evs || []).map((x) => x.title + "@" + x.startTs + "~" + x.endTs).sort();
-		const baseSet = keyOf(base.data && base.data.events);
-		const allSet = keyOf(all.data && all.data.events);
-		check("1262（NEWS_ALL）解析出的在期活动与 1263 完全一致 ⇒ 并进来没有新增活动",
-			baseSet.length === 2 && allSet.join("\n") === baseSet.join("\n"), JSON.stringify({ base: baseSet, all: allSet }));
-		check("1262 里多出来的 FAQ/公告没有被当成活动（活动仍只有 2 条）",
-			!!(all.data && all.data.events.length === 2), all.data && String(all.data.events.length));
-		check("1262 也只需 1 次请求（正文自带档期，不抓详情）", all.reqs.length === 1, String(all.reqs.length));
-
-		// 1264（ANNOUNCEMENT）：逐条用同一套窗口解析器扫 —— 0 条覆盖当前时刻 ⇒ 没有可并的活动
 		const ann = JSON.parse(fixtureBody(M.PLANET_ANNOUNCEMENT_URL)).data.list;
-		const annLive = [];
-		for (const it of ann) {
-			const hint = Date.parse(String(it.dtStartTime || "").replace(" ", "T") + "+08:00");
-			for (const w of M.windowsOf(String(it.sContent || "") + " " + String(it.sIntro || ""), TZ, Number.isFinite(hint) ? hint : null)) {
-				if (w.startTs <= NOW_PRE && NOW_PRE <= w.endTs) annLive.push(it.iInfoId + ":" + w.raw);
-			}
-		}
-		check("1264（ANNOUNCEMENT）没有覆盖当前时刻的活动档期 ⇒ 不并（0 条）", annLive.length === 0, annLive.join(" | "));
-
 		// 开服锚点证据：1264 的《公测常见问题答疑》原文逐字给出 2026-12-04 09:00（NS_MN_PLANET_LAUNCH_TS 的来源）
 		const faq = ann.find((x) => x.iInfoId === 167456);
 		check("1264 里有《星布谷地》公测常见问题答疑（iInfoId=167456）", !!faq, faq && faq.sTitle);
 		const faqPlain = String(faq && faq.sContent || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
-		check("（逐字证据）FAQ 原文：`《星布谷地》将于2026年12月4日 9:00在 PC、Android 和 iOS 平台同步上线`",
+		check("（逐字证据）FAQ 原文：\`《星布谷地》将于2026年12月4日 9:00在 PC、Android 和 iOS 平台同步上线\`",
 			faqPlain.indexOf("《星布谷地》将于2026年12月4日 9:00在 PC、Android 和 iOS 平台同步上线") >= 0,
 			faqPlain.slice(Math.max(0, faqPlain.indexOf("将于") - 12), faqPlain.indexOf("同步上线") + 5));
 		check("开服锚点常量 = 2026-12-04 09:00（+08），与 FAQ 原文一致",
 			M.PLANET_LAUNCH_TS === Date.parse("2026-12-04T09:00:00+08:00") && M.PLANET_LAUNCH_TS === TS_PLANET_LAUNCH,
 			String(M.PLANET_LAUNCH_TS));
+		// 公测后公告形态：4 篇「星海唤舟」限时上新 + 3 篇「X」活动说明（正文内联）
+		const pools = ann.filter((x) => /限时上新/.test(x.sTitle || ""));
+		check("1264 有 4 篇「星海唤舟」限时上新公告（服饰 2 篇 + 家具 2 篇）",
+			pools.length === 4 && pools.every((x) => String(x.sContent || "").length > 500), String(pools.length));
+		const evs = ann.filter((x) => /^「[^」]+」\s*活动说明$/.test(x.sTitle || ""));
+		check("1264 有 3 篇「X」活动说明（致种星人 / 树下七日七盏茶 / 种星成长礼）", evs.length === 3, String(evs.length));
+		check("公告正文内联（sContent 非空），不再需要逐篇详情请求", pools[0] && String(pools[0].sContent || "").indexOf("活动时间") >= 0);
 	}
-
+	
 	// ══════════════════════════════════════════════════════════════════════════
 	section("因缘精灵 / 星布谷地：结构异常必须抛错（不静默成「未公布」）");
 	{
@@ -381,14 +396,14 @@ export default async function runBatch3a() {
 		// 内容中台活动：retcode ≠ 0 ⇒ 抛
 		threw = null;
 		setFetchImpl(rawJsonImpl(JSON.stringify({ retcode: 1001, message: "no", data: null })));
-		try { await M.fetchPlanetEvents(M.PLANET_EVENT_URL, undefined, TZ, NOW_PRE); } catch (e) { threw = e; }
-		check("内容中台 retcode≠0 ⇒ 活动抓取器抛错", !!threw && /planet-cms-retcode/.test(String(threw.message)), threw && threw.message);
+		try { await M.fetchPlanetAnnouncementEvents(M.PLANET_ANNOUNCEMENT_URL, undefined, TZ, NOW_PRE); } catch (e) { threw = e; }
+		check("内容中台 retcode≠0 ⇒ 公告活动抓取器抛错", !!threw && /planet-cms-retcode/.test(String(threw.message)), threw && threw.message);
 
 		// 内容中台活动：data.list 不是数组 ⇒ 抛
 		threw = null;
 		setFetchImpl(rawJsonImpl(JSON.stringify({ retcode: 0, data: { list: null } })));
-		try { await M.fetchPlanetEvents(M.PLANET_EVENT_URL, undefined, TZ, NOW_PRE); } catch (e) { threw = e; }
-		check("内容中台 data.list 不是数组 ⇒ 活动抓取器抛错", !!threw && /planet-cms-bad-list/.test(String(threw.message)), threw && threw.message);
+		try { await M.fetchPlanetAnnouncementEvents(M.PLANET_ANNOUNCEMENT_URL, undefined, TZ, NOW_PRE); } catch (e) { threw = e; }
+		check("内容中台 data.list 不是数组 ⇒ 公告活动抓取器抛错", !!threw && /planet-cms-bad-list/.test(String(threw.message)), threw && threw.message);
 
 		// 合法但为空：列表 0 条 ⇒ null（"没内容"不是"抓取失败"）
 		setFetchImpl(rawJsonImpl(JSON.stringify({ retcode: 0, data: { list: [] } })));

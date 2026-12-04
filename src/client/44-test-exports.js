@@ -342,15 +342,15 @@
 				MAX_DETAILS: NS_MN_MAX_DETAILS,
 				MIYOUSHE_GIDS: NS_MN_GIDS,
 				MIYOUSHE_TYPES: NS_MN_TYPES,
-				// `PLANET_ANNOUNCEMENT_URL`（1264）**不进抓取表**：只给用例读夹具、核对开服锚点原文
+				// 1264 = 游戏内公告（2026-12-04 起两侧默认源；正文内联、一次请求）
 				PLANET_ANNOUNCEMENT_URL: NS_MN_PLANET_ANNOUNCEMENT_URL,
-				PLANET_EVENT_URL: NS_MN_PLANET_EVENT_URL,
 				PLANET_GACHA_URL: NS_MN_PLANET_GACHA_URL,
 				PLANET_LAUNCH_TS: NS_MN_PLANET_LAUNCH_TS,
 				TZ: NS_MN_TZ,
 				fetchHnaEvents: ns_mn_fetchHnaEvents,
 				fetchHnaGacha: ns_mn_fetchHnaGacha,
-				fetchPlanetEvents: ns_mn_fetchPlanetEvents,
+				fetchPlanetAnnouncementEvents: ns_mn_fetchPlanetAnnouncementEvents,
+				fetchPlanetAnnouncementGacha: ns_mn_fetchPlanetAnnouncementGacha,
 				fetchPlanetGacha: ns_mn_fetchPlanetGacha,
 				hnaEventName: ns_mn_hnaEventName,
 				hnaRolesOf: ns_mn_hnaRolesOf,

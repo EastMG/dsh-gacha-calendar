@@ -1,0 +1,6 @@
+{
+ "url": "https://api-takumi-static.mihoyo.com/content_v2_user/app/26702175a73c4f67/getContentList?iChanId=1264&iPage=1&iPageSize=100&sLangKey=zh-cn",
+ "status": 200,
+ "capturedAt": "2026-12-04T16:31:00.735Z",
+ "note": "真抓（2026-12-05 00:35 +08，本机 Node fetch 直连：HTTP 200 / JSON）。星布谷地内容中台**公告频道 1264** 公测后的真实响应：iPageSize=100 返回 53 条（2025-09-25 ~ 2026-12-04），含 4 篇「星海唤舟」限时上新、概率公示、活动说明与 FAQ；正文在 `sContent` 内联（不再抓详情）。未裁剪。"
+}
