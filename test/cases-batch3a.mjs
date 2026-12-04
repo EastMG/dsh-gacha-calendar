@@ -315,7 +315,16 @@ export default async function runBatch3a() {
 		check("planet 公告活动：外显 = 致种星人的一封信", !!ae.data && ae.data.event === "致种星人的一封信", ae.data && ae.data.event);
 		check("planet 公告活动：档期 = 2026-12-04 09:00 ~ 2027-01-03 05:59", !!ae.data && ae.data.eventDates === "2026-12-04 09:00 ~ 2027-01-03 05:59", ae.data && ae.data.eventDates);
 		check("planet 公告活动：raw = 正文原文（含 UTC+8）", !!ae.data && ae.data.eventDatesRaw === "2026年12月4日 公测开服后~2027年1月3日 5:59:59", ae.data && ae.data.eventDatesRaw);
-		check("planet 公告活动：数组 1 条在期；永久开放的两篇不收", !!(ae.data && ae.data.events.length === 1), ae.data && String(ae.data.events.length));
+		check("planet 公告活动：数组只有「致种星人的一封信」1 条（有限档期）",
+			!!(ae.data && ae.data.events.length === 1 && ae.data.events[0].title === "致种星人的一封信"
+				&& ae.data.events[0].startTs === Date.parse("2026-12-04T09:00:00+08:00")
+				// 解析器只到分钟（源站原文的 :59 秒不参与 ts）
+				&& ae.data.events[0].endTs === Date.parse("2027-01-03T05:59:00+08:00")),
+			ae.data && JSON.stringify(ae.data.events));
+		check("planet 公告活动：永久开放的两篇（树下七日七盏茶 / 种星成长礼）被忽略（用户 2026-12-05 口径）",
+			!!(ae.data && ae.data.events.every((x) => x.title !== "树下七日七盏茶" && x.title !== "种星成长礼"))
+			&& !!ae.data && ae.data.eventDates !== "长期" && ae.data.eventDates.indexOf("2027-01-03") > 0,
+			ae.data && JSON.stringify({ titles: ae.data.events.map((x) => x.title), dates: ae.data.eventDates }));
 		check("planet 公告活动：只 1 次请求（正文内联）", ae.reqs.length === 1, String(ae.reqs.length));
 
 		// 反向守卫（纯函数）：公告标题里的部件名优先 —— 拿正文那套取法会掺进「奇物星布」等无关引号。
