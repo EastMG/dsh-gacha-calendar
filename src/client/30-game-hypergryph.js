@@ -1438,6 +1438,7 @@
 				url = "https://api.fz.wiki/api/v1/articles/by-title?ns=0&title=" + encodeURIComponent(title) + "&withRevision=1";
 			}
 			const text = await proxyFetchText(url, "https://fz.wiki/");
+			if (!extractFzContentJson(text)) throw new Error("fz-wiki-bad-json");
 			return parseFzWikiGacha(text, now, tz);
 		}
 
@@ -1449,6 +1450,7 @@
 				url = "https://api.fz.wiki/api/v1/articles/by-title?ns=0&title=" + encodeURIComponent(title) + "&withRevision=1";
 			}
 			const text = await proxyFetchText(url, "https://fz.wiki/");
+			if (!extractFzContentJson(text)) throw new Error("fz-wiki-bad-json");
 			return parseFzWikiActivities(text, now, tz);
 		}
 
@@ -1461,7 +1463,8 @@
 		// （`eventHoverItems`），悬停文本由同一份条目反生成（`hoverTextFromItems`）。
 		// ⚠️ P5 清理：`!emit` 那条（改造前的 `buildEventHover`）已删 —— 见下面分支处的注释。
 		function parseSmwActivity(json, tz, opts) {
-			const results = json?.query?.results || {};
+			const results = json?.query?.results;
+			if (!results || typeof results !== "object" || Array.isArray(results)) throw new Error("smw-bad-json");
 			const now = nowMs();
 			const covering = [];
 			// SMW timestamp 是 UTC 秒，raw 形如 "1/2026/8/28/10/0/0/0"（**服务器本地时间 +08**）。

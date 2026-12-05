@@ -235,6 +235,13 @@
 			const eventNone = !!(r && r.eventNone);
 			const rec = { ...((r && r.data) || {}), gachaFail, eventFail };
 			if (prevRec) {
+				// 日历可能只有未来事实，没有当前卡片标题；失败回退不能依赖 banner/event
+				for (const [side, key, none, fail] of [["gacha", "gacha", gachaNone, gachaFail], ["event", "events", eventNone, eventFail]]) {
+					if (!none && fail && !(Array.isArray(rec[key]) && rec[key].length) && dataArrayInheritableOf(prevRec[key])) {
+						rec[key] = key === "gacha" ? dataArrayGachaListOf(prevRec[key]) : dataArrayEventListOf(prevRec[key]);
+						rec[side + "Stale"] = true;
+					}
+				}
 				if (!gachaNone && !rec.banner && prevRec.banner && !(coreEnv.calendar && !gachaFail && rec.gacha && rec.gacha.length)) {
 					rec.banner = prevRec.banner;
 					rec.roles = prevRec.roles || "";

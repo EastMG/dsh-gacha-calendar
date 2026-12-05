@@ -612,9 +612,9 @@
 				const bad = msg.match(/^proxy-bad:(\d{3})$/);
 				return bad ? "HTTP " + bad[1] : "代理响应异常";
 			}
-			const m = msg.match(/^(?:proxy-http|http)-(\d{3})$/);
+			const m = msg.match(/^(?:proxy-http-|http[-_ :]*)(\d{3})$/i);
 			if (m) return "HTTP " + m[1];
-			if (/^bad-json$/.test(msg)) return "响应格式异常";
+			if (/(?:^|[:-])bad-json$/.test(msg)) return "响应格式异常";
 			if (/fetch failed|Failed to fetch|NetworkError|net::|Load failed|network error/i.test(msg)) return "网络不通";
 			if (/^no-source$/.test(msg)) return "无可用来源";
 			// 解析器用 throw 表达"页面结构变了/一条都没解析出来"（哨兵错误名见各解析器，统一带
@@ -7355,6 +7355,7 @@ function ns_biligame_activity_yearHintOf(item, tz) {
 
 		async function fetchZzzEventsOfficial(listUrl, signal, tz) {
 			const payload = await proxyFetchJson(listUrl, "https://zzz.mihoyo.com/");
+			if (!Array.isArray(payload?.data?.list)) throw new Error("zzz-official-no-section");
 			return parseZzzEventsOfficial(payload, nowMs(), tz, { emitArrays: true, id: "zzz" });
 		}
 
@@ -9652,7 +9653,9 @@ async function ns_batch2_fetchBh3Gacha(url, signal, tz = NS_BATCH2_BH3_TZ) {
 async function ns_batch2_fetchBh3Events(url, signal, tz = NS_BATCH2_BH3_TZ) {
 	const json = await proxyFetchJson(url || NS_BATCH2_BH3_EVENT_URL, NS_BATCH2_BH3_REFERER);
 	const now = nowMs();
-	return ns_batch2_bh3EventPayloadOf(ns_batch2_bh3EventItemsOf(json, tz, now), tz, now);
+	const items = ns_batch2_bh3EventItemsOf(json, tz, now);
+	const current = ns_batch2_bh3EventPayloadOf(items, tz, now);
+	return coreEnv.calendar ? { ...(current || {}), events: calendarItemsOf(items, "bh3", "event", tz, now) } : current;
 }
 
 // bh3 条目本体仍在 30-game-hoyoverse.js（图标 / 米游社备选源在那边）；这里只补两个抓取器。
@@ -10506,6 +10509,7 @@ EVENT_FETCHERS["planet"] = {
 			try { list = await proxyFetchJson(dir + "zh-Hans.json", ref); } catch { list = null; }
 			if (!list || typeof list !== "object") list = await proxyFetchJson(dir + "notice.json", ref);
 			if (!list || typeof list !== "object") throw new Error("wuwa-notice-bad-json");
+			if (![list.game, list.activity, list.recommend].some(Array.isArray)) throw new Error("wuwa-notice-bad-json");
 			// **同一份 JSON 里卡池（tag=7）与活动（tag 3/5 等，见 parseWuwaRecommendEvents）都在** → 顺带把活动字段也返回。
 			// 这是"统一来源注册表"里写明的复用契约：**两侧是同一条 URL** 且卡池载荷带 event 字段时，
 			// refresh 不再为活动侧另抓一次（否则每轮会向同一条 URL 重复发一次请求）。
@@ -10536,6 +10540,7 @@ EVENT_FETCHERS["planet"] = {
 			const dir = contentUrl ? contentUrl.replace(/[^/]*$/, "") : String(entryUrl).replace(/[^/]*$/, "");
 			const list = await proxyFetchJson(dir + "zh-Hans.json", ref);
 			if (!list || typeof list !== "object") throw new Error("wuwa-event-bad-json");
+			if (![list.game, list.activity, list.recommend].some(Array.isArray)) throw new Error("wuwa-event-bad-json");
 			const d = parseWuwaRecommendEvents(list, nowMs(), tz);
 			if (!d) return null;
 			return {
@@ -14977,7 +14982,8 @@ async function ns_gbf_officialEvents(url, signal, tz = ns_gbf_TZ, now = nowMs())
 		ns_gbf_cache = { url: key, at, items };
 	}
 	if (items.length === 0) return null;            // 两期都没有可用窗口 ⇒ 不当"有活动"
-	return ns_bwiki_eventPayload(items, tz, at, 0, "gbf");
+	const current = ns_bwiki_eventPayload(items, tz, at, 0, "gbf");
+	return coreEnv.calendar ? { ...(current || {}), events: calendarItemsOf(items.map(x => ({ ...x, title: x.event })), "gbf", "event", tz, at) } : current;
 }
 // 旧 wiki 活动一览（手动备选源；站已被 WAF 挑战页顶掉，切过去会如实报错）
 async function ns_gbf_events(url, signal, tz = ns_gbf_TZ, now = nowMs()) {
@@ -21673,6 +21679,7 @@ async function ns_sekai_eventsSekai(url, signal, tz = "Asia/Shanghai", now = now
 		// ⇒ 活动名 `踊らされし芸術～象牙の塔と招かれざる客～`、档期 11-25 19:00 ~ 12-09 10:59（JST）。
 		async function fetchBaJpOfficialEvent(url, signal, tz, now = nowMs()) {
 			const json = await proxyFetchJson(url, "https://bluearchive.jp/");
+			if (!Array.isArray(json?.data?.rows)) throw new Error("ba-jp-news-no-section");
 			const d = parseBaJpNews(json, now, tz);
 			if (!d || !d.event) return null;
 			// P3c：活动数组 / 条目事实直接沿用 `parseBaJpNews` 那一份（主条由下面这串字符串字段重算，
@@ -21923,7 +21930,8 @@ async function ns_sekai_eventsSekai(url, signal, tz = "Asia/Shanghai", now = now
 			const headers = { "game-alias": "ba" };
 			// 1. 目录树 → 找"当期活动 | 当期卡池"子条目（活动侧与日服卡池侧都要用）
 			const tree = await proxyFetchJson("https://www.gamekee.com/v1/wiki/entry?id=15", ref, headers);
-			const list = tree?.data?.entry_list || [];
+			if (!Array.isArray(tree?.data?.entry_list)) throw gkBaPoolFail("目录结构");
+			const list = tree.data.entry_list;
 			let currentCategory = null;
 			const find = (nodes) => {
 				for (const n of nodes || []) {
@@ -22426,7 +22434,8 @@ async function ns_sekai_eventsSekai(url, signal, tz = "Asia/Shanghai", now = now
 			const ref = "https://bluearchive-cn.com/";
 			const nowYear = new Date(now).getFullYear();
 			const list = await proxyFetchJson(listUrl, ref, H);
-			const rows = list?.data?.rows || [];
+			if (!Array.isArray(list?.data?.rows)) throw new Error("ba-cn-news-no-section");
+			const rows = list.data.rows;
 			const clean = (s) => String(s || "")
 				.replace(/<br\s*\/?>/gi, "\n")
 				.replace(/<[^>]+>/g, "")
@@ -24193,6 +24202,7 @@ EVENT_FETCHERS["ba-jp"] = {
 				url = "https://api.fz.wiki/api/v1/articles/by-title?ns=0&title=" + encodeURIComponent(title) + "&withRevision=1";
 			}
 			const text = await proxyFetchText(url, "https://fz.wiki/");
+			if (!extractFzContentJson(text)) throw new Error("fz-wiki-bad-json");
 			return parseFzWikiGacha(text, now, tz);
 		}
 
@@ -24204,6 +24214,7 @@ EVENT_FETCHERS["ba-jp"] = {
 				url = "https://api.fz.wiki/api/v1/articles/by-title?ns=0&title=" + encodeURIComponent(title) + "&withRevision=1";
 			}
 			const text = await proxyFetchText(url, "https://fz.wiki/");
+			if (!extractFzContentJson(text)) throw new Error("fz-wiki-bad-json");
 			return parseFzWikiActivities(text, now, tz);
 		}
 
@@ -24216,7 +24227,8 @@ EVENT_FETCHERS["ba-jp"] = {
 		// （`eventHoverItems`），悬停文本由同一份条目反生成（`hoverTextFromItems`）。
 		// ⚠️ P5 清理：`!emit` 那条（改造前的 `buildEventHover`）已删 —— 见下面分支处的注释。
 		function parseSmwActivity(json, tz, opts) {
-			const results = json?.query?.results || {};
+			const results = json?.query?.results;
+			if (!results || typeof results !== "object" || Array.isArray(results)) throw new Error("smw-bad-json");
 			const now = nowMs();
 			const covering = [];
 			// SMW timestamp 是 UTC 秒，raw 形如 "1/2026/8/28/10/0/0/0"（**服务器本地时间 +08**）。
@@ -33894,6 +33906,13 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 			const eventNone = !!(r && r.eventNone);
 			const rec = { ...((r && r.data) || {}), gachaFail, eventFail };
 			if (prevRec) {
+				// 日历可能只有未来事实，没有当前卡片标题；失败回退不能依赖 banner/event
+				for (const [side, key, none, fail] of [["gacha", "gacha", gachaNone, gachaFail], ["event", "events", eventNone, eventFail]]) {
+					if (!none && fail && !(Array.isArray(rec[key]) && rec[key].length) && dataArrayInheritableOf(prevRec[key])) {
+						rec[key] = key === "gacha" ? dataArrayGachaListOf(prevRec[key]) : dataArrayEventListOf(prevRec[key]);
+						rec[side + "Stale"] = true;
+					}
+				}
 				if (!gachaNone && !rec.banner && prevRec.banner && !(coreEnv.calendar && !gachaFail && rec.gacha && rec.gacha.length)) {
 					rec.banner = prevRec.banner;
 					rec.roles = prevRec.roles || "";

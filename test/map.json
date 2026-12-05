@@ -446,5 +446,7 @@
   "https://www.taptap.cn/moment/877261192337296628#calendar-20261205": "p9-calendar-taptap-20261205/moment-877261192337296628.html",
   "https://www.taptap.cn/moment/873534646338455475#calendar-20261205": "p9-calendar-taptap-20261205/moment-873534646338455475.html",
   "https://www.taptap.cn/app/746164/topic?type=official#calendar-20261205": "p9-calendar-taptap-20261205/pengpeng-list.html",
-  "https://www.taptap.cn/app/746164/topic?type=official&page=2#calendar-20261205": "p9-calendar-taptap-20261205/pengpeng-page2.html"
+  "https://www.taptap.cn/app/746164/topic?type=official&page=2#calendar-20261205": "p9-calendar-taptap-20261205/pengpeng-page2.html",
+  "https://act-api-takumi-static.mihoyo.com/content_v2_user/app/b9d5f96cd69047eb/getContentList?iChanId=696&iPageSize=30&iPage=1&sLangKey=zh-cn#audit-20261205": "p9-audit-bh3-20261205/response.txt",
+  "https://granbluefantasy.com/rcms-api/1/news?cnt=20&pageID=1&_lang=ja#audit-20261205": "p9-audit-gbf-20261205/response.txt"
 }
