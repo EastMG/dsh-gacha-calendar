@@ -133,6 +133,7 @@ const ORDER = [
   "26-parser-hover.js",        // 悬停构造：buildEventHover / buildPoolHover + bwiki 卡池载荷
   "27-parser-text.js",         // 实体解码与文本工具：decodeEntities / decodeExtra / numOrNull / byNewestStart
   "28-parser-hover-tools.js",  // 悬停排版共用工具（新增来源那套）：hoverPool / hoverEvent
+  "29-announcement-calendar.js", // 日历公告全文与图片文字解析
   "29-parser-register.js",     // 中文/繁体时间解析 + 来源抓取器登记（bh3 米游社备选源）
   // ── 公共层（2026-11-16 按厂商重排）：bwiki 系 helper + biligame 官方新闻 API helper ──
   // 规则不变：**公共层在前、厂商文件在后**；只有被 ≥2 个厂商文件复用的段才放公共层。
@@ -252,6 +253,7 @@ const CORE_ORDER = [
   "26-parser-hover.js",        // 悬停构造
   "27-parser-text.js",         // 实体解码与文本工具
   "28-parser-hover-tools.js",  // 悬停排版共用工具
+  "29-announcement-calendar.js", // 日历公告全文与图片文字解析
   "29-parser-register.js",     // 中文时间解析 + 来源登记
   // 2026-11-16 按厂商重排：公共层在前、厂商文件在后（core 侧要全部 61 条 ⇒ 游戏文件全在这里）。
   "30-game-bwiki-common.js",

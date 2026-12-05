@@ -156,7 +156,8 @@ const KNOWN_EXTRA = new Set([
 // ak-webview.hypergryph.com：明日方舟**游戏内公告栏**。常驻标准寻访 / 中坚寻访 / 定向寻访只在
 // 这里发公告，由 `GACHA_FETCHERS["arknights-official"]` 内部拼 URL（`AK_WEBVIEW_BULLETIN`）；
 // 来源条目本身仍以官方网页公告 CMS 为 url。显式登记，避免"白名单里对不上来源"的误报。
-const CODE_ONLY_HOSTS = new Set(["ak-webview.hypergryph.com"]);
+// tapimg.com：TapTap 正文中的官方配图 URL，交给可选 readImageText 宿主适配器
+const CODE_ONLY_HOSTS = new Set(["ak-webview.hypergryph.com", "tapimg.com"]);
 const unused = ALLOW.filter((a) =>
 	!KNOWN_EXTRA.has(a) && !CODE_ONLY_HOSTS.has(a) && ![...targets.keys()].some((h) => h === a || h.endsWith("." + a)));
 check(

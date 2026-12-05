@@ -579,6 +579,7 @@
 		}
 
 		async function fetchPengpengTaptapEvents(url, signal, tz = PENGPENG_TZ) {
+			if (coreEnv.calendar) return fetchAnnouncementCalendar(url || PENGPENG_TAPTAP_PAGE_URL, signal, tz, "pengpeng", 746164);
 			const at = nowMs();
 			const base = String(url == null ? "" : url).trim() || PENGPENG_TAPTAP_PAGE_URL;
 			const rows = [];

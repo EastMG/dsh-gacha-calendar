@@ -35,6 +35,8 @@ import runRemind from "./cases-remind.mjs";
 import runHealth from "./cases-health.mjs";
 import runReadme from "./cases-readme.mjs";
 import runCore from "./cases-core.mjs";
+import runAnnouncements from "./cases-announcement-calendar.mjs";
+import runCalendar from "./cases-calendar.mjs";
 import runStar from "./cases-star.mjs";
 import runFilter from "./cases-filter.mjs";
 import runIcs from "./cases-ics.mjs";
@@ -201,7 +203,9 @@ const batches = [
 	["2026-11-26 炽焰天穹（活网审计 A）：「维护后」起点活动被 coversNow 整条丢 —— 局部修复（只 cytq 开 coveredOrOpen）", runCytqMaintenance],
 	["蓝色星原：旅谣（2026-11-27 接入）：国服官方公告 API（默认）/ promilia.wiki / TapTap 三源各自独立、不兜底；国际服单一官方公告", runManjuu],
 	["崩坏：因缘精灵 / 星布谷地（2026-12-03 接入）：米游社 gid 9/10 + 星布谷地内容中台 1263；中文月日档期 /「即日起」/「公测开服后」锚定 / 外观限定池池名拼装 / hna 卡池无公告 ⇒ null", runBatch3a],
-	["不完全燃烧（2026-12-03 占位接入）：两侧未配置（0 请求、skipped）/ 出厂隐藏 + shown 覆盖 / 反向守卫（同轮 hna 有请求、bnb 无）", runBnbPlaceholder]
+	["不完全燃烧（2026-12-03 占位接入）：两侧未配置（0 请求、skipped）/ 出厂隐藏 + shown 覆盖 / 反向守卫（同轮 hna 有请求、bnb 无）", runBnbPlaceholder],
+	["日历事实与公告", runCalendar],
+	["TapTap 全文与图片公告", runAnnouncements]
 ];
 const before = counts();
 for (const [label, fn] of batches) {

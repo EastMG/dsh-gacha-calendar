@@ -92,7 +92,7 @@
 		// `tz`（可选）= 源站墙钟时区（国服 +08）：墙钟 → 绝对时刻按它换算。
 		// ⚠️ 旧实现用 `new Date(year, mo-1, …)`（本机时区）：本地 +08 机器上恰好对，
 		//    `TZ=UTC` 机器上所有窗口整体偏 8 小时 —— 于是后面按源站 tz 渲染的文本也跟着错。
-		function r99ParseWindow(text, year, tz) {
+		function r99ParseWindow(text, year, tz, anchorMonth) {
 			const m = String(text).match(/(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})\s*[-\u2014~]\s*(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})/);
 			if (!m) return null;
 			const sm = Number(m[1]), sd = Number(m[2]), sh = Number(m[3]), smi = Number(m[4]);
@@ -100,6 +100,7 @@
 			const mk = (yy, mo, d, h, mi) => (typeof sourceInstant === "function"
 				? sourceInstant(yy, mo, d, h, mi, tz)
 				: new Date(yy, mo - 1, d, h, mi).getTime());
+			if (anchorMonth && sm < anchorMonth - 6) year++;
 			const startTs = mk(year, sm, sd, sh, smi);
 			const endYear = endsNextYear(sm, sd, em, ed) ? year + 1 : year;   // 跨年（如 12/28 - 1/5）
 			return { startTs, endTs: mk(endYear, em, ed, eh, emi) };
@@ -162,6 +163,7 @@
 				? sourceWallParts(Number(item.beginTime) || now, tz).y
 				: new Date(Number(item.beginTime) || now).getFullYear());
 			// 段：`「名称」类型` 开一段，其后各行归该段（直至下一个段标题）
+			const anchorMonth = sourceWallParts(Number(item.beginTime) || now, tz).mo;
 			const sections = [];
 			let cur = null;
 			for (const line of lines) {
@@ -184,7 +186,7 @@
 				if (/\u5f81\u96c6/.test(sec.kind)) {
 					// 征集段：只认【征集时间】（活动段才有【活动时间】）
 					const line = sec.lines.find((l) => /^\u3010\u5f81\u96c6\u65f6\u95f4\u3011/.test(l));
-					const w = line ? r99ParseWindow(line, year, tz) : null;
+					const w = line ? r99ParseWindow(line, year, tz, anchorMonth) : null;
 					if (!w) continue;   // 该段没有可解析的征集时间 → 跳过（整篇都没有则由上层按结构异常处理）
 					pools.push({
 						name: `\u300c${sec.name}\u300d${sec.kind}`, kind: sec.kind, roles,
@@ -199,19 +201,22 @@
 				const wins = [];
 				for (const l of sec.lines) {
 					if (!/^\u3010[^\u3011]{1,12}\u3011/.test(l)) continue;
-					const w = r99ParseWindow(l, year, tz);
-					if (w) wins.push(w);
+					const w = r99ParseWindow(l, year, tz, anchorMonth);
+					if (w) wins.push({ ...w, claim: /兑换|领取/.test(l.split("】")[0]), raw: l.replace(/^【[^】]+】\s*/, "") });
 				}
 				if (wins.length === 0) continue;
-				const startTs = Math.min.apply(null, wins.map((w) => w.startTs));
-				const endTs = Math.max.apply(null, wins.map((w) => w.endTs));
+				const play = coreEnv.calendar && wins.some((w) => !w.claim) ? wins.filter((w) => !w.claim) : wins;
+				const startTs = Math.min.apply(null, play.map((w) => w.startTs));
+				const endTs = Math.max.apply(null, play.map((w) => w.endTs));
+				const claims = coreEnv.calendar ? wins.filter((w) => w.claim) : [];
+				const phase = claims.length ? { kind: "claim", startTs: Math.min(...claims.map(w => w.startTs)), endTs: Math.max(...claims.map(w => w.endTs)), show: sec.name + " 兑换截止", raw: claims.map(w => w.raw).join("；") } : null;
 				// 同一活动在一篇里可能出现多次（同名同窗口，如两处「衣着风尚」）→ 去重
 				const key = `${sec.name}|${startTs}|${endTs}`;
 				if (seenEvent.has(key)) continue;
 				seenEvent.add(key);
 				// `raw` 是**跨多个时间块合并出来的跨度**，源站没有这一串原文 ⇒ 由绝对时刻渲染成
 				// **源站墙钟**（必须传 tz：旧实现按本机时区，UTC 机器上 `eventDatesRaw` 整体偏 8 小时）。
-				events.push({ name: sec.name, category: sec.kind, startTs, endTs, raw: fmtWindow(startTs, endTs, tz) });
+				events.push({ name: sec.name, category: sec.kind, startTs, endTs, raw: coreEnv.calendar ? play.map(w => w.raw).join("；") : fmtWindow(startTs, endTs, tz), ...(phase ? { phase } : {}) });
 			}
 			// 轮换征集在一览里**只有日期行**（「N月N日更新：角色」，不带起止时间）→ 这里只当"角色字典"。
 			// 时间不再用"+14 天"推算：每期轮换都有自己的独立公告（见 r99SoloPools），接口给的就是真实起止。
@@ -318,6 +323,11 @@
 				if (Object.keys(facts).length) data.itemFacts = facts;
 				data.events = dataArrayProducedEventsOf(data, eventItems, { tz }, now);
 				data.eventHoverItems = eventItems;
+			}
+			if (coreEnv.calendar) {
+				data.gacha = calendarItemsOf(pools, "r1999", "gacha", tz, now);
+				data.events = calendarItemsOf(events, "r1999", "event", tz, now);
+				if (data.gacha.length || data.events.length) return data;
 			}
 			return (data.banner || data.event) ? data : null;
 		}

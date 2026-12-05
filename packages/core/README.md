@@ -96,3 +96,35 @@ await engine.selfCheck();   // 解析器自检：哪个源解析出 0 条、哪�
 
 > **注意**：`core.mjs` 与 `package.json` 由仓库的 `build.mjs` 生成（版本号跟随根包），**请勿手改**；
 > 发现问题请到主仓库提 issue。
+
+## 日历宿主的完整公告模式
+
+`createEngine({ calendar: true, ...env })` 可为已适配的公告源保留未结束的已公布排期，包含未来活动和开始钟点未知的活动。当前适配重返未来官方公告、无期迷途官方公告，以及绘旅人、无期迷途、夜幕之下的 TapTap 公开公告。它不是对所有来源的完整性保证。默认 `false`，既有 DSH/扩展面板行为保持不变；`banner` / `event` 主条仍只代表有明确开始时间的当期活动。
+
+- 数组元素的 `startTs: null` 表示官方仅写“更新后”等相对时刻；日历宿主可以提醒已知 `endTs`，不得把空值当作 1970 年或估计开服时刻
+- `events[].phase.kind === "claim"` 是独立的兑换/领取阶段，`phase.raw` 保留其原文时间；不要用它延长玩法活动的 `endTs`
+- `url` 是可选的原公告地址，缓存往返保留
+- 绘旅人与无期迷途的 TapTap 是显式备选源，默认来源不变，不会在官网失败后自动切源；夜幕之下只在 `calendar: true` 下扩展为读取全文
+
+TapTap 读取公开 `app/.../topic?type=official` 和 `moment/...` 网页，核对游戏 ID、官方标记与帖号，每轮最多 2 个列表页、12 篇正文。图片能力由宿主选配：
+
+```js
+const engine = createEngine({
+  calendar: true,
+  refreshBudgets: { entryTimeoutMs: 300000, hardCapMs: 360000 },
+  transport: {
+    fetchRaw,
+    fetchViaProxy,
+    async readImageText(imageURL, { signal, referer }) {
+      // 宿主应核对图片内容哈希、活动标题和时间；原始 OCR 不等于核验
+      return { text: verifiedTranscription, verified: true };
+    },
+    reportDiagnostic({ code, url, gameId }) {
+      // image-text-unavailable / unverified / failed 或 taptap-*-partial / failed
+      // 展示“部分图片待核对”或记录正文读取失败，不宣称数据完整
+    }
+  }
+});
+```
+
+没有图片适配器或 `verified !== true` 时不从图片生成活动，文字正文仍可用。core 不包含 OCR 模型、不调用付费服务、没有新增宿主依赖。`refreshBudgets` 是已有调度预算的可选透传；宿主必须让自己的传输和图片任务响应 `signal`。

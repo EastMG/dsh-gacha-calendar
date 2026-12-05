@@ -3388,6 +3388,7 @@
 		//              见 92-dsh-env.js / src/index.js；只有闪耀暖暖卡池侧用，2026-11-18）
 		//   storage:   { get(key), set(key, value) }      —— 配置与缓存都走它（键名见 CONFIG_KEYS）
 		//   now:       () => 毫秒时间戳（可注入 → 单测能固定时间）
+		//   calendar:  true ⇒ 日历事实数组保留未来期与兑换阶段（支持的来源），默认保持当期面板语义
 		//   timer:     { setTimeout, clearTimeout }（可选；不传就用宿主全局的）
 		// 硬约束（交接文档 §13.3）：core 内部不得出现 window / document / Node API / 直接 fetch /
 		// 直接 Date.now —— 全部经 15-env.js 的 coreEnv。违反此约束会让 Android/iOS/鸿蒙 无法嵌入。
@@ -5607,6 +5608,190 @@ export function createEngine(env) {
 			if (permanentCount > 0) lines.push(permanentLine(permanentCount));
 			return lines.join("\n");
 		}
+
+// 日历公告：只读取官方 TapTap 公开网页；全文与宿主核验的图片文字走同一日期解析器。
+// 不把列表的 200 字摘要当全文，不访问 webapi，不推算“维护后”的实际开服时刻。
+
+function announcementOfficial(m, appId) {
+	return !!m && m.is_official === true && String(m.group && m.group.app_id) === String(appId);
+}
+
+function announcementPosts(html, appId) {
+	const box = ns_taptap_topicListOf(ns_taptap_topicDataOf(html));
+	if (!box) throw new Error("taptap-topic:no-post");
+	const posts = box.list.map(x => x && x.moment).filter(m => announcementOfficial(m, appId) && m.topic && /^\d+$/.test(String(m.id_str)));
+	if (box.list.length && !posts.length) throw new Error("taptap-list:official-mismatch");
+	return posts;
+}
+
+function announcementDetail(html, id, appId) {
+	const data = ns_taptap_topicDataOf(html), seen = new Set();
+	let moment = null;
+	function walk(v, depth) {
+		if (!v || typeof v !== "object" || depth > 8 || seen.has(v)) return;
+		seen.add(v);
+		if (v.topic && String(v.id_str) === String(id)) moment = v;
+		for (const k of Object.keys(v)) walk(v[k], depth + 1);
+	}
+	walk(data, 0);
+	if (!announcementOfficial(moment, appId)) throw new Error("taptap-detail:official-mismatch");
+	// 只切主帖的富文本容器，评论、推荐与侧栏不进入正文。
+	const body = hlrDivOf(html, 'class="tap-rich-content__wrapper moment-detail__module-space"');
+	if (!body) throw new Error("taptap-detail:no-body");
+	const lines = [];
+	for (const m of body.matchAll(/<div\b[^>]*class="[^"]*\btap-rich-content__row-paragraph\b[^"]*"[^>]*>([\s\S]*?)<\/div>/g)) {
+		const line = decodeEntities(m[1].replace(/<br\s*\/?\s*>/gi, "\n").replace(/<[^>]*>/g, "")).trim();
+		if (line) lines.push(line);
+	}
+	const images = (moment.topic.images || []).map(x => ({url: x.original_url || x.url, width: Number(x.width), height: Number(x.height)}))
+		.filter(x => /^https:\/\/[^/]+\.tapimg\.com\//.test(x.url || ""));
+	return {title: decodeEntities(moment.topic.title || ""), text: lines.join("\n"), images,
+		publishTime: Number(moment.publish_time || moment.created_time) * 1000,
+		url: NS_TAPTAP_TOPIC_MOMENT_URL + id};
+}
+
+// 完整日期或省略年份的月日；钟点必须明确，只有起点允许“更新后”。
+function announcementWindows(line, publishedAt, tz) {
+	const hint = sourceWallParts(publishedAt, tz);
+	if (!hint || !Number.isFinite(hint.y)) return [];
+	const point = '(?:(20\\d{2})年\\s*)?(\\d{1,2})月\\s*(\\d{1,2})日\\s*(?:(\\d{1,2})[:：](\\d{2})|((?:版本)?(?:更新|维护|开服)后))';
+	const re = new RegExp(point + '\\s*[-—–~～至]\\s*' + point, 'g');
+	const rows = [];
+	for (const m of String(line).matchAll(re)) {
+		let sy = Number(m[1]) || hint.y, sm = Number(m[2]), sd = Number(m[3]);
+		if (!m[1] && sm < hint.mo - 6) sy++;
+		if (!m[1] && sm > hint.mo + 6) sy--;
+		const em = Number(m[8]), ed = Number(m[9]);
+		const ey = Number(m[7]) || sy + (em < sm ? 1 : 0);
+		function instant(y, mo, d, h, mi) {
+			if (mo < 1 || mo > 12 || d < 1 || h == null || Number(h) > 23 || Number(mi) > 59) return null;
+			const date = new Date(Date.UTC(y, mo - 1, d));
+			if (date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+			return sourceInstant(y, mo, d, Number(h), Number(mi), tz);
+		}
+		const startTs = m[6] ? null : instant(sy, sm, sd, m[4], m[5]);
+		const endTs = instant(ey, em, ed, m[10], m[11]);
+		if (instant(sy, sm, sd, 0, 0) == null) continue;
+		if (endTs == null || (!m[6] && startTs == null) || (startTs != null && startTs >= endTs)) continue;
+		rows.push({startTs, endTs, raw: m[0]});
+	}
+	return rows;
+}
+
+function announcementName(text) {
+	const quoted = [...String(text).matchAll(/「([^」]{2,60})」|【([^】]{2,60})】|\[([^\]]{2,60})\]/g)].map(m => m[1] || m[2] || m[3]);
+	return quoted.find(x => !/^(?:预告|公告|更新公告|学院公告|活动时间|活动说明|活动内容|客服反馈|官方网站|官方微博|官方微信公众号)$/.test(x)) || "";
+}
+
+function announcementRows(post, tz) {
+	const rows = [], lines = String(post.text || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+	let name = announcementName(post.title), kind = "event", parent = null, blocked = false;
+	const season = String(post.title).match(/」(上半赛季|下半赛季)/);
+	if (name && season) name += season[1];
+	if (/更新公告|学院公告|停服维护/.test(post.title)) name = "";
+	for (let index = 0; index < lines.length; index++) {
+		const line = lines[index];
+		// 公告末尾的关注抽奖、兑换码、预热视频日期不能成为游戏排期。
+		if (/抽奖|评论本帖|兑换码|礼包码|影像坐标|客服反馈|官方网站|官方微博|官方微信公众号/.test(line)) blocked = true;
+		const heading = line.match(/^[⭐★◆✦\s]*【([^】]+)】\s*$/);
+		const quotedName = announcementName(line);
+		const namedActivity = quotedName && (/(?:主题活动|限时活动|活动开启|联动追踪|限时契约|限时寻访|限时画廊|限时开放|全新活动)/.test(line) || (/^[❖◆★⭐\s]*[「【\[]/.test(line) && /周期挑战|常驻风格轮替|上新/.test(line))) && !/抽奖|关注|评论/.test(line);
+		if (heading || namedActivity) {
+			name = heading ? heading[1] : quotedName;
+			kind = /追踪|契约|寻访|画廊/.test(line) && !/礼包/.test(line) ? "gacha" : "event";
+			parent = null;
+			blocked = /更新时间|系统修复|系统更新|更新须知|优化调整|维护补偿/.test(name);
+		}
+		if (blocked || !name) continue;
+		if (/^\[[^\]]+\]$/.test(line)) name = line.slice(1, -1);
+		// 同段明确写明画廊/卡池的窗口属于卡池，不污染活动订阅。
+		if (/画廊.*卡池|卡池复刻|绘卷画廊/.test(line) && announcementWindows(line, post.publishTime, tz).length) kind = "gacha";
+		if (parent && /获取概率提升/.test(line)) {
+			for (const m of line.matchAll(/(?:在|画廊)\[([^\]]+)\]/g)) {
+				rows.push({...parent, name: m[1], kind: "gacha", phase: undefined});
+			}
+		}
+		const windows = announcementWindows(line, post.publishTime, tz);
+		for (const window of windows) {
+			const claim = /兑换时间|商店(?:开放|关闭|兑换)?时间|奖励领取时间/.test(line);
+			if (claim && parent) {
+				parent.phase = {kind: "claim", ...window, show: parent.name + " 兑换截止"};
+				continue;
+			}
+			if (claim) continue; // 没有对应活动，不能把兑换期冒充玩法期。
+			const challenge = /挑战.*(?:时间|开放)/.test(line);
+			// 一行同时列出两个追踪池时，每个池保持独立身份。
+			const names = kind === "gacha" && /及/.test(lines[Math.max(0, index-1)] || "")
+				? [...lines[index-1].matchAll(/「([^」]+)」/g)].map(m => m[1]) : [name];
+			for (const title of names.length ? names : [name]) {
+				const item = {name: title + (challenge ? " 挑战" : ""), kind, ...window, url: post.url};
+				rows.push(item);
+				if (!challenge) parent = item;
+			}
+		}
+	}
+	return rows;
+}
+
+function announcementPayload(rows, id, tz, at) {
+	const out = {};
+	for (const [kind, key, main, dates] of [["gacha", "gacha", "banner", "bannerDates"], ["event", "events", "event", "eventDates"]]) {
+		const side = rows.filter(x => x.kind === kind);
+		const kept = coreEnv.calendar ? side : side.filter(x => coversNow(x, at));
+		out[key] = calendarItemsOf(kept, id, kind, tz, at);
+		const first = side.find(x => coversNow(x, at));
+		if (first) {
+			out[main] = first.name;
+			out[dates] = fmtWindow(first.startTs, first.endTs, tz);
+			out[dates + "Raw"] = first.raw;
+		}
+	}
+	return out;
+}
+
+async function fetchAnnouncementCalendar(url, signal, tz, id, appId) {
+	const posts = new Map(), rows = [], transport = requireTransport();
+	const report = issue => { if (typeof transport.reportDiagnostic === "function") transport.reportDiagnostic({...issue, gameId: id}); };
+	for (let page = 1; page <= 2; page++) {
+		try {
+			const html = await fetchText(ns_taptap_topicPageUrl(url, page), {signal, mode: "proxy", referer: "https://www.taptap.cn/"});
+			for (const m of announcementPosts(html, appId)) {
+				if (/更新公告|学院公告|活动|版本|赛季|限时|布告栏|联动/.test(m.topic.title || "")) posts.set(m.id_str, m);
+			}
+		} catch (e) {
+			if (signal && signal.aborted) throw e;
+			if (page === 1) throw e;
+			report({code: "taptap-list-partial", url});
+		}
+	}
+	let successes = 0;
+	for (const m of [...posts.values()].slice(0, 12)) {
+		const detailUrl = NS_TAPTAP_TOPIC_MOMENT_URL + m.id_str;
+		try {
+			const html = await fetchText(detailUrl, {signal, mode: "proxy", referer: url});
+			const post = announcementDetail(html, m.id_str, appId);
+			rows.push(...announcementRows(post, tz));
+			// 长图是补充正文，不扫描头像/卡面/评论图；宿主只回传经过核验的转录。
+			for (const image of post.images.filter(x => x.height >= x.width * 1.2).slice(0, 3)) {
+				if (typeof transport.readImageText !== "function") { report({code: "image-text-unavailable", url: detailUrl}); continue; }
+				try {
+					const result = await transport.readImageText(image.url, {signal, referer: detailUrl});
+					if (result && result.verified === true && typeof result.text === "string") rows.push(...announcementRows({...post, text: result.text}, tz));
+					else report({code: "image-text-unverified", url: detailUrl});
+				} catch (e) {
+					if (signal && signal.aborted) throw e;
+					report({code: "image-text-failed", url: detailUrl});
+				}
+			}
+			successes++;
+		} catch (e) {
+			if (signal && signal.aborted) throw e;
+			report({code: "taptap-detail-failed", url: detailUrl});
+		}
+	}
+	if (posts.size && !successes) throw new Error("taptap-detail:no-body");
+	return announcementPayload(rows, id, tz, nowMs());
+}
 
 		//#region proxy fetchers（经 host 代理）与统一来源注册表
 		// 中文时间解析（繁体/简体共用）：
@@ -19871,15 +20056,19 @@ GACHA_FETCHERS["tof"] = (url, signal, tz, now) => ns_tof_gacha(url, signal, tz, 
 			icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1d/2b/48/1d2b48c5-4cdd-ec4b-80a5-336e3574c6ca/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg",
 			source: "官网新闻",
 			url: HLR_LIST_URL,
+			altSources: [{label: "TapTap", url: "https://www.taptap.cn/app/173797/topic?type=official", fetcher: "hlr-taptap"}],
 			// 活动侧默认地址仍写官方列表：抓取器**同时抓两类**（官方通稿在前、学院公告在后），
 			// 官方通稿在前 ⇒ 同一窗口两类都报到时保留通稿那条（名字更好）。来源标签如实写全。
 			eventSource: "官网新闻 + 学院公告",
 			eventUrl: HLR_LIST_URL,
+			eventAltSources: [{label: "TapTap", url: "https://www.taptap.cn/app/173797/topic?type=official", fetcher: "hlr-taptap"}],
 		});
 
+		GACHA_FETCHERS["hlr-taptap"] = (url, signal, tz) => fetchAnnouncementCalendar(url, signal, tz, "hlr", 173797);
 		GACHA_FETCHERS["hlr"] = (url, signal, tz) => fetchHlrGacha(url, signal, tz);
 		EVENT_FETCHERS["hlr"] = {
-			default: (url, signal, tz) => fetchHlrEvents(url, signal, tz)
+			default: (url, signal, tz) => fetchHlrEvents(url, signal, tz),
+			"hlr-taptap": GACHA_FETCHERS["hlr-taptap"]
 		};
 
 		// ══════════════════════════════════════════════════════════════════════════════
@@ -28290,7 +28479,8 @@ async function ns_bwiki_eventsBjhl(url, signal, tz = BJHL_TZ, now) {
 		// 档期两键**各取一份**（文件头「两份文本」）：`eventDates` ← `display`、`eventDatesRaw` ← `raw`。
 		function wqmtEventPayloadOf(items, tz, now) {
 			const active = sortEventItems((Array.isArray(items) ? items : []).filter((it) => coversNow(it, now)));
-			if (active.length === 0) return null;
+			const calendar = coreEnv.calendar ? calendarItemsOf(items, "wqmt", "event", tz, now) : null;
+			if (active.length === 0) return calendar && calendar.length ? { events: calendar } : null;
 			const primary = pickEventPrimary(active) || active[0];
 			const hoverItems = active.map((x) => ({ title: x.name, startTs: x.startTs, endTs: x.endTs, raw: x.raw }));
 			const hover = hoverTextFromItems(hoverItems, "event", tz);
@@ -28302,6 +28492,7 @@ async function ns_bwiki_eventsBjhl(url, signal, tz = BJHL_TZ, now) {
 			};
 			out.events = dataArrayProducedEventsOf(out, hoverItems, { id: "wqmt", tz }, now);
 			out.eventHoverItems = hoverItems;
+			if (calendar) out.events = calendar;
 			return out;
 		}
 		//#endregion
@@ -28435,10 +28626,11 @@ async function ns_bwiki_eventsBjhl(url, signal, tz = BJHL_TZ, now) {
 			source: "Bwiki",
 			eventUrl: WQMT_NEWS_URL,
 			eventSource: "官方公告",
+			eventAltSources: [{label: "TapTap", url: "https://www.taptap.cn/app/198294/topic?type=official", fetcher: "wqmt-taptap"}],
 		});
 
 		GACHA_FETCHERS["wqmt"] = (url, signal, tz) => ns_wqmt_gachaWqmt(url, signal, tz);
-		EVENT_FETCHERS["wqmt"] = Object.assign(EVENT_FETCHERS["wqmt"] || {}, { default: (url, signal, tz) => ns_wqmt_eventsNews(url, signal, tz) });
+		EVENT_FETCHERS["wqmt"] = Object.assign(EVENT_FETCHERS["wqmt"] || {}, { default: (url, signal, tz) => ns_wqmt_eventsNews(url, signal, tz), "wqmt-taptap": (url, signal, tz) => fetchAnnouncementCalendar(url, signal, tz, "wqmt", 198294) });
 
 // src/client/30-game-baio.js —— 百奥家庭互动：夜幕之下（pengpeng，国服）
 //
@@ -29021,6 +29213,7 @@ async function ns_bwiki_eventsBjhl(url, signal, tz = BJHL_TZ, now) {
 		}
 
 		async function fetchPengpengTaptapEvents(url, signal, tz = PENGPENG_TZ) {
+			if (coreEnv.calendar) return fetchAnnouncementCalendar(url || PENGPENG_TAPTAP_PAGE_URL, signal, tz, "pengpeng", 746164);
 			const at = nowMs();
 			const base = String(url == null ? "" : url).trim() || PENGPENG_TAPTAP_PAGE_URL;
 			const rows = [];
@@ -31770,7 +31963,7 @@ async function ns_gf2_eventsGf2(url, signal, tz = ns_gf2_GF2_TZ, now = nowMs()) 
 		// `tz`（可选）= 源站墙钟时区（国服 +08）：墙钟 → 绝对时刻按它换算。
 		// ⚠️ 旧实现用 `new Date(year, mo-1, …)`（本机时区）：本地 +08 机器上恰好对，
 		//    `TZ=UTC` 机器上所有窗口整体偏 8 小时 —— 于是后面按源站 tz 渲染的文本也跟着错。
-		function r99ParseWindow(text, year, tz) {
+		function r99ParseWindow(text, year, tz, anchorMonth) {
 			const m = String(text).match(/(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})\s*[-\u2014~]\s*(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})/);
 			if (!m) return null;
 			const sm = Number(m[1]), sd = Number(m[2]), sh = Number(m[3]), smi = Number(m[4]);
@@ -31778,6 +31971,7 @@ async function ns_gf2_eventsGf2(url, signal, tz = ns_gf2_GF2_TZ, now = nowMs()) 
 			const mk = (yy, mo, d, h, mi) => (typeof sourceInstant === "function"
 				? sourceInstant(yy, mo, d, h, mi, tz)
 				: new Date(yy, mo - 1, d, h, mi).getTime());
+			if (anchorMonth && sm < anchorMonth - 6) year++;
 			const startTs = mk(year, sm, sd, sh, smi);
 			const endYear = endsNextYear(sm, sd, em, ed) ? year + 1 : year;   // 跨年（如 12/28 - 1/5）
 			return { startTs, endTs: mk(endYear, em, ed, eh, emi) };
@@ -31840,6 +32034,7 @@ async function ns_gf2_eventsGf2(url, signal, tz = ns_gf2_GF2_TZ, now = nowMs()) 
 				? sourceWallParts(Number(item.beginTime) || now, tz).y
 				: new Date(Number(item.beginTime) || now).getFullYear());
 			// 段：`「名称」类型` 开一段，其后各行归该段（直至下一个段标题）
+			const anchorMonth = sourceWallParts(Number(item.beginTime) || now, tz).mo;
 			const sections = [];
 			let cur = null;
 			for (const line of lines) {
@@ -31862,7 +32057,7 @@ async function ns_gf2_eventsGf2(url, signal, tz = ns_gf2_GF2_TZ, now = nowMs()) 
 				if (/\u5f81\u96c6/.test(sec.kind)) {
 					// 征集段：只认【征集时间】（活动段才有【活动时间】）
 					const line = sec.lines.find((l) => /^\u3010\u5f81\u96c6\u65f6\u95f4\u3011/.test(l));
-					const w = line ? r99ParseWindow(line, year, tz) : null;
+					const w = line ? r99ParseWindow(line, year, tz, anchorMonth) : null;
 					if (!w) continue;   // 该段没有可解析的征集时间 → 跳过（整篇都没有则由上层按结构异常处理）
 					pools.push({
 						name: `\u300c${sec.name}\u300d${sec.kind}`, kind: sec.kind, roles,
@@ -31877,19 +32072,22 @@ async function ns_gf2_eventsGf2(url, signal, tz = ns_gf2_GF2_TZ, now = nowMs()) 
 				const wins = [];
 				for (const l of sec.lines) {
 					if (!/^\u3010[^\u3011]{1,12}\u3011/.test(l)) continue;
-					const w = r99ParseWindow(l, year, tz);
-					if (w) wins.push(w);
+					const w = r99ParseWindow(l, year, tz, anchorMonth);
+					if (w) wins.push({ ...w, claim: /兑换|领取/.test(l.split("】")[0]), raw: l.replace(/^【[^】]+】\s*/, "") });
 				}
 				if (wins.length === 0) continue;
-				const startTs = Math.min.apply(null, wins.map((w) => w.startTs));
-				const endTs = Math.max.apply(null, wins.map((w) => w.endTs));
+				const play = coreEnv.calendar && wins.some((w) => !w.claim) ? wins.filter((w) => !w.claim) : wins;
+				const startTs = Math.min.apply(null, play.map((w) => w.startTs));
+				const endTs = Math.max.apply(null, play.map((w) => w.endTs));
+				const claims = coreEnv.calendar ? wins.filter((w) => w.claim) : [];
+				const phase = claims.length ? { kind: "claim", startTs: Math.min(...claims.map(w => w.startTs)), endTs: Math.max(...claims.map(w => w.endTs)), show: sec.name + " 兑换截止", raw: claims.map(w => w.raw).join("；") } : null;
 				// 同一活动在一篇里可能出现多次（同名同窗口，如两处「衣着风尚」）→ 去重
 				const key = `${sec.name}|${startTs}|${endTs}`;
 				if (seenEvent.has(key)) continue;
 				seenEvent.add(key);
 				// `raw` 是**跨多个时间块合并出来的跨度**，源站没有这一串原文 ⇒ 由绝对时刻渲染成
 				// **源站墙钟**（必须传 tz：旧实现按本机时区，UTC 机器上 `eventDatesRaw` 整体偏 8 小时）。
-				events.push({ name: sec.name, category: sec.kind, startTs, endTs, raw: fmtWindow(startTs, endTs, tz) });
+				events.push({ name: sec.name, category: sec.kind, startTs, endTs, raw: coreEnv.calendar ? play.map(w => w.raw).join("；") : fmtWindow(startTs, endTs, tz), ...(phase ? { phase } : {}) });
 			}
 			// 轮换征集在一览里**只有日期行**（「N月N日更新：角色」，不带起止时间）→ 这里只当"角色字典"。
 			// 时间不再用"+14 天"推算：每期轮换都有自己的独立公告（见 r99SoloPools），接口给的就是真实起止。
@@ -31996,6 +32194,11 @@ async function ns_gf2_eventsGf2(url, signal, tz = ns_gf2_GF2_TZ, now = nowMs()) 
 				if (Object.keys(facts).length) data.itemFacts = facts;
 				data.events = dataArrayProducedEventsOf(data, eventItems, { tz }, now);
 				data.eventHoverItems = eventItems;
+			}
+			if (coreEnv.calendar) {
+				data.gacha = calendarItemsOf(pools, "r1999", "gacha", tz, now);
+				data.events = calendarItemsOf(events, "r1999", "event", tz, now);
+				if (data.gacha.length || data.events.length) return data;
 			}
 			return (data.banner || data.event) ? data : null;
 		}
@@ -33465,7 +33668,8 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 		// data 一律原样带回（未命中时也可能附带可供同 URL 复用的其它字段）。
 		// `tz`（可选）= 源站墙钟时区，透传给抓取器/解析器（不传 = 本机时区，向后兼容）。
 		async function resolveSide(side, { fetcher, url, allowGeneric, signal, tz }) {
-			const emptyOf = (d) => (side === "gacha" ? !d || !d.banner : !d || !d.event);
+			const emptyOf = (d) => !d || (!(side === "gacha" ? d.banner : d.event)
+				&& !(coreEnv.calendar && Array.isArray(d[side === "gacha" ? "gacha" : "events"]) && d[side === "gacha" ? "gacha" : "events"].length));
 			const parseGeneric = () => (side === "gacha"
 				? tryParseGenericGacha(url, signal, tz)
 				: tryParseGenericEvent(url, signal, tz));
@@ -33547,7 +33751,7 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 					// 2026-10-01 实测（11 内置条目逐条）：复用支命中 5 次
 					//   （wuwa / nte / r1999 / ba-cn / ba-global —— 它们的卡池载荷本身就含活动字段），
 					// 其余 6 条目（zzz / genshin / hsr / arknights / ba-jp / endfield）走独立抓取。
-					const reuseSameRequest = eventUrl === gachaUrl && !!(g.data && g.data.event);
+					const reuseSameRequest = eventUrl === gachaUrl && !!(g.data && (g.data.event || (coreEnv.calendar && g.data.events && g.data.events.length)));
 					if (reuseSameRequest) {
 						// 同 URL：活动字段就在卡池载荷里，不重复抓
 						// ⚠️ P3（2026-11-07）：解析器直出的 `events` / 条目事实也要跟着走 —— 只是"省一次请求"，
@@ -33661,7 +33865,7 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 			const eventNone = !!(r && r.eventNone);
 			const rec = { ...((r && r.data) || {}), gachaFail, eventFail };
 			if (prevRec) {
-				if (!gachaNone && !rec.banner && prevRec.banner) {
+				if (!gachaNone && !rec.banner && prevRec.banner && !(coreEnv.calendar && !gachaFail && rec.gacha && rec.gacha.length)) {
 					rec.banner = prevRec.banner;
 					rec.roles = prevRec.roles || "";
 					if (!rec.bannerDates) rec.bannerDates = prevRec.bannerDates || "";
@@ -33675,7 +33879,7 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 					if (!Array.isArray(rec.gacha) && dataArrayInheritableOf(prevRec.gacha)) rec.gacha = dataArrayGachaListOf(prevRec.gacha);
 					rec.gachaStale = true;
 				}
-				if (!eventNone && !rec.event && prevRec.event) {
+				if (!eventNone && !rec.event && prevRec.event && !(coreEnv.calendar && !eventFail && rec.events && rec.events.length)) {
 					rec.event = prevRec.event;
 					if (!rec.eventDates) rec.eventDates = prevRec.eventDates || "";
 					if (!rec.eventDatesRaw) rec.eventDatesRaw = prevRec.eventDatesRaw || prevRec.eventDates || "";
@@ -34087,6 +34291,7 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 				if (tags.length) out.tags = tags;
 			}
 			if (raw.preview === true) out.preview = true;
+			if (typeof raw.url === "string" && /^https:\/\//.test(raw.url)) out.url = raw.url;
 			return out;
 		}
 		function dataArrayGachaItemOf(raw) {
@@ -34127,6 +34332,7 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 					endTs: dataArrayTsOf(ph.endTs),
 					show: dataArrayTextOf(ph.show)
 				};
+				if (typeof ph.raw === "string" && ph.raw) out.phase.raw = ph.raw;
 			}
 			return out;
 		}
@@ -34150,6 +34356,31 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 			const src = Object.assign({}, raw);
 			if (src.preview !== true && dataArrayIsPreview(dataArrayTextOf(src.title))) src.preview = true;
 			return kind === "event" ? dataArrayEventItemOf(src) : dataArrayGachaItemOf(src);
+		}
+		// 日历宿主显式开启 calendar 后，事实数组保留已公告的未来期与独立兑换阶段。
+		// 现有 banner/event 仍只代表当期；不从显示字符串反推日期，不合并同名不同期。
+		function calendarItemsOf(rows, id, kind, tz, now) {
+			const seen = new Map();
+			const items = [];
+			for (const r of rows || []) {
+				if (!Number.isFinite(r.endTs)) continue;
+				const end = r.phase && Number.isFinite(r.phase.endTs) ? Math.max(r.endTs, r.phase.endTs) : r.endTs;
+				if (!Number.isFinite(end) || end < now || (r.startTs != null && (!Number.isFinite(r.startTs) || r.startTs > now + 120 * 86400000))) continue;
+				if (r.startTs != null && r.endTs <= r.startTs) continue;
+				const title = String(r.title || r.name || "").trim();
+				const key = title + "|" + r.startTs + "|" + r.endTs;
+				if (!title) continue;
+				if (seen.has(key)) {
+					const previous = items[seen.get(key)];
+					if (kind === "event" && !previous.phase && r.phase) previous.phase = dataArrayEventItemOf(r).phase;
+					continue;
+				}
+				seen.set(key, items.length);
+				items.push(dataArrayProducedItemOf({ ...r, title, show: r.show || title,
+					roles: Array.isArray(r.roles) ? r.roles : dataArrayRolesOf(r.roles), tz,
+					startTs: r.startTs == null ? null : r.startTs, source: "announcement" }, kind));
+			}
+			return dataArrayProducedListOf(items, id + ":" + kind);
 		}
 		// 排序 + 发 key（下标 = 自然顺序里的位置）。解析器直出的数组一律走这里，
 		// 免得"排序/发 key"在两处各写一份。
@@ -34501,6 +34732,7 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 			};
 			const ENGINE_ENV = {
 				transport: engineEnv.transport,
+				calendar: engineEnv.calendar === true,
 				now: engineEnv.now || (() => Date.now()),
 				// 补全默认实现：宿主只注入 setTimeout 时，clearTimeout 也必须是配套的那一个
 				timer: { ...DEFAULT_TIMER, ...(engineEnv.timer || {}) }
@@ -34546,7 +34778,7 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 				const allEntries = getAllEntries(s);
 				const entries = getVisibleEntries(s);
 				const resultByIndex = new Map(entries.map((e, i) => [e.id, i]));
-				const result = await refreshAll(entries, s);
+				const result = await refreshAll(entries, s, engineEnv.refreshBudgets);
 				const prev = await getCached();
 				const games = {};
 				allEntries.forEach((e) => {

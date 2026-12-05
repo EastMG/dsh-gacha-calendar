@@ -38,7 +38,8 @@
 		// data 一律原样带回（未命中时也可能附带可供同 URL 复用的其它字段）。
 		// `tz`（可选）= 源站墙钟时区，透传给抓取器/解析器（不传 = 本机时区，向后兼容）。
 		async function resolveSide(side, { fetcher, url, allowGeneric, signal, tz }) {
-			const emptyOf = (d) => (side === "gacha" ? !d || !d.banner : !d || !d.event);
+			const emptyOf = (d) => !d || (!(side === "gacha" ? d.banner : d.event)
+				&& !(coreEnv.calendar && Array.isArray(d[side === "gacha" ? "gacha" : "events"]) && d[side === "gacha" ? "gacha" : "events"].length));
 			const parseGeneric = () => (side === "gacha"
 				? tryParseGenericGacha(url, signal, tz)
 				: tryParseGenericEvent(url, signal, tz));
@@ -120,7 +121,7 @@
 					// 2026-10-01 实测（11 内置条目逐条）：复用支命中 5 次
 					//   （wuwa / nte / r1999 / ba-cn / ba-global —— 它们的卡池载荷本身就含活动字段），
 					// 其余 6 条目（zzz / genshin / hsr / arknights / ba-jp / endfield）走独立抓取。
-					const reuseSameRequest = eventUrl === gachaUrl && !!(g.data && g.data.event);
+					const reuseSameRequest = eventUrl === gachaUrl && !!(g.data && (g.data.event || (coreEnv.calendar && g.data.events && g.data.events.length)));
 					if (reuseSameRequest) {
 						// 同 URL：活动字段就在卡池载荷里，不重复抓
 						// ⚠️ P3（2026-11-07）：解析器直出的 `events` / 条目事实也要跟着走 —— 只是"省一次请求"，
@@ -234,7 +235,7 @@
 			const eventNone = !!(r && r.eventNone);
 			const rec = { ...((r && r.data) || {}), gachaFail, eventFail };
 			if (prevRec) {
-				if (!gachaNone && !rec.banner && prevRec.banner) {
+				if (!gachaNone && !rec.banner && prevRec.banner && !(coreEnv.calendar && !gachaFail && rec.gacha && rec.gacha.length)) {
 					rec.banner = prevRec.banner;
 					rec.roles = prevRec.roles || "";
 					if (!rec.bannerDates) rec.bannerDates = prevRec.bannerDates || "";
@@ -248,7 +249,7 @@
 					if (!Array.isArray(rec.gacha) && dataArrayInheritableOf(prevRec.gacha)) rec.gacha = dataArrayGachaListOf(prevRec.gacha);
 					rec.gachaStale = true;
 				}
-				if (!eventNone && !rec.event && prevRec.event) {
+				if (!eventNone && !rec.event && prevRec.event && !(coreEnv.calendar && !eventFail && rec.events && rec.events.length)) {
 					rec.event = prevRec.event;
 					if (!rec.eventDates) rec.eventDates = prevRec.eventDates || "";
 					if (!rec.eventDatesRaw) rec.eventDatesRaw = prevRec.eventDatesRaw || prevRec.eventDates || "";
@@ -660,6 +661,7 @@
 				if (tags.length) out.tags = tags;
 			}
 			if (raw.preview === true) out.preview = true;
+			if (typeof raw.url === "string" && /^https:\/\//.test(raw.url)) out.url = raw.url;
 			return out;
 		}
 		function dataArrayGachaItemOf(raw) {
@@ -700,6 +702,7 @@
 					endTs: dataArrayTsOf(ph.endTs),
 					show: dataArrayTextOf(ph.show)
 				};
+				if (typeof ph.raw === "string" && ph.raw) out.phase.raw = ph.raw;
 			}
 			return out;
 		}
@@ -723,6 +726,31 @@
 			const src = Object.assign({}, raw);
 			if (src.preview !== true && dataArrayIsPreview(dataArrayTextOf(src.title))) src.preview = true;
 			return kind === "event" ? dataArrayEventItemOf(src) : dataArrayGachaItemOf(src);
+		}
+		// 日历宿主显式开启 calendar 后，事实数组保留已公告的未来期与独立兑换阶段。
+		// 现有 banner/event 仍只代表当期；不从显示字符串反推日期，不合并同名不同期。
+		function calendarItemsOf(rows, id, kind, tz, now) {
+			const seen = new Map();
+			const items = [];
+			for (const r of rows || []) {
+				if (!Number.isFinite(r.endTs)) continue;
+				const end = r.phase && Number.isFinite(r.phase.endTs) ? Math.max(r.endTs, r.phase.endTs) : r.endTs;
+				if (!Number.isFinite(end) || end < now || (r.startTs != null && (!Number.isFinite(r.startTs) || r.startTs > now + 120 * 86400000))) continue;
+				if (r.startTs != null && r.endTs <= r.startTs) continue;
+				const title = String(r.title || r.name || "").trim();
+				const key = title + "|" + r.startTs + "|" + r.endTs;
+				if (!title) continue;
+				if (seen.has(key)) {
+					const previous = items[seen.get(key)];
+					if (kind === "event" && !previous.phase && r.phase) previous.phase = dataArrayEventItemOf(r).phase;
+					continue;
+				}
+				seen.set(key, items.length);
+				items.push(dataArrayProducedItemOf({ ...r, title, show: r.show || title,
+					roles: Array.isArray(r.roles) ? r.roles : dataArrayRolesOf(r.roles), tz,
+					startTs: r.startTs == null ? null : r.startTs, source: "announcement" }, kind));
+			}
+			return dataArrayProducedListOf(items, id + ":" + kind);
 		}
 		// 排序 + 发 key（下标 = 自然顺序里的位置）。解析器直出的数组一律走这里，
 		// 免得"排序/发 key"在两处各写一份。

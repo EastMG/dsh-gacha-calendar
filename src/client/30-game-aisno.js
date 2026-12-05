@@ -325,7 +325,8 @@
 		// 档期两键**各取一份**（文件头「两份文本」）：`eventDates` ← `display`、`eventDatesRaw` ← `raw`。
 		function wqmtEventPayloadOf(items, tz, now) {
 			const active = sortEventItems((Array.isArray(items) ? items : []).filter((it) => coversNow(it, now)));
-			if (active.length === 0) return null;
+			const calendar = coreEnv.calendar ? calendarItemsOf(items, "wqmt", "event", tz, now) : null;
+			if (active.length === 0) return calendar && calendar.length ? { events: calendar } : null;
 			const primary = pickEventPrimary(active) || active[0];
 			const hoverItems = active.map((x) => ({ title: x.name, startTs: x.startTs, endTs: x.endTs, raw: x.raw }));
 			const hover = hoverTextFromItems(hoverItems, "event", tz);
@@ -337,6 +338,7 @@
 			};
 			out.events = dataArrayProducedEventsOf(out, hoverItems, { id: "wqmt", tz }, now);
 			out.eventHoverItems = hoverItems;
+			if (calendar) out.events = calendar;
 			return out;
 		}
 		//#endregion
@@ -470,7 +472,8 @@
 			source: "Bwiki",
 			eventUrl: WQMT_NEWS_URL,
 			eventSource: "官方公告",
+			eventAltSources: [{label: "TapTap", url: "https://www.taptap.cn/app/198294/topic?type=official", fetcher: "wqmt-taptap"}],
 		});
 
 		GACHA_FETCHERS["wqmt"] = (url, signal, tz) => ns_wqmt_gachaWqmt(url, signal, tz);
-		EVENT_FETCHERS["wqmt"] = Object.assign(EVENT_FETCHERS["wqmt"] || {}, { default: (url, signal, tz) => ns_wqmt_eventsNews(url, signal, tz) });
+		EVENT_FETCHERS["wqmt"] = Object.assign(EVENT_FETCHERS["wqmt"] || {}, { default: (url, signal, tz) => ns_wqmt_eventsNews(url, signal, tz), "wqmt-taptap": (url, signal, tz) => fetchAnnouncementCalendar(url, signal, tz, "wqmt", 198294) });
