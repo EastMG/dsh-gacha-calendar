@@ -31,4 +31,44 @@ export default async function runImageSections(){
   await T.eventFetcherFor(source,source.eventUrl)(source.eventUrl,undefined,tz);
   check('官方名称提示按游戏传给宿主，不包含任何旧日期',contexts.length>0&&contexts.every(x=>x.gameId==='pengpeng'&&x.titleHints.length===1&&x.titleHints[0].title==='遴选契约'&&x.titleHints[0].source==='https://www.bilibili.com/opus/1222633204725317641'&&!('startTs' in x.titleHints[0])));
  }finally{T.setCoreEnv({calendar:false,transport:null});}
+
+ section('概览配图与直播摘要：完整图库、排期佐证与重复活动');
+ const overviewDirectory=new URL('./fixtures/p9-overview-stream-20261205/',import.meta.url);
+ const overviewRead=name=>readFileSync(new URL(name,overviewDirectory),'utf8');
+ const overview=JSON.parse(overviewRead('876073827270919815.json'));
+ const hostImages=new Map(overview.images.map(image=>[image.url,image.result]));
+ const posterRows=overview.images.flatMap(image=>P.announcementRows({...overview,text:image.result.text},tz));
+ check('概览分行标题对应独立趣味玩法',posterRows.some(x=>x.name==='被掩埋的真相'&&x.startTs===null&&x.endTs===at('2026-12-22T04:59:00')));
+ check('版本签到拥有独立身份，不能延长主活动',posterRows.some(x=>x.name==='终有万千星火·上 签到'&&x.endTs===at('2026-12-24T04:59:00')));
+ const nextChallenge=overview.images.flatMap(x=>x.result.pending || []).find(x=>x.title==='无尽之阶');
+ const detailed=readFileSync(new URL('pengpeng-image-text.txt',directory),'utf8');
+ const update=P.announcementDetail(fixture('moment-877261192337296628.html'),'877261192337296628',746164);
+ const previousRows=P.announcementRows({...update,text:detailed},tz);
+ check('当前挑战的结束时刻不证明下一期排期',!P.announcementPendingCovered({...nextChallenge,publishTime:overview.publishTime},previousRows,tz));
+ const later=P.announcementRows({...overview,text:'「无尽之阶」周期挑战\n活动时间：12月17日05:00至12月31日04:59'},tz);
+ check('后续正式公告可自动消除下一期待公布提示',P.announcementPendingCovered({...nextChallenge,publishTime:overview.publishTime},later,tz));
+ const future=JSON.parse(overviewRead('875812279851945661.json'));
+ const teaser=future.images[0].result.pending.find(x=>x.title==='群星终将应答');
+ check('直播摘要与兑换码截止本身不生成活动',P.announcementRows(future,tz).length===0&&P.announcementRows({...future,text:future.images[0].result.text},tz).length===0);
+ check('直播标题由后续详细公告补全，不复制兑换码日期',P.announcementPendingCovered({...teaser,publishTime:future.publishTime},rows,tz));
+ try{
+  const requested=[],notes=[];
+  T.setCoreEnv({calendar:true,now:()=>at('2026-12-05T10:00:00'),transport:{
+   reportDiagnostic(x){notes.push(x);},
+   async readImageText(url){requested.push(url);if(hostImages.has(url))return hostImages.get(url);return {verified:true,text:detailed};},
+   async fetchViaProxy(url){if(url.includes('/app/746164/'))return fixture(url.includes('page=2')?'pengpeng-page2.html':'pengpeng-list.html');if(url.endsWith('877261192337296628'))return fixture('moment-877261192337296628.html');if(url.endsWith('876073827270919815'))return overviewRead('876073827270919815.html');throw Error('isolated fixture');}
+  }});
+  const result=await P.fetchAnnouncementCalendar('https://www.taptap.cn/app/746164/topic?type=official',undefined,tz,'pengpeng',746164);
+  check('完整抓取12张概览配图，包含第9张签到',overview.images.every(x=>requested.includes(x.url))&&result.events.some(x=>x.title==='终有万千星火·上 签到'));
+  check('剧情海报不重复既有版本活动，原兑换阶段保留',!result.events.some(x=>x.title==='黑暗时代的歌')&&result.events.some(x=>x.title==='终有万千星火·上'&&x.phase?.endTs===at('2026-12-24T04:59:00')));
+  check('日历仅提示尚无具体结束时刻的下一期挑战',notes.some(x=>x.code==='announcement-end-unconfirmed'&&x.title==='无尽之阶')&&!notes.some(x=>x.code==='announcement-end-unconfirmed'&&x.title==='冬杉叮当'));
+  requested.length=0;notes.length=0;
+  const budget={remaining:3,seen:new Set()};
+  await P.announcementImageTexts({...overview,images:overview.images.map(x=>({url:x.url,width:1242,height:1656}))},'pengpeng',undefined,[],budget);
+  check('整轮预算阻止无限图集识别并报告未处理配图',requested.length===3&&budget.remaining===0&&notes.some(x=>x.code==='image-text-budget'));
+  requested.length=0;notes.length=0;
+  const oversized={...overview,images:Array.from({length:15},(_,i)=>({url:'https://img2-tc.tapimg.com/moment/etag/fixture-'+i+'.jpg',width:100,height:150}))};
+  await P.announcementImageTexts(oversized,'pengpeng');
+  check('单篇图库最多12张且超限可见',requested.length===12&&notes.some(x=>x.code==='image-text-budget'));
+ }finally{T.setCoreEnv({calendar:false,now:()=>Date.now(),transport:null});}
 }

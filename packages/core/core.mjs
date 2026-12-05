@@ -5708,7 +5708,7 @@ function announcementIsOffer(title) {
 function announcementRows(post, tz) {
 	const rows = [], lines = String(post.text || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 	const group = announcementGroup(post);
-	let name = announcementName(post.title), kind = "event", parent = null, blocked = false;
+	let name = announcementName(post.title), kind = "event", parent = null, blocked = false, imageType = "";
 	const season = String(post.title).match(/」(上半赛季|下半赛季)/);
 	if (name && season) name += season[1];
 	if (/更新公告|学院公告|停服维护/.test(post.title)) name = "";
@@ -5718,10 +5718,12 @@ function announcementRows(post, tz) {
 		if (/抽奖|评论本帖|兑换码|礼包码|影像坐标|客服反馈|官方网站|官方微博|官方微信公众号/.test(line)) blocked = true;
 		const heading = line.match(/^[⭐★◆✦\s]*【([^】]+)】\s*$/);
 		const quotedName = announcementName(line);
-		const imageActivity = /^[「【\[][^」】\]]+[」】\]](?:联动预热特别活动|特别登录活动|禁闭者专属试炼|材料副本限时掉落提升|限时开启)$/.test(line);
+		const imageActivity = line.match(/^[「【\[][^」】\]]+[」】\]](版本活动剧情开启|限时趣味玩法|限时挑战|版本签到|限时活动复刻|全新开幕|联动预热特别活动|特别登录活动|禁闭者专属试炼|材料副本限时掉落提升|限时开启)$/);
 		const namedActivity = quotedName && (imageActivity || /(?:主题活动|限时活动|活动开启|联动追踪|限时契约|限时寻访|限时画廊|限时开放|全新活动)/.test(line) || (/^[❖◆★⭐\s]*[「【\[]/.test(line) && /周期挑战|常驻风格轮替|上新/.test(line))) && !/抽奖|关注|评论/.test(line);
 		if (heading || namedActivity) {
 			name = heading ? heading[1] : quotedName;
+			imageType = imageActivity ? imageActivity[1] : "";
+			if (imageType === "版本签到") name += " 签到";
 			kind = announcementIsOffer(name) ? "offer" : /追踪|契约|寻访|画廊/.test(line) && !/特别福利/.test(line) ? "gacha" : "event";
 			parent = null;
 			blocked = /更新时间|系统修复|系统更新|更新须知|优化调整|维护补偿/.test(name);
@@ -5755,7 +5757,7 @@ function announcementRows(post, tz) {
 			const names = kind === "gacha" && /及/.test(lines[Math.max(0, index-1)] || "")
 				? [...lines[index-1].matchAll(/「([^」]+)」/g)].map(m => m[1]) : [name];
 			for (const title of names.length ? names : [name]) {
-				const item = {name: title + (challenge ? " 挑战" : segment ? " " + segment : ""), kind, ...window, url: post.url, ...(group ? {group} : {})};
+				const item = {name: title + (challenge ? " 挑战" : segment ? " " + segment : ""), kind, ...window, url: post.url, ...(group ? {group} : {}), ...(imageType ? {imageType} : {})};
 				rows.push(item);
 				if (!challenge && !segment) parent = item;
 			}
@@ -5821,14 +5823,28 @@ async function fetchAnnouncementDocuments(url, signal, id, appId, options = {}) 
 	return pending;
 }
 
-async function announcementImageTexts(post, id, signal, titleHints = []) {
+async function announcementImageTexts(post, id, signal, titleHints = [], budget = {remaining: 36, seen: new Set()}) {
 	const texts = [], transport = requireTransport();
-	for (const image of (post.images || []).filter(x => !x.width || x.height >= x.width * 1.2).slice(0, 3)) {
+	texts.pending = [];
+	const images = (post.images || []).filter(x => !x.width || x.height >= x.width * 1.2);
+	if (images.length > 12) announcementReport(id, {code: "image-text-budget", url: post.url});
+	for (const image of images.slice(0, 12)) {
+		const imageKey = post.url + "|" + image.url;
+		if (budget.seen.has(imageKey)) continue;
+		if (budget.remaining <= 0) { announcementReport(id, {code: "image-text-budget", url: post.url}); break; }
+		budget.seen.add(imageKey); budget.remaining--;
 		if (typeof transport.readImageText !== "function") { announcementReport(id, {code: "image-text-unavailable", url: post.url}); continue; }
 		try {
 			const result = await transport.readImageText(image.url, {signal, referer: post.url, title: post.title, publishTime: post.publishTime, gameId: id, titleHints});
 			if (result && result.verified === true && typeof result.text === "string") {
 				texts.push(result.text);
+				if (Array.isArray(result.pending)) for (const item of result.pending.slice(0, 24)) {
+					if (!item || typeof item.title !== "string" || !item.title.trim() || item.title.length > 80 || !["event", "gacha", "claim"].includes(item.kind)) continue;
+					if (!["day-only", "schedule-unannounced"].includes(item.reason)) continue;
+					const validDay = day => Array.isArray(day) && day.length === 2 && day.every(Number.isInteger) && day[0] >= 1 && day[0] <= 12 && day[1] >= 1 && day[1] <= 31;
+					if (item.reason === "day-only" && (!validDay(item.startDay) || !validDay(item.endDay))) continue;
+					texts.pending.push({...item, url: post.url, publishTime: post.publishTime, group: announcementGroup(post)});
+				}
 				if (result.partial === true) announcementReport(id, {code: "image-text-partial", url: post.url});
 			} else announcementReport(id, {code: "image-text-unverified", url: post.url});
 		} catch (e) {
@@ -5839,13 +5855,48 @@ async function announcementImageTexts(post, id, signal, titleHints = []) {
 	return texts;
 }
 
+function announcementVersionName(group) {
+	return group && group.kind === "version" ? group.title.replace(/[「」【】\s]/g, "") : "";
+}
+
+function announcementPendingCovered(item, rows, tz) {
+	const version = announcementVersionName(item.group);
+	const matchesDay = (at, day) => { const parts = sourceWallParts(at, tz); return parts && parts.mo === day[0] && parts.d === day[1]; };
+	return rows.some(row => {
+		const otherVersion = announcementVersionName(row.group);
+		if (version && otherVersion && version !== otherVersion) return false;
+		if (!Number.isFinite(row.endTs) || row.endTs < item.publishTime || row.endTs > item.publishTime + 180 * 86400000) return false;
+		if (item.kind === "claim") return !!version && version === otherVersion && row.phase && item.endDay && matchesDay(row.phase.endTs, item.endDay);
+		if (row.kind !== item.kind || row.name !== item.title) return false;
+		if (item.endDay && !matchesDay(row.endTs, item.endDay)) return false;
+		if (item.startDay) {
+			if (row.startTs != null) return matchesDay(row.startTs, item.startDay);
+			// Unknown opening clock stays unknown. Match the explicitly printed
+			// start day, never borrow the previous occurrence's opening hour.
+			const day = String(row.raw || "").match(/(?:20\d{2}(?:年|[/.]))?(\d{1,2})(?:月|[/.])(\d{1,2})日?/);
+			return day && Number(day[1]) === item.startDay[0] && Number(day[2]) === item.startDay[1];
+		}
+		return true;
+	});
+}
+
 async function fetchAnnouncementCalendar(url, signal, tz, id, appId, options = {}) {
-	const rows = [], parse = options.parse || announcementRows;
+	const rows = [], pending = [], budget = {remaining: 36, seen: new Set()}, parse = options.parse || announcementRows;
 	for (const post of await fetchAnnouncementDocuments(url, signal, id, appId, options)) {
 		rows.push(...parse(post, tz));
-		if (options.images !== false) for (const text of await announcementImageTexts(post, id, signal, options.imageTitleHints)) rows.push(...parse({...post, text}, tz));
+		if (options.images !== false) {
+			const texts = await announcementImageTexts(post, id, signal, options.imageTitleHints, budget);
+			for (const text of texts) rows.push(...parse({...post, text}, tz));
+			pending.push(...texts.pending);
+		}
 	}
-	return announcementPayload(rows, id, tz, nowMs());
+	for (const item of pending) if (!announcementPendingCovered(item, rows, tz)) announcementReport(id, {code: "announcement-end-unconfirmed", url: item.url, title: item.title});
+	// A story poster can repeat the version's existing gameplay window. Retain
+	// that established entry and its redemption phase instead of duplicating it.
+	const kept = rows.filter(row => row.imageType !== "版本活动剧情开启" || !rows.some(other => other !== row && other.kind === row.kind
+		&& other.name === announcementVersionName(row.group) && other.name === announcementVersionName(other.group)
+		&& other.startTs === row.startTs && other.endTs === row.endTs));
+	return announcementPayload(kept, id, tz, nowMs());
 }
 
 		//#region proxy fetchers（经 host 代理）与统一来源注册表

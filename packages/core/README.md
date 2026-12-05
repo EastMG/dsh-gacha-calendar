@@ -140,6 +140,10 @@ const engine = createEngine({
 
 图片宿主还可使用 `gameId` 和 `titleHints`。提示只包含经官方文字确认的常驻名称、标题类型与佐证 URL，不含排期；夜幕之下的“遴选契约”对应[官方 B 站正文](https://www.bilibili.com/opus/1222633204725317641)。名称提示不能覆盖图片日期，也不能代替独立识别。现有宿主忽略这两个可选字段时保持原行为，核心不会额外请求 B 站或在失败后切换渠道
 
+公告图库每篇最多读取 12 张符合尺寸条件的配图，一次公告抓取最多处理 36 张；达到上限会报告 `image-text-budget`。概览海报中的分行标题可作为独立玩法或签到解析，同版本、同区间的剧情海报不会重复已有版本活动与兑换阶段
+
+宿主对仅有日期的概览或尚未公布排期的直播内容，可以在核验结果中附带 `pending: [{title, kind, reason, startDay?, endDay?}]`。`kind` 为 `event`、`gacha` 或 `claim`，`reason` 为 `day-only` 或 `schedule-unannounced`；月日用 `[month, day]`。这些条目只参与同游戏官方公告的交叉核对，不生成日历事件，也不补写零点或默认结束时刻。后续明确排期匹配标题、版本与已知日期后自动解除提示；否则报告带标题与公告 URL 的 `announcement-end-unconfirmed`
+
 无期迷途长图中的禁闭者试炼、特别登录、材料掉落提升和追踪福利各自形成活动；独立商店更新、装束售卖和礼盒段落不会向上一活动附加日期。对应回归见 `test/cases-image-sections.mjs`
 
 盲盒派对新增官方 TapTap 选项；截至本批真实样本，周年配图仅有相对剩余天数，正文的社交抽奖不是游戏截止。`announcement-no-absolute-window` 表示公告还缺明确排期；`announcement-end-unconfirmed` 表示维护截止未给出时刻。物华弥新等渠道暂无可确认的新公开排期时，仍如实无匹配，不将活动结束后过期数据延长。

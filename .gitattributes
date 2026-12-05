@@ -14,3 +14,4 @@
 
 # Captured HTTP evidence keeps original bytes so metadata hashes survive checkout.
 test/fixtures/p9-calendar-gaps-20261205/*.html -text
+test/fixtures/p9-overview-stream-20261205/*.html -text

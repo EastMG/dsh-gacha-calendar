@@ -1,0 +1,228 @@
+{
+  "title": "【无罪之国·下】版本活动一览",
+  "text": "当羔羊不再甘愿献祭，谁来偿还这场美梦的代价？\n《夜幕之下》全新版本活动【无罪之国·下】即将于11月12日正式开启，\n活动日历与总览可滑动配图查看。\n这里是完美无瑕的国度。\n#代号砰砰 #夜幕之下游戏 #夜幕之下无罪之国 #女性向游戏",
+  "publishTime": 1794114000000,
+  "url": "https://www.taptap.cn/moment/868455478294743319",
+  "gameId": "pengpeng",
+  "images": [
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/be9fb79aed8063ce8ecc34f6d1ff0b4e.jpg",
+      "sha256": "084aef00a30e9526ecbeb1bc45b7573a3ef8ce846e4df98827b1698851c849c7",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 0,
+        "candidates": 0,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/fb67d1390b49b5d29f3b418255e477e4.jpg",
+      "sha256": "46a26dab169fe60a27539d8b43aca69076198b2603a1d6a8c27717bb13a19615",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 0,
+        "candidates": 0,
+        "ignored": 0,
+        "pending": [
+          {
+            "title": "羊群安息处",
+            "kind": "gacha",
+            "startDay": [
+              11,
+              12
+            ],
+            "endDay": [
+              12,
+              3
+            ],
+            "reason": "day-only"
+          },
+          {
+            "title": "羔羊不入天国",
+            "kind": "event",
+            "startDay": [
+              11,
+              12
+            ],
+            "endDay": [
+              12,
+              1
+            ],
+            "reason": "day-only"
+          },
+          {
+            "title": "无罪之国·下 签到",
+            "kind": "event",
+            "startDay": [
+              11,
+              12
+            ],
+            "endDay": [
+              12,
+              3
+            ],
+            "reason": "day-only"
+          },
+          {
+            "title": "众罪的化身",
+            "kind": "event",
+            "startDay": [
+              11,
+              14
+            ],
+            "endDay": [
+              11,
+              30
+            ],
+            "reason": "day-only"
+          }
+        ],
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/5804fda5c8b7d794e5f80953ae016450.jpg",
+      "sha256": "2ae7674e67c37091a266c6a2876481f7f9e32acac537ab1869c29e29ad62d741",
+      "result": {
+        "verified": true,
+        "text": "「羔羊不入天国」版本活动剧情开启\n活动时间：11月12日版本更新后至12月1日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/ff59cb2a4d03f90463c22e4d83628a5a.jpg",
+      "sha256": "c84262c5fc6a3cccd4869736a66b294290a97970b7a4274401bb6d315346e217",
+      "result": {
+        "verified": true,
+        "text": "「羊群安息处」限时契约\n活动时间：11月12日版本更新后至12月3日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/fb9b484db6c7c58ff8e926c0662fa9c5.jpg",
+      "sha256": "f3cea6a55e0deb009ac47a06b77d4b38fd0c68cc1424d17fc73e1875497b18e2",
+      "result": {
+        "verified": true,
+        "text": "「迷途的羔羊」限时趣味玩法\n活动时间：11月12日版本更新后至12月1日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/80190c91612ca99c4763970397d3862d.jpg",
+      "sha256": "763804d29c2581a61f5aca73f9d8869f8a1b04037161fc040600a7accb9ccb31",
+      "result": {
+        "verified": true,
+        "text": "「众罪的化身」限时挑战\n活动时间：11月14日05:00至11月30日21:00",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/b756a86d4427ca8c4840099b968aa6df.jpg",
+      "sha256": "b2e8b162eb907234b5975100fb405fe1e0d9c538ca884c71d0d819cf4b9e624f",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 0,
+        "candidates": 0,
+        "ignored": 1,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/be9f84a441f9825ed0075c3c20d72bb7.jpg",
+      "sha256": "b7c247681d33658a46c7afdd37873c7cea96e796063131367b346cbd2511d185",
+      "result": {
+        "verified": true,
+        "text": "「无罪之国·下」版本签到\n活动时间：11月12日版本更新后至12月3日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/123aa37b729d59c96c3ee5c357dff917.jpg",
+      "sha256": "771de69b8521d58bf3fe51d5bcd6d18adbc2cb59079705f082d168e2d61c5896",
+      "result": {
+        "verified": true,
+        "text": "「林间寻礼」限时活动\n活动时间：11月26日05:00至12月10日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/29b32a244bcf9652d3ae2e15ad70f668.jpg",
+      "sha256": "2046f410d844f471ec8f1d57ac2dced96c399ac72b23f9e489dd4b6eb6e5fa2d",
+      "result": {
+        "verified": true,
+        "text": "「粉碎狂热」限时活动复刻\n活动时间：11月20日05:00至11月23日04:59\n活动时间：11月27日05:00至11月30日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 2,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/3c5a2d2925c2b7d213b627b50e54e32a.jpg",
+      "sha256": "ff3b2721661c47626941a7d186887a0994f4b7678ac62d9b11df4528614d76a1",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 0,
+        "candidates": 0,
+        "ignored": 3,
+        "corroborations": []
+      }
+    }
+  ]
+}

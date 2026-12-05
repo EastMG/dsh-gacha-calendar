@@ -1,0 +1,41 @@
+{
+  "title": "无期迷途丨三体 联动全宇宙发布会直播总结",
+  "text": "＞＞＞机密文件传输中＜＜＜\n■身份认证 [已通过]\n■查阅权限 [已解锁]\n■联动全宇宙发布会直播总结[已送达]\n本次联动全宇宙发布会直播已结束，感谢各位局长的关注与支持！\n无期迷途|三体联动版本「群星终将应答 」将于12月9日开启，版本福利与联动情报欢迎局长们点击下方长图查看~\n※直播兑换码将于2027年1月5日23:59:59失效，请局长们及时领取。\n■具体活动信息请各位局长留意社媒发布内容，再次感谢各位局长的关注与支持。\n————————\n【客服反馈】点击跳转\n【官方网站】点击跳转\n【官方微博】点击跳转\n【官方微信公众号】搜索“无期迷途”\n【官方QQ交流群】米诺斯危机管理局",
+  "publishTime": 1795869000000,
+  "url": "https://www.taptap.cn/moment/875812279851945661",
+  "gameId": "wqmt",
+  "images": [
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/tc_1795862606690_2ac838bb7e27ea23.jpg",
+      "sha256": "d252bcb653e274d817fb5a391c71296b5fe052907d2e6ef24b94851e45878d12",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 0,
+        "candidates": 0,
+        "ignored": 0,
+        "pending": [
+          {
+            "title": "群星终将应答",
+            "kind": "event",
+            "reason": "schedule-unannounced"
+          },
+          {
+            "title": "红岸寻声",
+            "kind": "event",
+            "reason": "schedule-unannounced"
+          },
+          {
+            "title": "时尚巡回庆典",
+            "kind": "event",
+            "reason": "schedule-unannounced"
+          }
+        ],
+        "corroborations": []
+      }
+    }
+  ]
+}
