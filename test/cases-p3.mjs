@@ -701,7 +701,7 @@ const P3B_PATHS = [
 	},
 	{
 		key: "kedrGacha", switched: true, id: "kedr", side: "gacha", field: "gacha", now: Date.parse("2026-10-02T00:00:00.000Z"),
-		call: (t, s) => t.GACHA_FETCHERS[s.id](s.url, undefined, s.tz)
+		call: (t, s) => t.GACHA_FETCHERS["kedr-wiki"](altUrlOf(s.altSources, "kedr-wiki"), undefined, s.tz)
 	},
 	{
 		key: "kedrEvent", switched: true, id: "kedr", side: "event", field: "events", now: Date.parse("2026-10-02T00:00:00.000Z"),

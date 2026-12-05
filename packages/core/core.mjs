@@ -5639,8 +5639,8 @@ function announcementDetail(html, id, appId) {
 	const body = hlrDivOf(html, 'class="tap-rich-content__wrapper moment-detail__module-space"');
 	if (!body) throw new Error("taptap-detail:no-body");
 	const lines = [];
-	for (const m of body.matchAll(/<div\b[^>]*class="[^"]*\btap-rich-content__row-paragraph\b[^"]*"[^>]*>([\s\S]*?)<\/div>/g)) {
-		const line = decodeEntities(m[1].replace(/<br\s*\/?\s*>/gi, "\n").replace(/<[^>]*>/g, "")).trim();
+	for (const m of body.matchAll(/<(div|h[1-6])\b[^>]*class="[^"]*(?:tap-rich-content__row-paragraph|tap-rich-content__head--heading)[^"]*"[^>]*>([\s\S]*?)<\/\1>/g)) {
+		const line = decodeEntities(m[2].replace(/<br\s*\/?\s*>/gi, "\n").replace(/<[^>]*>/g, "")).trim();
 		if (line) lines.push(line);
 	}
 	const images = (moment.topic.images || []).map(x => ({url: x.original_url || x.url, width: Number(x.width), height: Number(x.height)}))
@@ -5654,26 +5654,31 @@ function announcementDetail(html, id, appId) {
 function announcementWindows(line, publishedAt, tz) {
 	const hint = sourceWallParts(publishedAt, tz);
 	if (!hint || !Number.isFinite(hint.y)) return [];
-	const point = '(?:(20\\d{2})年\\s*)?(\\d{1,2})月\\s*(\\d{1,2})日\\s*(?:(\\d{1,2})[:：](\\d{2})|((?:版本)?(?:更新|维护|开服)后))';
-	const re = new RegExp(point + '\\s*[-—–~～至]\\s*' + point, 'g');
-	const rows = [];
-	for (const m of String(line).matchAll(re)) {
-		let sy = Number(m[1]) || hint.y, sm = Number(m[2]), sd = Number(m[3]);
-		if (!m[1] && sm < hint.mo - 6) sy++;
-		if (!m[1] && sm > hint.mo + 6) sy--;
-		const em = Number(m[8]), ed = Number(m[9]);
-		const ey = Number(m[7]) || sy + (em < sm ? 1 : 0);
-		function instant(y, mo, d, h, mi) {
-			if (mo < 1 || mo > 12 || d < 1 || h == null || Number(h) > 23 || Number(mi) > 59) return null;
-			const date = new Date(Date.UTC(y, mo - 1, d));
-			if (date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
-			return sourceInstant(y, mo, d, Number(h), Number(mi), tz);
-		}
-		const startTs = m[6] ? null : instant(sy, sm, sd, m[4], m[5]);
-		const endTs = instant(ey, em, ed, m[10], m[11]);
-		if (instant(sy, sm, sd, 0, 0) == null) continue;
-		if (endTs == null || (!m[6] && startTs == null) || (startTs != null && startTs >= endTs)) continue;
-		rows.push({startTs, endTs, raw: m[0]});
+	const point = '(?!\\d+\\.\\d+版本)(?:(20\\d{2})\\s*(?:年|[/.])\\s*)?(\\d{1,2})\\s*(?:月|[/.])\\s*(\\d{1,2})\\s*日?\\s*'
+		+ '(?:(\\d{1,2})[:：](\\d{2})(?:[:：](\\d{2}))?(?![:：\\d])|((?:版本)?(?:更新|维护(?:结束|完成)?|开服)后))';
+	const re = new RegExp(point + '|((?:\\d+\\.\\d+)?版本更新后|更新后|维护结束后)', 'g');
+	const source = String(line), tokens = [...source.matchAll(re)], rows = [];
+	function instant(y, mo, d, h, mi, seconds = 0) {
+		if (mo < 1 || mo > 12 || d < 1 || h == null || Number(h) > 23 || Number(mi) > 59 || Number(seconds) > 59) return null;
+		const date = new Date(Date.UTC(y, mo - 1, d));
+		if (date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+		return sourceInstant(y, mo, d, Number(h), Number(mi), tz) + Number(seconds) * 1000;
+	}
+	for (let i = 0; i + 1 < tokens.length; i++) {
+		const a = tokens[i], b = tokens[i + 1];
+		if (!/^\s*[-—–~～至]\s*$/.test(source.slice(a.index + a[0].length, b.index)) || b[7] || b[8]) continue;
+		const sm = a[8] ? hint.mo : Number(a[2]), sd = a[8] ? hint.d : Number(a[3]);
+		let sy = Number(a[1]) || hint.y;
+		if (!a[1] && sm < hint.mo - 6) sy++;
+		if (!a[1] && sm > hint.mo + 6) sy--;
+		const em = Number(b[2]), ed = Number(b[3]);
+		const ey = Number(b[1]) || (a[8] ? hint.y + (em < hint.mo - 6 ? 1 : em > hint.mo + 6 ? -1 : 0) : sy + (em < sm ? 1 : 0));
+		if (!a[8] && instant(sy, sm, sd, 0, 0) == null) continue;
+		const unknown = !!(a[7] || a[8]);
+		const startTs = unknown ? null : instant(sy, sm, sd, a[4], a[5], a[6] || 0);
+		const endTs = instant(ey, em, ed, b[4], b[5], b[6] || 0);
+		if (endTs == null || (!unknown && startTs == null) || (startTs != null && startTs >= endTs)) continue;
+		rows.push({startTs, endTs, raw: source.slice(a.index, b.index + b[0].length)});
 	}
 	return rows;
 }
@@ -5686,7 +5691,8 @@ function announcementName(text) {
 // 只采用公告明示的版本归属；普通维护公告单独归组，不按日期猜属于哪一版本。
 function announcementGroup(post) {
 	const title = String(post.title || "").trim(), text = title + "\n" + String(post.text || "");
-	const numbered = text.match(/(\d+\.\d+(?:\.\d+)?\s*[「【][^」】\n]{1,45}[」】])\s*版本/);
+	const numbered = text.match(/(\d+\.\d+(?:\.\d+)?\s*[「【][^」】\n]{1,45}[」】])\s*版本/)
+        || text.match(/(\d+\.\d+(?:\.\d+)?\s*版本\s*[「【][^」】\n]{1,45}[」】])/);
 	const named = text.match(/([「【][^」】\n]{2,45}[」】])\s*版本(?:主题)?活动/);
 	const prefixed = text.match(/版本\s*([「【][^」】\n]{2,45}[」】])/);
 	const name = numbered ? numbered[1] : named ? named[1] : prefixed ? prefixed[1] : "";
@@ -5771,50 +5777,71 @@ function announcementPayload(rows, id, tz, at) {
 	return out;
 }
 
-async function fetchAnnouncementCalendar(url, signal, tz, id, appId) {
-	const posts = new Map(), rows = [], transport = requireTransport();
-	const report = issue => { if (typeof transport.reportDiagnostic === "function") transport.reportDiagnostic({...issue, gameId: id}); };
-	for (let page = 1; page <= 2; page++) {
-		try {
-			const html = await fetchText(ns_taptap_topicPageUrl(url, page), {signal, mode: "proxy", referer: "https://www.taptap.cn/"});
-			for (const m of announcementPosts(html, appId)) {
-				if (/更新公告|学院公告|活动|版本|赛季|限时|布告栏|联动/.test(m.topic.title || "")) posts.set(m.id_str, m);
+function announcementReport(id, issue) {
+	const transport = requireTransport();
+	if (typeof transport.reportDiagnostic === "function") transport.reportDiagnostic({...issue, gameId: id});
+}
+
+let announcementRound = {seq: -1, entries: new Map()};
+async function fetchAnnouncementDocuments(url, signal, id, appId, options = {}) {
+	const seq = fetchRoundActive() ? fetchRoundSeqOf() : -1;
+	if (seq > 0 && announcementRound.seq !== seq) announcementRound = {seq, entries: new Map()};
+	const key = id + "|" + url;
+	if (seq > 0 && announcementRound.entries.has(key)) return announcementRound.entries.get(key);
+	const pending = (async () => {
+		const posts = new Map(), documents = [];
+		const relevant = options.match || /更新公告|更新介绍|学院公告|活动|版本|赛季|限时|布告栏|联动|动员池|概率提升/;
+		for (let page = 1; page <= 2; page++) {
+			try {
+				const html = await fetchText(ns_taptap_topicPageUrl(url, page), {signal, mode: "proxy", referer: "https://www.taptap.cn/"});
+				for (const m of announcementPosts(html, appId)) if (relevant.test(m.topic.title || "")) posts.set(m.id_str, m);
+			} catch (e) {
+				if (signal && signal.aborted) throw e;
+				if (page === 1) throw e;
+				announcementReport(id, {code: "taptap-list-partial", url});
 			}
+		}
+		for (const m of [...posts.values()].slice(0, 12)) {
+			const detailUrl = NS_TAPTAP_TOPIC_MOMENT_URL + m.id_str;
+			try {
+				const html = await fetchText(detailUrl, {signal, mode: "proxy", referer: url});
+				documents.push(announcementDetail(html, m.id_str, appId));
+			} catch (e) {
+				if (signal && signal.aborted) throw e;
+				announcementReport(id, {code: "taptap-detail-failed", url: detailUrl});
+			}
+		}
+		if (posts.size && !documents.length) throw new Error("taptap-detail:no-body");
+		return documents;
+	})();
+	if (seq > 0) announcementRound.entries.set(key, pending);
+	return pending;
+}
+
+async function announcementImageTexts(post, id, signal) {
+	const texts = [], transport = requireTransport();
+	for (const image of (post.images || []).filter(x => !x.width || x.height >= x.width * 1.2).slice(0, 3)) {
+		if (typeof transport.readImageText !== "function") { announcementReport(id, {code: "image-text-unavailable", url: post.url}); continue; }
+		try {
+			const result = await transport.readImageText(image.url, {signal, referer: post.url, title: post.title, publishTime: post.publishTime});
+			if (result && result.verified === true && typeof result.text === "string") {
+				texts.push(result.text);
+				if (result.partial === true) announcementReport(id, {code: "image-text-partial", url: post.url});
+			} else announcementReport(id, {code: "image-text-unverified", url: post.url});
 		} catch (e) {
 			if (signal && signal.aborted) throw e;
-			if (page === 1) throw e;
-			report({code: "taptap-list-partial", url});
+			announcementReport(id, {code: "image-text-failed", url: post.url});
 		}
 	}
-	let successes = 0;
-	for (const m of [...posts.values()].slice(0, 12)) {
-		const detailUrl = NS_TAPTAP_TOPIC_MOMENT_URL + m.id_str;
-		try {
-			const html = await fetchText(detailUrl, {signal, mode: "proxy", referer: url});
-			const post = announcementDetail(html, m.id_str, appId);
-			rows.push(...announcementRows(post, tz));
-			// 长图是补充正文，不扫描头像/卡面/评论图；宿主只回传经过核验的转录。
-			for (const image of post.images.filter(x => x.height >= x.width * 1.2).slice(0, 3)) {
-				if (typeof transport.readImageText !== "function") { report({code: "image-text-unavailable", url: detailUrl}); continue; }
-				try {
-					const result = await transport.readImageText(image.url, {signal, referer: detailUrl, title: post.title, publishTime: post.publishTime});
-					if (result && result.verified === true && typeof result.text === "string") {
-						rows.push(...announcementRows({...post, text: result.text}, tz));
-						if (result.partial === true) report({code: "image-text-partial", url: detailUrl});
-					}
-					else report({code: "image-text-unverified", url: detailUrl});
-				} catch (e) {
-					if (signal && signal.aborted) throw e;
-					report({code: "image-text-failed", url: detailUrl});
-				}
-			}
-			successes++;
-		} catch (e) {
-			if (signal && signal.aborted) throw e;
-			report({code: "taptap-detail-failed", url: detailUrl});
-		}
+	return texts;
+}
+
+async function fetchAnnouncementCalendar(url, signal, tz, id, appId, options = {}) {
+	const rows = [], parse = options.parse || announcementRows;
+	for (const post of await fetchAnnouncementDocuments(url, signal, id, appId, options)) {
+		rows.push(...parse(post, tz));
+		if (options.images !== false) for (const text of await announcementImageTexts(post, id, signal)) rows.push(...parse({...post, text}, tz));
 	}
-	if (posts.size && !successes) throw new Error("taptap-detail:no-body");
 	return announcementPayload(rows, id, tz, nowMs());
 }
 
@@ -17860,7 +17887,54 @@ EVENT_FETCHERS["yslz"] = Object.assign(EVENT_FETCHERS["yslz"] || {}, {
 			return out;
 		}
 
+// 日历分支保留未知起点；图片文字必须由宿主独立核验。
+function wxnnCalendarRows(post, tz) {
+ const rows = [], lines = String(post.text || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+ const version = post.title.match(/(\d+\.\d+)版本/);
+ const group = version ? {key: "version:" + version[1], title: version[1] + "版本", kind: "version", url: post.url} : announcementGroup(post);
+ let name = "", kind = "event";
+ for (let i = 0; i < lines.length; i++) {
+  const line = lines[i], title = announcementName(line);
+  if (title && /^[·•*★◆✦「【]/.test(line) && /(?:共鸣|活动|新一期开启|赛场更新)/.test(line)) {
+   name = title; kind = /共鸣/.test(line) ? "gacha" : "event";
+   if (/礼包|商城|累赠|累充|商店/.test(line)) name = "";
+  } else if (/^[·•*★◆✦「【]/.test(line) && title && !/时间/.test(line)) name = "";
+  if (!name) continue;
+  for (const window of announcementWindows(line, post.publishTime, tz)) {
+   const segment = (line.match(/(\d+月[上下]半期)/) || [])[1];
+   rows.push({name: name + (segment ? " " + segment : ""), kind, ...window, url: post.url, ...(group ? {group} : {})});
+  }
+ }
+ return rows;
+}
+async function wxnnCalendar(url, signal, tz) {
+ const rows = [];
+ const list = wxnnListOf(await fetchText(url, {signal, mode: "proxy"}));
+ let completed = 0;
+ for (const entry of list.slice(0, 20)) {
+  const detailURL = WXNN_NEWS_BASE + entry.id;
+  try {
+   const page = wxnnPageOf(await fetchText(detailURL, {signal, mode: "proxy"}));
+   if (!page) throw new Error("wxnn-detail:no-body");
+   completed++;
+   const post = {title: page.title, text: wxnnLinesOf(page.contentHtml).join("\n"), publishTime: page.publishTs, url: detailURL,
+    images: [...page.contentHtml.matchAll(/<img[^>]+src=["'](https:\/\/webstatic\.papegames\.com\/[^"']+)["']/g)].map(m => ({url: decodeEntities(m[1])}))};
+   // 旧的文字共鸣公告使用另一种命名位置；保持其已验证事实。
+   const fact = wxnnFactsOf(entry, page, tz);
+   for (const [key, kind] of [["gacha", "gacha"], ["events", "event"]]) for (const row of fact[key]) rows.push({...row, kind, url: detailURL});
+   rows.push(...wxnnCalendarRows(post, tz));
+   if (/版本|更新预告|活动|共鸣/.test(post.title)) for (const text of await announcementImageTexts(post, "wxnn", signal)) rows.push(...wxnnCalendarRows({...post, text}, tz));
+  } catch (e) {
+   if (signal && signal.aborted) throw e;
+   announcementReport("wxnn", {code: "announcement-detail-failed", url: detailURL});
+  }
+ }
+ if (!completed) throw new Error("wxnn-details-failed");
+ return announcementPayload(wxnnDedupe(rows), "wxnn", tz, nowMs());
+}
+
 		async function ns_wxnn_fetchWxnn(url, signal, tz) {
+			if (coreEnv.calendar) return wxnnCalendar(url, signal, tz || WXNN_TZ);
 			const tzUse = tz || WXNN_TZ;
 			const facts = await wxnnCollectInRound(signal, tzUse);
 			const maintIdx = wxnnMaintIndexOf(facts);
@@ -20085,20 +20159,21 @@ GACHA_FETCHERS["tof"] = (url, signal, tz, now) => ns_tof_gacha(url, signal, tz, 
 			tz: HLR_TZ,
 			name: "时空中的绘旅人",
 			icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1d/2b/48/1d2b48c5-4cdd-ec4b-80a5-336e3574c6ca/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg",
-			source: "官网新闻",
-			url: HLR_LIST_URL,
-			altSources: [{label: "TapTap", url: "https://www.taptap.cn/app/173797/topic?type=official", fetcher: "hlr-taptap"}],
-			// 活动侧默认地址仍写官方列表：抓取器**同时抓两类**（官方通稿在前、学院公告在后），
-			// 官方通稿在前 ⇒ 同一窗口两类都报到时保留通稿那条（名字更好）。来源标签如实写全。
-			eventSource: "官网新闻 + 学院公告",
-			eventUrl: HLR_LIST_URL,
-			eventAltSources: [{label: "TapTap", url: "https://www.taptap.cn/app/173797/topic?type=official", fetcher: "hlr-taptap"}],
+			source: "TapTap 官方",
+			url: "https://www.taptap.cn/app/173797/topic?type=official",
+			altSources: [{label: "TapTap", url: "https://www.taptap.cn/app/173797/topic?type=official", fetcher: "hlr-taptap"}, {label: "官网新闻 + 学院公告", url: HLR_LIST_URL, fetcher: "hlr-website"}],
+			// 默认使用持续更新的官方 TapTap，旧官网保留显式选项。
+			eventSource: "TapTap 官方",
+			eventUrl: "https://www.taptap.cn/app/173797/topic?type=official",
+			eventAltSources: [{label: "TapTap", url: "https://www.taptap.cn/app/173797/topic?type=official", fetcher: "hlr-taptap"}, {label: "官网新闻 + 学院公告", url: HLR_LIST_URL, fetcher: "hlr-website"}],
 		});
 
 		GACHA_FETCHERS["hlr-taptap"] = (url, signal, tz) => fetchAnnouncementCalendar(url, signal, tz, "hlr", 173797);
-		GACHA_FETCHERS["hlr"] = (url, signal, tz) => fetchHlrGacha(url, signal, tz);
+		GACHA_FETCHERS["hlr-website"] = fetchHlrGacha;
+        GACHA_FETCHERS["hlr"] = (url, signal, tz) => url.startsWith("https://www.taptap.cn/") ? GACHA_FETCHERS["hlr-taptap"](url, signal, tz) : fetchHlrGacha(url, signal, tz);
 		EVENT_FETCHERS["hlr"] = {
-			default: (url, signal, tz) => fetchHlrEvents(url, signal, tz),
+			default: (url, signal, tz) => url.startsWith("https://www.taptap.cn/") ? GACHA_FETCHERS["hlr-taptap"](url, signal, tz) : fetchHlrEvents(url, signal, tz),
+            "hlr-website": fetchHlrEvents,
 			"hlr-taptap": GACHA_FETCHERS["hlr-taptap"]
 		};
 
@@ -26424,16 +26499,58 @@ registerSource({
 	tz: "Asia/Shanghai",
 	name: "怪物弹珠·日服",
 			icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/cb/99/e6/cb99e6ce-600e-c8b3-94d4-3846ef2c4a04/AppIcon-1x_U007emarketing-0-9-0-85-220-0.png/512x512bb.jpg",
-	url: ns_gwdz_GACHA_URL,
-	source: "Bwiki 卡池配置",
+	url: "https://www.monster-strike.com/news/event/",
+	source: "日服官网公告",
+ altSources: [{label: "Bwiki 卡池配置", url: ns_gwdz_GACHA_URL, fetcher: "gwdz-wiki"}],
 	eventUrl: ns_gwdz_CAL_URL,
 	eventSource: "Bwiki 活动日历"
 });
 
-GACHA_FETCHERS["gwdz"] = (url, signal, tz, now) => ns_gwdz_gacha(url, signal, tz, now);
+GACHA_FETCHERS["gwdz-wiki"] = ns_gwdz_gacha;
+GACHA_FETCHERS["gwdz"] = (url, signal, tz, now) => /^https:\/\/www\.monster-strike\.com\//.test(url) ? gwdzOfficialCalendar(url, signal) : ns_gwdz_gacha(url, signal, tz, now);
 EVENT_FETCHERS["gwdz"] = Object.assign(EVENT_FETCHERS["gwdz"] || {}, {
 	default: (url, signal, tz, now) => ns_gwdz_events(url, signal, tz, now)
 });
+
+// 日服官网公告中的钟点为日本时间；不复用 Wiki 已换算为北京时间的文本规则。
+function gwdzOfficialRows(html, url) {
+ const body = hlrDivOf(html, 'class="news-detail__body"');
+ if (!body) throw new Error("gwdz-official:no-body");
+ const lines = htmlText(body.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(?:p|h[1-6]|div)>/gi, "\n")).split(/\n/).map(x => x.trim()).filter(Boolean);
+ const stamp = url.match(/\/(20\d{2})(\d{2})(\d{2})_/);
+ if (!stamp) return [];
+ const published = Date.UTC(Number(stamp[1]), Number(stamp[2])-1, Number(stamp[3]));
+	const title = htmlText((html.match(/<h1 class="news-detail__title">([\s\S]*?)<\/h1>/) || [])[1] || "");
+	let shared = null, name = (title.match(/^ガチャ「([^」]+)」.*開催/) || [])[1] || "";
+ const rows = [];
+ for (let i = 0; i < lines.length; i++) {
+  const line = lines[i], heading = line.match(/^ガチャ「([^」]+)」開催[！!]?$/);
+  if (heading) name = heading[1];
+		if (/^▼(?:ガチャ開催期間|期間限定イベント開催期間)$/.test(line) || (name && !rows.length && line === "▼開催期間")) {
+   const next = lines[i+1] || "", clean = next.replace(/[（(][日月火水木金土][）)]/g, "");
+   const w = announcementWindows(clean, published, "Asia/Tokyo")[0];
+   if (!w) continue;
+   if (/イベント/.test(line)) shared = {...w, raw: next};
+   else if (name) rows.push({name, kind: "gacha", ...w, raw: next, url});
+  }
+  if (heading && shared) rows.push({name, kind: "gacha", ...shared, url});
+ }
+	const seen = new Set();
+	return rows.filter(row => {const key = row.name + "|" + row.startTs + "|" + row.endTs; if (seen.has(key)) return false; seen.add(key); return true;});
+}
+async function gwdzOfficialCalendar(url, signal) {
+ const html = await fetchText(url, {signal, mode: "proxy"});
+ const urls = [...new Set([...html.matchAll(/href=["'](\/news\/20\d{6}_\d+\.html)["']/g)].map(m => "https://www.monster-strike.com" + m[1]))].slice(0, 20);
+ if (!urls.length) throw new Error("gwdz-official:no-list");
+ const rows = []; let completed = 0;
+ for (const detailURL of urls) {
+  try {rows.push(...gwdzOfficialRows(await fetchText(detailURL, {signal, mode: "proxy"}), detailURL)); completed++;}
+  catch (e) {if (signal && signal.aborted) throw e; announcementReport("gwdz", {code: "announcement-detail-failed", url: detailURL});}
+ }
+ if (!completed) throw new Error("gwdz-official:no-details");
+ return announcementPayload(rows, "gwdz", "Asia/Tokyo", nowMs());
+}
+GACHA_FETCHERS["gwdz-official"] = gwdzOfficialCalendar;
 
 // src/client/30-game-dmm.js —— DMM：舰队Collection·日服（kancolle）
 //
@@ -27265,11 +27382,35 @@ function ns_batch2_cznEventPayloadOf(items, tz, now) {
 	return out;
 }
 
+// 日历读取完整公告；预计维护结束不是实际开服，未公布的维护截止也不补钟点。
+function cznCalendarRows(post, tz) {
+	const rows = [], lines = post.text.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+	const season = post.title.match(/赛季([「【][^」】]+[」】])/);
+	const group = season ? {key: "season:" + season[1], title: season[1], kind: "version", url: post.url} : announcementGroup(post);
+	let name = /营救概率提升/.test(post.title) ? post.title.replace(/(?:预告|即将开始)$/, "") : "", kind = name ? "gacha" : "event";
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i], head = line.match(/^■\s*(.+)$/);
+		if (head) {
+			kind = /营救概率提升/.test(head[1]) ? "gacha" : "event";
+			name = /活动|玩法|营救概率提升/.test(head[1]) ? announcementName(head[1]) : "";
+			if (/礼包|商品|商店|系统|更新|优化/.test(head[1])) name = "";
+		}
+		if (!name) continue;
+		const labelled = /(?:开放|活动|概率提升)(?:时间|期间)/.test(line) || /(?:开放|活动|概率提升)(?:时间|期间)/.test(lines[i - 1] || "");
+		if (!labelled) continue;
+		const windows = announcementWindows(line, post.publishTime, tz);
+		if (!windows.length && /维护开始前/.test(line)) announcementReport("czn", {code: "announcement-end-unconfirmed", url: post.url});
+		for (const window of windows) rows.push({name, kind, ...window, url: post.url, ...(group ? {group} : {})});
+	}
+	return rows;
+}
+
 /**
  * 卡池抓取器（2 个请求：topic p1 + p2，经宿主代理）。
  * 载荷顺手带上活动字段 ⇒ 引擎 `reuseSameRequest` 让活动侧同一轮 0 请求（两侧仍各有独立抓取器）。
  */
 async function ns_batch2_fetchCznGacha(url, signal, tz = NS_BATCH2_CZN_TZ) {
+	if (coreEnv.calendar) return fetchAnnouncementCalendar(url, signal, tz, "czn", 759688, {parse: cznCalendarRows, images: false});
 	const now = nowMs();
 	const docs = ns_batch2_cznDocsOf(await ns_batch2_cznPagesOf(url), now, tz);
 	const rows = [];
@@ -27283,6 +27424,7 @@ async function ns_batch2_fetchCznGacha(url, signal, tz = NS_BATCH2_CZN_TZ) {
 
 /** 活动抓取器（同样 2 个请求；独立失败归因，不依赖卡池侧那次成功）。 */
 async function ns_batch2_fetchCznEvents(url, signal, tz = NS_BATCH2_CZN_TZ) {
+	if (coreEnv.calendar) return fetchAnnouncementCalendar(url, signal, tz, "czn", 759688, {parse: cznCalendarRows, images: false});
 	const now = nowMs();
 	const docs = ns_batch2_cznDocsOf(await ns_batch2_cznPagesOf(url), now, tz);
 	return ns_batch2_cznEventPayloadOf(ns_batch2_cznEventItemsOf(docs, tz, now), tz, now);
@@ -27914,15 +28056,32 @@ async function ns_kedr_wiki_gachaKedrWiki(url, signal, tz = ns_kedr_wiki_KEDR_TZ
 				tz: "Asia/Shanghai",
 				name: "雪松",
 				icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/b5/8c/b6/b58cb6b2-4be3-0be0-852a-af761afaab06/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",
-				url: "https://wiki.biligame.com/kedrgame/api.php?action=parse&page=Template%3A%E9%A6%96%E9%A1%B5%E6%B8%B8%E6%88%8F%E7%89%88%E6%9C%AC%E5%86%85%E5%AE%B9&prop=wikitext&format=json",
-				source: "Bwiki",
+				url: "https://www.taptap.cn/app/718446/topic?type=official",
+				source: "TapTap 官方",
+                altSources: [{label: "Bwiki", url: "https://wiki.biligame.com/kedrgame/api.php?action=parse&page=Template%3A%E9%A6%96%E9%A1%B5%E6%B8%B8%E6%88%8F%E7%89%88%E6%9C%AC%E5%86%85%E5%AE%B9&prop=wikitext&format=json", fetcher: "kedr-wiki"}],
 				eventUrl: "https://wiki.biligame.com/kedrgame/api.php?action=parse&page=Template%3A%E9%A6%96%E9%A1%B5%E6%B8%B8%E6%88%8F%E7%89%88%E6%9C%AC%E5%86%85%E5%AE%B9&prop=wikitext&format=json",
 				eventSource: "Bwiki",
 		});
 
-		GACHA_FETCHERS["kedr"] = (url, signal, tz) => ns_bwiki_wikitext_gachaKedrTemplate(url, signal, tz);
+		GACHA_FETCHERS["kedr-wiki"] = ns_bwiki_wikitext_gachaKedrTemplate;
+		GACHA_FETCHERS["kedr"] = (url, signal, tz) => /^https:\/\/www\.taptap\.cn\//.test(url) ? GACHA_FETCHERS["kedr-taptap"](url, signal, tz) : ns_bwiki_wikitext_gachaKedrTemplate(url, signal, tz);
 
 		EVENT_FETCHERS["kedr"] = Object.assign(EVENT_FETCHERS["kedr"] || {}, { default: (url, signal, tz) => ns_bwiki_wikitext_eventsKedrTemplate(url, signal, tz) });
+
+// 官方轮播公告提供完整时分；显式备选不会在 Wiki 失败时暗中切源。
+function kedrAnnouncementRows(post, tz) {
+ const lines = post.text.split(/\r?\n/), line = lines.find(x => /本期动员持续时间/.test(x));
+ if (!line) return [];
+ const windows = announcementWindows(line, post.publishTime, tz);
+ const names = lines.map(x => x.trim().match(/^【((?:精英集结|演习)[^】]*)】([^。]+)$/)).filter(Boolean);
+ return names.flatMap(m => windows.map(w => ({name: m[1] + "：" + m[2].trim(), kind: "gacha", ...w, url: post.url})));
+}
+GACHA_FETCHERS["kedr-taptap"] = async (url, signal, tz) => {
+ const out = await fetchAnnouncementCalendar(url, signal, tz, "kedr", 718446, {parse: kedrAnnouncementRows, match: /动员池/, images: false});
+ // 官方重复发布同一期公告时以名称和档期去重，保留最新原文。
+ const seen = new Set(); out.gacha = out.gacha.filter(x => {const key = x.title + "|" + x.startTs + "|" + x.endTs; if (seen.has(key)) return false; seen.add(key); return true;});
+ return out;
+};
 
 // src/client/30-game-aurogan.js —— 上海烛龙：白荆回廊（bjhl，国服）
 //
@@ -32695,12 +32854,22 @@ registerSource({
 				icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/2d/7f/76/2d7f76fd-3560-5afb-6544-1c0bb3f28b5d/AppIcon-0-0-1x_U007epad-0-11-0-85-220.png/512x512bb.jpg",
 	url: ns_gachaparty_POOL_URL,
 	source: ns_gachaparty_POOL_LABEL,
+	altSources: [{label: "TapTap 官方", url: "https://www.taptap.cn/app/236096/topic?type=official", fetcher: "gachaparty-taptap"}],
 	eventUrl: ns_gachaparty_EVENT_URL,
-	eventSource: ns_gachaparty_EVENT_LABEL
+	eventSource: ns_gachaparty_EVENT_LABEL,
+	eventAltSources: [{label: "TapTap 官方", url: "https://www.taptap.cn/app/236096/topic?type=official", fetcher: "gachaparty-taptap"}]
 });
 GACHA_FETCHERS["gachaparty"] = (url, signal, tz, now) => ns_gachaparty_gacha(url, signal, tz, now);
+GACHA_FETCHERS["gachaparty-taptap"] = async (url, signal, tz) => {
+	const result = await fetchAnnouncementCalendar(url, signal, tz, "gachaparty", 236096, {
+		parse: (post, zone) => announcementRows(post, zone).map(row => /扩招/.test(row.name) ? {...row, kind: "gacha"} : row)
+	});
+	if (!result.gacha.length && !result.events.length) announcementReport("gachaparty", {code: "announcement-no-absolute-window", url});
+	return result;
+};
 EVENT_FETCHERS["gachaparty"] = Object.assign(EVENT_FETCHERS["gachaparty"] || {}, {
-	default: (url, signal, tz, now) => ns_gachaparty_events(url, signal, tz, now)
+	default: (url, signal, tz, now) => ns_gachaparty_events(url, signal, tz, now),
+	"gachaparty-taptap": GACHA_FETCHERS["gachaparty-taptap"]
 });
 //#endregion
 

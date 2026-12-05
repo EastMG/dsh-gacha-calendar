@@ -28,8 +28,8 @@ function announcementDetail(html, id, appId) {
 	const body = hlrDivOf(html, 'class="tap-rich-content__wrapper moment-detail__module-space"');
 	if (!body) throw new Error("taptap-detail:no-body");
 	const lines = [];
-	for (const m of body.matchAll(/<div\b[^>]*class="[^"]*\btap-rich-content__row-paragraph\b[^"]*"[^>]*>([\s\S]*?)<\/div>/g)) {
-		const line = decodeEntities(m[1].replace(/<br\s*\/?\s*>/gi, "\n").replace(/<[^>]*>/g, "")).trim();
+	for (const m of body.matchAll(/<(div|h[1-6])\b[^>]*class="[^"]*(?:tap-rich-content__row-paragraph|tap-rich-content__head--heading)[^"]*"[^>]*>([\s\S]*?)<\/\1>/g)) {
+		const line = decodeEntities(m[2].replace(/<br\s*\/?\s*>/gi, "\n").replace(/<[^>]*>/g, "")).trim();
 		if (line) lines.push(line);
 	}
 	const images = (moment.topic.images || []).map(x => ({url: x.original_url || x.url, width: Number(x.width), height: Number(x.height)}))
@@ -43,26 +43,31 @@ function announcementDetail(html, id, appId) {
 function announcementWindows(line, publishedAt, tz) {
 	const hint = sourceWallParts(publishedAt, tz);
 	if (!hint || !Number.isFinite(hint.y)) return [];
-	const point = '(?:(20\\d{2})年\\s*)?(\\d{1,2})月\\s*(\\d{1,2})日\\s*(?:(\\d{1,2})[:：](\\d{2})|((?:版本)?(?:更新|维护|开服)后))';
-	const re = new RegExp(point + '\\s*[-—–~～至]\\s*' + point, 'g');
-	const rows = [];
-	for (const m of String(line).matchAll(re)) {
-		let sy = Number(m[1]) || hint.y, sm = Number(m[2]), sd = Number(m[3]);
-		if (!m[1] && sm < hint.mo - 6) sy++;
-		if (!m[1] && sm > hint.mo + 6) sy--;
-		const em = Number(m[8]), ed = Number(m[9]);
-		const ey = Number(m[7]) || sy + (em < sm ? 1 : 0);
-		function instant(y, mo, d, h, mi) {
-			if (mo < 1 || mo > 12 || d < 1 || h == null || Number(h) > 23 || Number(mi) > 59) return null;
-			const date = new Date(Date.UTC(y, mo - 1, d));
-			if (date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
-			return sourceInstant(y, mo, d, Number(h), Number(mi), tz);
-		}
-		const startTs = m[6] ? null : instant(sy, sm, sd, m[4], m[5]);
-		const endTs = instant(ey, em, ed, m[10], m[11]);
-		if (instant(sy, sm, sd, 0, 0) == null) continue;
-		if (endTs == null || (!m[6] && startTs == null) || (startTs != null && startTs >= endTs)) continue;
-		rows.push({startTs, endTs, raw: m[0]});
+	const point = '(?!\\d+\\.\\d+版本)(?:(20\\d{2})\\s*(?:年|[/.])\\s*)?(\\d{1,2})\\s*(?:月|[/.])\\s*(\\d{1,2})\\s*日?\\s*'
+		+ '(?:(\\d{1,2})[:：](\\d{2})(?:[:：](\\d{2}))?(?![:：\\d])|((?:版本)?(?:更新|维护(?:结束|完成)?|开服)后))';
+	const re = new RegExp(point + '|((?:\\d+\\.\\d+)?版本更新后|更新后|维护结束后)', 'g');
+	const source = String(line), tokens = [...source.matchAll(re)], rows = [];
+	function instant(y, mo, d, h, mi, seconds = 0) {
+		if (mo < 1 || mo > 12 || d < 1 || h == null || Number(h) > 23 || Number(mi) > 59 || Number(seconds) > 59) return null;
+		const date = new Date(Date.UTC(y, mo - 1, d));
+		if (date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+		return sourceInstant(y, mo, d, Number(h), Number(mi), tz) + Number(seconds) * 1000;
+	}
+	for (let i = 0; i + 1 < tokens.length; i++) {
+		const a = tokens[i], b = tokens[i + 1];
+		if (!/^\s*[-—–~～至]\s*$/.test(source.slice(a.index + a[0].length, b.index)) || b[7] || b[8]) continue;
+		const sm = a[8] ? hint.mo : Number(a[2]), sd = a[8] ? hint.d : Number(a[3]);
+		let sy = Number(a[1]) || hint.y;
+		if (!a[1] && sm < hint.mo - 6) sy++;
+		if (!a[1] && sm > hint.mo + 6) sy--;
+		const em = Number(b[2]), ed = Number(b[3]);
+		const ey = Number(b[1]) || (a[8] ? hint.y + (em < hint.mo - 6 ? 1 : em > hint.mo + 6 ? -1 : 0) : sy + (em < sm ? 1 : 0));
+		if (!a[8] && instant(sy, sm, sd, 0, 0) == null) continue;
+		const unknown = !!(a[7] || a[8]);
+		const startTs = unknown ? null : instant(sy, sm, sd, a[4], a[5], a[6] || 0);
+		const endTs = instant(ey, em, ed, b[4], b[5], b[6] || 0);
+		if (endTs == null || (!unknown && startTs == null) || (startTs != null && startTs >= endTs)) continue;
+		rows.push({startTs, endTs, raw: source.slice(a.index, b.index + b[0].length)});
 	}
 	return rows;
 }
@@ -75,7 +80,8 @@ function announcementName(text) {
 // 只采用公告明示的版本归属；普通维护公告单独归组，不按日期猜属于哪一版本。
 function announcementGroup(post) {
 	const title = String(post.title || "").trim(), text = title + "\n" + String(post.text || "");
-	const numbered = text.match(/(\d+\.\d+(?:\.\d+)?\s*[「【][^」】\n]{1,45}[」】])\s*版本/);
+	const numbered = text.match(/(\d+\.\d+(?:\.\d+)?\s*[「【][^」】\n]{1,45}[」】])\s*版本/)
+        || text.match(/(\d+\.\d+(?:\.\d+)?\s*版本\s*[「【][^」】\n]{1,45}[」】])/);
 	const named = text.match(/([「【][^」】\n]{2,45}[」】])\s*版本(?:主题)?活动/);
 	const prefixed = text.match(/版本\s*([「【][^」】\n]{2,45}[」】])/);
 	const name = numbered ? numbered[1] : named ? named[1] : prefixed ? prefixed[1] : "";
@@ -160,49 +166,70 @@ function announcementPayload(rows, id, tz, at) {
 	return out;
 }
 
-async function fetchAnnouncementCalendar(url, signal, tz, id, appId) {
-	const posts = new Map(), rows = [], transport = requireTransport();
-	const report = issue => { if (typeof transport.reportDiagnostic === "function") transport.reportDiagnostic({...issue, gameId: id}); };
-	for (let page = 1; page <= 2; page++) {
-		try {
-			const html = await fetchText(ns_taptap_topicPageUrl(url, page), {signal, mode: "proxy", referer: "https://www.taptap.cn/"});
-			for (const m of announcementPosts(html, appId)) {
-				if (/更新公告|学院公告|活动|版本|赛季|限时|布告栏|联动/.test(m.topic.title || "")) posts.set(m.id_str, m);
+function announcementReport(id, issue) {
+	const transport = requireTransport();
+	if (typeof transport.reportDiagnostic === "function") transport.reportDiagnostic({...issue, gameId: id});
+}
+
+let announcementRound = {seq: -1, entries: new Map()};
+async function fetchAnnouncementDocuments(url, signal, id, appId, options = {}) {
+	const seq = fetchRoundActive() ? fetchRoundSeqOf() : -1;
+	if (seq > 0 && announcementRound.seq !== seq) announcementRound = {seq, entries: new Map()};
+	const key = id + "|" + url;
+	if (seq > 0 && announcementRound.entries.has(key)) return announcementRound.entries.get(key);
+	const pending = (async () => {
+		const posts = new Map(), documents = [];
+		const relevant = options.match || /更新公告|更新介绍|学院公告|活动|版本|赛季|限时|布告栏|联动|动员池|概率提升/;
+		for (let page = 1; page <= 2; page++) {
+			try {
+				const html = await fetchText(ns_taptap_topicPageUrl(url, page), {signal, mode: "proxy", referer: "https://www.taptap.cn/"});
+				for (const m of announcementPosts(html, appId)) if (relevant.test(m.topic.title || "")) posts.set(m.id_str, m);
+			} catch (e) {
+				if (signal && signal.aborted) throw e;
+				if (page === 1) throw e;
+				announcementReport(id, {code: "taptap-list-partial", url});
 			}
+		}
+		for (const m of [...posts.values()].slice(0, 12)) {
+			const detailUrl = NS_TAPTAP_TOPIC_MOMENT_URL + m.id_str;
+			try {
+				const html = await fetchText(detailUrl, {signal, mode: "proxy", referer: url});
+				documents.push(announcementDetail(html, m.id_str, appId));
+			} catch (e) {
+				if (signal && signal.aborted) throw e;
+				announcementReport(id, {code: "taptap-detail-failed", url: detailUrl});
+			}
+		}
+		if (posts.size && !documents.length) throw new Error("taptap-detail:no-body");
+		return documents;
+	})();
+	if (seq > 0) announcementRound.entries.set(key, pending);
+	return pending;
+}
+
+async function announcementImageTexts(post, id, signal) {
+	const texts = [], transport = requireTransport();
+	for (const image of (post.images || []).filter(x => !x.width || x.height >= x.width * 1.2).slice(0, 3)) {
+		if (typeof transport.readImageText !== "function") { announcementReport(id, {code: "image-text-unavailable", url: post.url}); continue; }
+		try {
+			const result = await transport.readImageText(image.url, {signal, referer: post.url, title: post.title, publishTime: post.publishTime});
+			if (result && result.verified === true && typeof result.text === "string") {
+				texts.push(result.text);
+				if (result.partial === true) announcementReport(id, {code: "image-text-partial", url: post.url});
+			} else announcementReport(id, {code: "image-text-unverified", url: post.url});
 		} catch (e) {
 			if (signal && signal.aborted) throw e;
-			if (page === 1) throw e;
-			report({code: "taptap-list-partial", url});
+			announcementReport(id, {code: "image-text-failed", url: post.url});
 		}
 	}
-	let successes = 0;
-	for (const m of [...posts.values()].slice(0, 12)) {
-		const detailUrl = NS_TAPTAP_TOPIC_MOMENT_URL + m.id_str;
-		try {
-			const html = await fetchText(detailUrl, {signal, mode: "proxy", referer: url});
-			const post = announcementDetail(html, m.id_str, appId);
-			rows.push(...announcementRows(post, tz));
-			// 长图是补充正文，不扫描头像/卡面/评论图；宿主只回传经过核验的转录。
-			for (const image of post.images.filter(x => x.height >= x.width * 1.2).slice(0, 3)) {
-				if (typeof transport.readImageText !== "function") { report({code: "image-text-unavailable", url: detailUrl}); continue; }
-				try {
-					const result = await transport.readImageText(image.url, {signal, referer: detailUrl, title: post.title, publishTime: post.publishTime});
-					if (result && result.verified === true && typeof result.text === "string") {
-						rows.push(...announcementRows({...post, text: result.text}, tz));
-						if (result.partial === true) report({code: "image-text-partial", url: detailUrl});
-					}
-					else report({code: "image-text-unverified", url: detailUrl});
-				} catch (e) {
-					if (signal && signal.aborted) throw e;
-					report({code: "image-text-failed", url: detailUrl});
-				}
-			}
-			successes++;
-		} catch (e) {
-			if (signal && signal.aborted) throw e;
-			report({code: "taptap-detail-failed", url: detailUrl});
-		}
+	return texts;
+}
+
+async function fetchAnnouncementCalendar(url, signal, tz, id, appId, options = {}) {
+	const rows = [], parse = options.parse || announcementRows;
+	for (const post of await fetchAnnouncementDocuments(url, signal, id, appId, options)) {
+		rows.push(...parse(post, tz));
+		if (options.images !== false) for (const text of await announcementImageTexts(post, id, signal)) rows.push(...parse({...post, text}, tz));
 	}
-	if (posts.size && !successes) throw new Error("taptap-detail:no-body");
 	return announcementPayload(rows, id, tz, nowMs());
 }

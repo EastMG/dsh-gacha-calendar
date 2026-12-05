@@ -215,11 +215,11 @@ export default async function run() {
 			typeof T.GACHA_FETCHERS["wd"] === "function" && !!(T.EVENT_FETCHERS["wd"] && T.EVENT_FETCHERS["wd"].default));
 
 		const hlr = srcOf("hlr");
-		check("hlr 卡池源已接（官网新闻列表）",
-			!!hlr && hlr.url === "https://hlr.163.com/news/official/" && hlr.source === "官网新闻",
+		check("hlr 卡池源已接（TapTap 官方）",
+			!!hlr && hlr.url === "https://www.taptap.cn/app/173797/topic?type=official" && hlr.source === "TapTap 官方",
 			hlr ? String(hlr.url) : "缺失");
-		check("hlr 活动源已接（同一个抓取器同时抓官方通稿 + 学院公告）",
-			!!hlr && hlr.eventUrl === hlr.url && hlr.eventSource === "官网新闻 + 学院公告", hlr ? JSON.stringify([hlr.url, hlr.eventUrl, hlr.eventSource]) : "缺失");
+		check("hlr 活动源已接（TapTap 官方全文）",
+			!!hlr && hlr.eventUrl === hlr.url && hlr.eventSource === "TapTap 官方", hlr ? JSON.stringify([hlr.url, hlr.eventUrl, hlr.eventSource]) : "缺失");
 		check("hlr 两个抓取器都已登记（卡池 / 活动各一）",
 			typeof T.GACHA_FETCHERS["hlr"] === "function" && !!(T.EVENT_FETCHERS["hlr"] && T.EVENT_FETCHERS["hlr"].default));
 
@@ -242,7 +242,7 @@ export default async function run() {
 		// 设置页「卡池来源 / 活动来源」下拉：已接的写来源名，未配置的写裸「未配置」
 		check("wd / hlr 设置页两侧都写各自的来源名",
 			T.getDefaultSourceName(wd, "url") === "米游社公告" && T.getDefaultSourceName(wd, "eventUrl") === "米游社公告"
-			&& T.getDefaultSourceName(hlr, "url") === "官网新闻" && T.getDefaultSourceName(hlr, "eventUrl") === "官网新闻 + 学院公告",
+			&& T.getDefaultSourceName(hlr, "url") === "TapTap 官方" && T.getDefaultSourceName(hlr, "eventUrl") === "TapTap 官方",
 			JSON.stringify([T.getDefaultSourceName(wd, "url"), T.getDefaultSourceName(hlr, "url"), T.getDefaultSourceName(hlr, "eventUrl")]));
 		check("cytq 设置页两侧都写「官网公告」",
 			T.getDefaultSourceName(cytq, "url") === "官网公告" && T.getDefaultSourceName(cytq, "eventUrl") === "官网公告",

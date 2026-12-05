@@ -664,11 +664,35 @@ function ns_batch2_cznEventPayloadOf(items, tz, now) {
 	return out;
 }
 
+// 日历读取完整公告；预计维护结束不是实际开服，未公布的维护截止也不补钟点。
+function cznCalendarRows(post, tz) {
+	const rows = [], lines = post.text.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+	const season = post.title.match(/赛季([「【][^」】]+[」】])/);
+	const group = season ? {key: "season:" + season[1], title: season[1], kind: "version", url: post.url} : announcementGroup(post);
+	let name = /营救概率提升/.test(post.title) ? post.title.replace(/(?:预告|即将开始)$/, "") : "", kind = name ? "gacha" : "event";
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i], head = line.match(/^■\s*(.+)$/);
+		if (head) {
+			kind = /营救概率提升/.test(head[1]) ? "gacha" : "event";
+			name = /活动|玩法|营救概率提升/.test(head[1]) ? announcementName(head[1]) : "";
+			if (/礼包|商品|商店|系统|更新|优化/.test(head[1])) name = "";
+		}
+		if (!name) continue;
+		const labelled = /(?:开放|活动|概率提升)(?:时间|期间)/.test(line) || /(?:开放|活动|概率提升)(?:时间|期间)/.test(lines[i - 1] || "");
+		if (!labelled) continue;
+		const windows = announcementWindows(line, post.publishTime, tz);
+		if (!windows.length && /维护开始前/.test(line)) announcementReport("czn", {code: "announcement-end-unconfirmed", url: post.url});
+		for (const window of windows) rows.push({name, kind, ...window, url: post.url, ...(group ? {group} : {})});
+	}
+	return rows;
+}
+
 /**
  * 卡池抓取器（2 个请求：topic p1 + p2，经宿主代理）。
  * 载荷顺手带上活动字段 ⇒ 引擎 `reuseSameRequest` 让活动侧同一轮 0 请求（两侧仍各有独立抓取器）。
  */
 async function ns_batch2_fetchCznGacha(url, signal, tz = NS_BATCH2_CZN_TZ) {
+	if (coreEnv.calendar) return fetchAnnouncementCalendar(url, signal, tz, "czn", 759688, {parse: cznCalendarRows, images: false});
 	const now = nowMs();
 	const docs = ns_batch2_cznDocsOf(await ns_batch2_cznPagesOf(url), now, tz);
 	const rows = [];
@@ -682,6 +706,7 @@ async function ns_batch2_fetchCznGacha(url, signal, tz = NS_BATCH2_CZN_TZ) {
 
 /** 活动抓取器（同样 2 个请求；独立失败归因，不依赖卡池侧那次成功）。 */
 async function ns_batch2_fetchCznEvents(url, signal, tz = NS_BATCH2_CZN_TZ) {
+	if (coreEnv.calendar) return fetchAnnouncementCalendar(url, signal, tz, "czn", 759688, {parse: cznCalendarRows, images: false});
 	const now = nowMs();
 	const docs = ns_batch2_cznDocsOf(await ns_batch2_cznPagesOf(url), now, tz);
 	return ns_batch2_cznEventPayloadOf(ns_batch2_cznEventItemsOf(docs, tz, now), tz, now);

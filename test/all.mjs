@@ -35,6 +35,7 @@ import runRemind from "./cases-remind.mjs";
 import runHealth from "./cases-health.mjs";
 import runReadme from "./cases-readme.mjs";
 import runCore from "./cases-core.mjs";
+import runCalendarGaps from "./cases-calendar-gaps.mjs";
 import runAnnouncements from "./cases-announcement-calendar.mjs";
 import runCalendar from "./cases-calendar.mjs";
 import runSourceReliability from "./cases-source-reliability.mjs";
@@ -207,6 +208,7 @@ const batches = [
 	["不完全燃烧（2026-12-03 占位接入）：两侧未配置（0 请求、skipped）/ 出厂隐藏 + shown 覆盖 / 反向守卫（同轮 hna 有请求、bnb 无）", runBnbPlaceholder],
 	["日历事实与公告", runCalendar],
 	["来源契约与新游戏回归", runSourceReliability],
+	["公告抓取缺口", runCalendarGaps],
 	["TapTap 全文与图片公告", runAnnouncements]
 ];
 const before = counts();
