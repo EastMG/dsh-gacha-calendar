@@ -662,6 +662,11 @@
 			}
 			if (raw.preview === true) out.preview = true;
 			if (typeof raw.url === "string" && /^https:\/\//.test(raw.url)) out.url = raw.url;
+			const group = raw.group;
+			if (group && typeof group === "object" && !Array.isArray(group) && typeof group.key === "string" && typeof group.title === "string" && ["version", "announcement"].includes(group.kind)) {
+				out.group = {key: group.key, title: group.title, kind: group.kind};
+				if (typeof group.url === "string" && /^https:\/\//.test(group.url)) out.group.url = group.url;
+			}
 			return out;
 		}
 		function dataArrayGachaItemOf(raw) {
@@ -743,10 +748,12 @@
 				if (seen.has(key)) {
 					const previous = items[seen.get(key)];
 					if (kind === "event" && !previous.phase && r.phase) previous.phase = dataArrayEventItemOf(r).phase;
+					if (r.kind === "offer" || announcementIsOffer(r.category)) previous.category = "offer";
+					if (r.group && (!previous.group || (previous.group.kind !== "version" && r.group.kind === "version"))) previous.group = dataArrayEventItemOf(r).group;
 					continue;
 				}
 				seen.set(key, items.length);
-				items.push(dataArrayProducedItemOf({ ...r, title, show: r.show || title,
+				items.push(dataArrayProducedItemOf({ ...r, ...(kind === "event" && announcementIsOffer([r.title,r.name,r.category].filter(Boolean).join(" ")) ? {category:"offer"} : {}), title, show: r.show || title,
 					roles: Array.isArray(r.roles) ? r.roles : dataArrayRolesOf(r.roles), tz,
 					startTs: r.startTs == null ? null : r.startTs, source: "announcement" }, kind));
 			}

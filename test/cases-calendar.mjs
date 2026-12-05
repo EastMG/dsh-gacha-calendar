@@ -22,6 +22,7 @@ export default async function runCalendar() {
   const main = full.row.events.find(x=>x.title==='荒野或仙境');
   check('活动正篇截止1月18日', main?.endTs===Date.parse('2027-01-18T04:59:00+08:00'));
   check('兑换独立截止1月21日', main?.phase?.kind==='claim' && main.phase.endTs===Date.parse('2027-01-21T04:59:00+08:00'));
+  check('活动一览保留明示的4.2版本归属',main?.group?.kind==='version' && main.group.title==='4.2「荒野或仙境」');
   check('保留活动原文时间',main?.raw==='12/10 10:00 - 1/18 4:59');
   for (const [name,start,end] of [['双重谐振','2027-01-01T05:00:00+08:00','2027-01-10T04:59:00+08:00'],['吼吼狂欢夜','2027-01-07T05:00:00+08:00','2027-01-20T04:59:00+08:00'],['风沙所隐之处','2027-01-14T05:00:00+08:00','2027-01-21T04:59:00+08:00']]) {
     const row=full.row.events.find(x=>x.title===name && x.startTs===Date.parse(start));

@@ -249,6 +249,10 @@
 			for (const it of overviews) {
 				const o = parseR99Overview(it, now, tz);
 				if (!o) continue;
+				if (coreEnv.calendar) {
+					const group = announcementGroup({title: titleOf(it), url: R1999_NOTICE_URL});
+					for (const row of o.pools.concat(o.events)) { if (group) row.group = group; row.url = R1999_NOTICE_URL; }
+				}
 				parsed++;
 				pools.push.apply(pools, o.pools);
 				events.push.apply(events, o.events);

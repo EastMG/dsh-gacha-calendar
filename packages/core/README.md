@@ -104,6 +104,8 @@ await engine.selfCheck();   // 解析器自检：哪个源解析出 0 条、哪�
 - 数组元素的 `startTs: null` 表示官方仅写“更新后”等相对时刻；日历宿主可以提醒已知 `endTs`，不得把空值当作 1970 年或估计开服时刻
 - `events[].phase.kind === "claim"` 是独立的兑换/领取阶段，`phase.raw` 保留其原文时间；不要用它延长玩法活动的 `endTs`
 - `url` 是可选的原公告地址，缓存往返保留
+- `group: { key, title, kind, url? }` 保留官方明示的版本归属（`kind: "version"`）或汇总公告归属（`kind: "announcement"`），供宿主展开子条目；不通过相近日期猜测版本
+- 日历公告事实中的 `category: "offer"` 标记礼包与纯售卖内容；宿主应从活动订阅中排除，也可据此修正之前误分类的缓存条目
 - 绘旅人与无期迷途的 TapTap 是显式备选源，默认来源不变，不会在官网失败后自动切源；夜幕之下只在 `calendar: true` 下扩展为读取全文
 
 TapTap 读取公开 `app/.../topic?type=official` 和 `moment/...` 网页，核对游戏 ID、官方标记与帖号，每轮最多 2 个列表页、12 篇正文。图片能力由宿主选配：
@@ -115,12 +117,13 @@ const engine = createEngine({
   transport: {
     fetchRaw,
     fetchViaProxy,
-    async readImageText(imageURL, { signal, referer }) {
-      // 宿主应核对图片内容哈希、活动标题和时间；原始 OCR 不等于核验
+    async readImageText(imageURL, { signal, referer, title, publishTime }) {
+      // 宿主核对图片内容哈希、活动标题和时间；可由独立 OCR 与严格日期校验自动完成
+      // 单一 OCR 的分数不等于核验；部分条目不明确时可另返回 partial: true
       return { text: verifiedTranscription, verified: true };
     },
     reportDiagnostic({ code, url, gameId }) {
-      // image-text-unavailable / unverified / failed 或 taptap-*-partial / failed
+      // image-text-unavailable / unverified / partial / failed 或 taptap-*-partial / failed
       // 展示“部分图片待核对”或记录正文读取失败，不宣称数据完整
     }
   }

@@ -33,6 +33,11 @@ export default async function runAnnouncements() {
   check('纯图片公告的正文不伪造活动',P.announcementRows(post,tz).length===0 && post.images.some(x=>x.height===8436));
   const imageRows=P.announcementRows({...post,text:fixture('pengpeng-image-text.txt')},tz);
   const main=imageRows.find(x=>x.name==='终有万千星火·上');
+  check('明示版本下的子活动保留共同归属',imageRows.filter(x=>x.kind==='event').every(x=>x.group?.kind==='version' && x.group.title==='「终有万千星火·上」'));
+  check('礼包分为售卖内容，不冒充活动',imageRows.filter(x=>/礼包/.test(x.name)).length===2 && imageRows.filter(x=>/礼包/.test(x.name)).every(x=>x.kind==='offer'));
+  const paid=P.announcementRows({...post,text:'「好礼纷呈」限时活动\n活动时间：12月3日05:00至12月24日04:59\n活动说明：优惠组礼限时上架，购买本组付费奖励'},tz);
+  check('名字不含礼包的纯售卖也按正文分类',paid.length===1 && paid[0].kind==='offer');
+  check('无版本名的维护公告按原公告归组，不推测版本',princess?.group?.kind==='announcement' && princess.group.url===hlr.url);
   check('图片活动与兑换期限分别保留',main?.endTs===Date.parse('2026-12-22T04:59:00+08:00') && main.phase?.endTs===Date.parse('2026-12-24T04:59:00+08:00'));
   check('图片挑战关卡为独立窗口',imageRows.some(x=>x.name==='终有万千星火·上 挑战' && x.startTs===Date.parse('2026-12-05T05:00:00+08:00') && x.endTs===Date.parse('2026-12-21T21:00:00+08:00')));
   check('图片未来跨年冬杉叮当',imageRows.some(x=>x.name==='冬杉叮当' && x.startTs===Date.parse('2026-12-17T05:00:00+08:00') && x.endTs===Date.parse('2027-01-04T04:59:00+08:00')));
@@ -49,6 +54,7 @@ export default async function runAnnouncements() {
   check('同源两侧复用一次抓取，最大2列表12详情',requests.length<=14 && requests.filter(x=>x.endsWith('877243136353504416')).length===1);
   check('部分正文失败有明确诊断',diagnostics.some(x=>x.code==='taptap-detail-failed'));
   check('原文来源URL经缓存往返保留',(await engine.getCached()).games.hlr.events.find(x=>x.title==='圣塞西尔公主节上篇复刻')?.url===hlr.url);
+  check('版本或公告归属经缓存往返保留',JSON.stringify((await engine.getCached()).games.hlr.events.find(x=>x.title==='圣塞西尔公主节上篇复刻')?.group)===JSON.stringify(record.events.find(x=>x.title==='圣塞西尔公主节上篇复刻')?.group));
   try {
     for(const verified of [true,false,null]) {
       const notes=[];
@@ -63,6 +69,7 @@ export default async function runAnnouncements() {
       }});
       const payload=await P.fetchAnnouncementCalendar('https://www.taptap.cn/app/746164/topic?type=official',undefined,tz,'pengpeng',746164);
       if(verified===true)check('核验图片经真实列表与详情链路输出活动、独立兑换及原文',payload.events.some(x=>x.title==='终有万千星火·上' && x.phase?.raw?.includes('12月24日')));
+      if(verified===true)check('公告事实将礼包标成offer供日历排除，正常玩法保持',payload.events.filter(x=>/礼包/.test(x.title)).every(x=>x.category==='offer') && payload.events.some(x=>x.title==='冬杉叮当' && x.category!=='offer'));
       else check('未核验或无图片适配器不会把OCR猜测写入日历 '+verified,payload.events.length===0 && notes.some(x=>x.code.startsWith('image-text-')));
     }
   } finally {T.setCoreEnv({calendar:false,now:()=>Date.now(),transport:null});}

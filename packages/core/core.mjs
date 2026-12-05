@@ -5683,8 +5683,25 @@ function announcementName(text) {
 	return quoted.find(x => !/^(?:预告|公告|更新公告|学院公告|活动时间|活动说明|活动内容|客服反馈|官方网站|官方微博|官方微信公众号)$/.test(x)) || "";
 }
 
+// 只采用公告明示的版本归属；普通维护公告单独归组，不按日期猜属于哪一版本。
+function announcementGroup(post) {
+	const title = String(post.title || "").trim(), text = title + "\n" + String(post.text || "");
+	const numbered = text.match(/(\d+\.\d+(?:\.\d+)?\s*[「【][^」】\n]{1,45}[」】])\s*版本/);
+	const named = text.match(/([「【][^」】\n]{2,45}[」】])\s*版本(?:主题)?活动/);
+	const prefixed = text.match(/版本\s*([「【][^」】\n]{2,45}[」】])/);
+	const name = numbered ? numbered[1] : named ? named[1] : prefixed ? prefixed[1] : "";
+	if (name) return {key: "version:" + name.replace(/\s/g, ""), title: name, kind: "version", url: post.url};
+	if (/更新公告|维护公告|学院公告|活动汇总|活动一览|版本.*(?:内容|一览)/.test(title)) return {key: post.url, title, kind: "announcement", url: post.url};
+	return null;
+}
+
+function announcementIsOffer(title) {
+	return /礼包|直购|特惠|售卖|充值返利|补给上架|^offer$/.test(String(title || ""));
+}
+
 function announcementRows(post, tz) {
 	const rows = [], lines = String(post.text || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+	const group = announcementGroup(post);
 	let name = announcementName(post.title), kind = "event", parent = null, blocked = false;
 	const season = String(post.title).match(/」(上半赛季|下半赛季)/);
 	if (name && season) name += season[1];
@@ -5698,11 +5715,15 @@ function announcementRows(post, tz) {
 		const namedActivity = quotedName && (/(?:主题活动|限时活动|活动开启|联动追踪|限时契约|限时寻访|限时画廊|限时开放|全新活动)/.test(line) || (/^[❖◆★⭐\s]*[「【\[]/.test(line) && /周期挑战|常驻风格轮替|上新/.test(line))) && !/抽奖|关注|评论/.test(line);
 		if (heading || namedActivity) {
 			name = heading ? heading[1] : quotedName;
-			kind = /追踪|契约|寻访|画廊/.test(line) && !/礼包/.test(line) ? "gacha" : "event";
+			kind = announcementIsOffer(name) ? "offer" : /追踪|契约|寻访|画廊/.test(line) && !/特别福利/.test(line) ? "gacha" : "event";
 			parent = null;
 			blocked = /更新时间|系统修复|系统更新|更新须知|优化调整|维护补偿/.test(name);
 		}
 		if (blocked || !name) continue;
+		if (/购买本组付费奖励|优惠组礼限时上架/.test(line)) {
+			kind = "offer";
+			for (const item of rows) if (item.name === name) item.kind = "offer";
+		}
 		if (/^\[[^\]]+\]$/.test(line)) name = line.slice(1, -1);
 		// 同段明确写明画廊/卡池的窗口属于卡池，不污染活动订阅。
 		if (/画廊.*卡池|卡池复刻|绘卷画廊/.test(line) && announcementWindows(line, post.publishTime, tz).length) kind = "gacha";
@@ -5713,20 +5734,21 @@ function announcementRows(post, tz) {
 		}
 		const windows = announcementWindows(line, post.publishTime, tz);
 		for (const window of windows) {
-			const claim = /兑换时间|商店(?:开放|关闭|兑换)?时间|奖励领取时间/.test(line);
+			const claim = /兑换时间|商店(?:开启|开放|关闭|兑换)?时间|奖励领取时间/.test(line);
 			if (claim && parent) {
 				parent.phase = {kind: "claim", ...window, show: parent.name + " 兑换截止"};
 				continue;
 			}
 			if (claim) continue; // 没有对应活动，不能把兑换期冒充玩法期。
 			const challenge = /挑战.*(?:时间|开放)/.test(line);
+			const segment = (line.match(/^(第[一二三四五六七八九十\d]+部分)[:：]/) || [])[1] || "";
 			// 一行同时列出两个追踪池时，每个池保持独立身份。
 			const names = kind === "gacha" && /及/.test(lines[Math.max(0, index-1)] || "")
 				? [...lines[index-1].matchAll(/「([^」]+)」/g)].map(m => m[1]) : [name];
 			for (const title of names.length ? names : [name]) {
-				const item = {name: title + (challenge ? " 挑战" : ""), kind, ...window, url: post.url};
+				const item = {name: title + (challenge ? " 挑战" : segment ? " " + segment : ""), kind, ...window, url: post.url, ...(group ? {group} : {})};
 				rows.push(item);
-				if (!challenge) parent = item;
+				if (!challenge && !segment) parent = item;
 			}
 		}
 	}
@@ -5736,10 +5758,10 @@ function announcementRows(post, tz) {
 function announcementPayload(rows, id, tz, at) {
 	const out = {};
 	for (const [kind, key, main, dates] of [["gacha", "gacha", "banner", "bannerDates"], ["event", "events", "event", "eventDates"]]) {
-		const side = rows.filter(x => x.kind === kind);
+		const side = rows.filter(x => x.kind === kind || (kind === "event" && x.kind === "offer")).map(x => x.kind === "offer" ? {...x, category: "offer"} : x);
 		const kept = coreEnv.calendar ? side : side.filter(x => coversNow(x, at));
 		out[key] = calendarItemsOf(kept, id, kind, tz, at);
-		const first = side.find(x => coversNow(x, at));
+		const first = side.find(x => x.category !== "offer" && coversNow(x, at));
 		if (first) {
 			out[main] = first.name;
 			out[dates] = fmtWindow(first.startTs, first.endTs, tz);
@@ -5775,8 +5797,11 @@ async function fetchAnnouncementCalendar(url, signal, tz, id, appId) {
 			for (const image of post.images.filter(x => x.height >= x.width * 1.2).slice(0, 3)) {
 				if (typeof transport.readImageText !== "function") { report({code: "image-text-unavailable", url: detailUrl}); continue; }
 				try {
-					const result = await transport.readImageText(image.url, {signal, referer: detailUrl});
-					if (result && result.verified === true && typeof result.text === "string") rows.push(...announcementRows({...post, text: result.text}, tz));
+					const result = await transport.readImageText(image.url, {signal, referer: detailUrl, title: post.title, publishTime: post.publishTime});
+					if (result && result.verified === true && typeof result.text === "string") {
+						rows.push(...announcementRows({...post, text: result.text}, tz));
+						if (result.partial === true) report({code: "image-text-partial", url: detailUrl});
+					}
 					else report({code: "image-text-unverified", url: detailUrl});
 				} catch (e) {
 					if (signal && signal.aborted) throw e;
@@ -32120,6 +32145,10 @@ async function ns_gf2_eventsGf2(url, signal, tz = ns_gf2_GF2_TZ, now = nowMs()) 
 			for (const it of overviews) {
 				const o = parseR99Overview(it, now, tz);
 				if (!o) continue;
+				if (coreEnv.calendar) {
+					const group = announcementGroup({title: titleOf(it), url: R1999_NOTICE_URL});
+					for (const row of o.pools.concat(o.events)) { if (group) row.group = group; row.url = R1999_NOTICE_URL; }
+				}
 				parsed++;
 				pools.push.apply(pools, o.pools);
 				events.push.apply(events, o.events);
@@ -34292,6 +34321,11 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 			}
 			if (raw.preview === true) out.preview = true;
 			if (typeof raw.url === "string" && /^https:\/\//.test(raw.url)) out.url = raw.url;
+			const group = raw.group;
+			if (group && typeof group === "object" && !Array.isArray(group) && typeof group.key === "string" && typeof group.title === "string" && ["version", "announcement"].includes(group.kind)) {
+				out.group = {key: group.key, title: group.title, kind: group.kind};
+				if (typeof group.url === "string" && /^https:\/\//.test(group.url)) out.group.url = group.url;
+			}
 			return out;
 		}
 		function dataArrayGachaItemOf(raw) {
@@ -34373,10 +34407,12 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 				if (seen.has(key)) {
 					const previous = items[seen.get(key)];
 					if (kind === "event" && !previous.phase && r.phase) previous.phase = dataArrayEventItemOf(r).phase;
+					if (r.kind === "offer" || announcementIsOffer(r.category)) previous.category = "offer";
+					if (r.group && (!previous.group || (previous.group.kind !== "version" && r.group.kind === "version"))) previous.group = dataArrayEventItemOf(r).group;
 					continue;
 				}
 				seen.set(key, items.length);
-				items.push(dataArrayProducedItemOf({ ...r, title, show: r.show || title,
+				items.push(dataArrayProducedItemOf({ ...r, ...(kind === "event" && announcementIsOffer([r.title,r.name,r.category].filter(Boolean).join(" ")) ? {category:"offer"} : {}), title, show: r.show || title,
 					roles: Array.isArray(r.roles) ? r.roles : dataArrayRolesOf(r.roles), tz,
 					startTs: r.startTs == null ? null : r.startTs, source: "announcement" }, kind));
 			}
