@@ -5890,6 +5890,13 @@ async function fetchAnnouncementCalendar(url, signal, tz, id, appId, options = {
 			pending.push(...texts.pending);
 		}
 	}
+	// Posters can quote the same version with 【】 while the detailed update uses
+	// 「」. Reuse the existing group for these new children, preserving both the
+	// established group identity and each poster's own source URL.
+	for (const row of rows) if (row.imageType && announcementVersionName(row.group)) {
+		const parent = rows.find(other => !other.imageType && announcementVersionName(other.group) === announcementVersionName(row.group));
+		if (parent) row.group = parent.group;
+	}
 	for (const item of pending) if (!announcementPendingCovered(item, rows, tz)) announcementReport(id, {code: "announcement-end-unconfirmed", url: item.url, title: item.title});
 	// A story poster can repeat the version's existing gameplay window. Retain
 	// that established entry and its redemption phase instead of duplicating it.

@@ -60,6 +60,7 @@ export default async function runImageSections(){
   }});
   const result=await P.fetchAnnouncementCalendar('https://www.taptap.cn/app/746164/topic?type=official',undefined,tz,'pengpeng',746164);
   check('完整抓取12张概览配图，包含第9张签到',overview.images.every(x=>requested.includes(x.url))&&result.events.some(x=>x.title==='终有万千星火·上 签到'));
+  check('概览括号差异不拆分同一版本，子条目保留自身来源',result.events.filter(x=>['被掩埋的真相','终有万千星火·上 签到'].includes(x.title)).every(x=>x.group?.key===result.events.find(y=>y.title==='终有万千星火·上').group?.key&&x.url===overview.url));
   check('剧情海报不重复既有版本活动，原兑换阶段保留',!result.events.some(x=>x.title==='黑暗时代的歌')&&result.events.some(x=>x.title==='终有万千星火·上'&&x.phase?.endTs===at('2026-12-24T04:59:00')));
   check('日历仅提示尚无具体结束时刻的下一期挑战',notes.some(x=>x.code==='announcement-end-unconfirmed'&&x.title==='无尽之阶')&&!notes.some(x=>x.code==='announcement-end-unconfirmed'&&x.title==='冬杉叮当'));
   requested.length=0;notes.length=0;
