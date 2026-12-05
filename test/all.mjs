@@ -37,6 +37,7 @@ import runReadme from "./cases-readme.mjs";
 import runCore from "./cases-core.mjs";
 import runCalendarGaps from "./cases-calendar-gaps.mjs";
 import runAnnouncements from "./cases-announcement-calendar.mjs";
+import runImageSections from "./cases-image-sections.mjs";
 import runCalendar from "./cases-calendar.mjs";
 import runSourceReliability from "./cases-source-reliability.mjs";
 import runStar from "./cases-star.mjs";
@@ -209,7 +210,8 @@ const batches = [
 	["日历事实与公告", runCalendar],
 	["来源契约与新游戏回归", runSourceReliability],
 	["公告抓取缺口", runCalendarGaps],
-	["TapTap 全文与图片公告", runAnnouncements]
+	["TapTap 全文与图片公告", runAnnouncements],
+	["图片段落识别", runImageSections]
 ];
 const before = counts();
 for (const [label, fn] of batches) {

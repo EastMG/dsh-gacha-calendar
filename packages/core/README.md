@@ -117,7 +117,7 @@ const engine = createEngine({
   transport: {
     fetchRaw,
     fetchViaProxy,
-    async readImageText(imageURL, { signal, referer, title, publishTime }) {
+    async readImageText(imageURL, { signal, referer, title, publishTime, gameId, titleHints }) {
       // 宿主核对图片内容哈希、活动标题和时间；可由独立 OCR 与严格日期校验自动完成
       // 单一 OCR 的分数不等于核验；部分条目不明确时可另返回 partial: true
       return { text: verifiedTranscription, verified: true };
@@ -137,6 +137,10 @@ const engine = createEngine({
 日历模式读取 TapTap 的官方主帖全文（包括小标题），最多两页列表、十二篇相关详情；未知开服时刻保持空值，只使用明示截止。绘旅人两侧默认使用官方 TapTap，雪松卡池默认使用官方 TapTap，怪物弹珠日服卡池默认使用官网；旧来源仍可显式选择，抓取失败不会自动换站。
 
 无限暖暖的官网长图通过同一 `readImageText` 宿主接口处理。宿主核验通过后，核心解析版本更新后的区间和月度分期，保留版本归属、未来窗口与原文链接。每轮重新检查公告，空结果或识别失败不会永久封存。核心没有内置 OCR 依赖；宿主不提供核验结果时报告图片诊断，不生成猜测排期。
+
+图片宿主还可使用 `gameId` 和 `titleHints`。提示只包含经官方文字确认的常驻名称、标题类型与佐证 URL，不含排期；夜幕之下的“遴选契约”对应[官方 B 站正文](https://www.bilibili.com/opus/1222633204725317641)。名称提示不能覆盖图片日期，也不能代替独立识别。现有宿主忽略这两个可选字段时保持原行为，核心不会额外请求 B 站或在失败后切换渠道
+
+无期迷途长图中的禁闭者试炼、特别登录、材料掉落提升和追踪福利各自形成活动；独立商店更新、装束售卖和礼盒段落不会向上一活动附加日期。对应回归见 `test/cases-image-sections.mjs`
 
 盲盒派对新增官方 TapTap 选项；截至本批真实样本，周年配图仅有相对剩余天数，正文的社交抽奖不是游戏截止。`announcement-no-absolute-window` 表示公告还缺明确排期；`announcement-end-unconfirmed` 表示维护截止未给出时刻。物华弥新等渠道暂无可确认的新公开排期时，仍如实无匹配，不将活动结束后过期数据延长。
 

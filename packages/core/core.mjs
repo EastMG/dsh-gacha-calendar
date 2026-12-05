@@ -5718,13 +5718,16 @@ function announcementRows(post, tz) {
 		if (/抽奖|评论本帖|兑换码|礼包码|影像坐标|客服反馈|官方网站|官方微博|官方微信公众号/.test(line)) blocked = true;
 		const heading = line.match(/^[⭐★◆✦\s]*【([^】]+)】\s*$/);
 		const quotedName = announcementName(line);
-		const namedActivity = quotedName && (/(?:主题活动|限时活动|活动开启|联动追踪|限时契约|限时寻访|限时画廊|限时开放|全新活动)/.test(line) || (/^[❖◆★⭐\s]*[「【\[]/.test(line) && /周期挑战|常驻风格轮替|上新/.test(line))) && !/抽奖|关注|评论/.test(line);
+		const imageActivity = /^[「【\[][^」】\]]+[」】\]](?:联动预热特别活动|特别登录活动|禁闭者专属试炼|材料副本限时掉落提升|限时开启)$/.test(line);
+		const namedActivity = quotedName && (imageActivity || /(?:主题活动|限时活动|活动开启|联动追踪|限时契约|限时寻访|限时画廊|限时开放|全新活动)/.test(line) || (/^[❖◆★⭐\s]*[「【\[]/.test(line) && /周期挑战|常驻风格轮替|上新/.test(line))) && !/抽奖|关注|评论/.test(line);
 		if (heading || namedActivity) {
 			name = heading ? heading[1] : quotedName;
 			kind = announcementIsOffer(name) ? "offer" : /追踪|契约|寻访|画廊/.test(line) && !/特别福利/.test(line) ? "gacha" : "event";
 			parent = null;
 			blocked = /更新时间|系统修复|系统更新|更新须知|优化调整|维护补偿/.test(name);
 		}
+		// 店铺、装束售卖和礼包不是玩法；独立段落同时阻断日期向上一活动泄漏。
+		if (/^(?:[「【\[][^」】\]]+[」】\]])?(?:插画)?商店更新$|^[「【\[][^」】\]]+[」】\]](?:主题礼盒|名片礼盒|头像框礼盒|组合特供|追踪补给)$|^[「【\[][^」】\]]*装束(?:订购|复刻)[」】\]]限时开启$/.test(line)) { name = ""; parent = null; continue; }
 		if (blocked || !name) continue;
 		if (/购买本组付费奖励|优惠组礼限时上架/.test(line)) {
 			kind = "offer";
@@ -5818,12 +5821,12 @@ async function fetchAnnouncementDocuments(url, signal, id, appId, options = {}) 
 	return pending;
 }
 
-async function announcementImageTexts(post, id, signal) {
+async function announcementImageTexts(post, id, signal, titleHints = []) {
 	const texts = [], transport = requireTransport();
 	for (const image of (post.images || []).filter(x => !x.width || x.height >= x.width * 1.2).slice(0, 3)) {
 		if (typeof transport.readImageText !== "function") { announcementReport(id, {code: "image-text-unavailable", url: post.url}); continue; }
 		try {
-			const result = await transport.readImageText(image.url, {signal, referer: post.url, title: post.title, publishTime: post.publishTime});
+			const result = await transport.readImageText(image.url, {signal, referer: post.url, title: post.title, publishTime: post.publishTime, gameId: id, titleHints});
 			if (result && result.verified === true && typeof result.text === "string") {
 				texts.push(result.text);
 				if (result.partial === true) announcementReport(id, {code: "image-text-partial", url: post.url});
@@ -5840,7 +5843,7 @@ async function fetchAnnouncementCalendar(url, signal, tz, id, appId, options = {
 	const rows = [], parse = options.parse || announcementRows;
 	for (const post of await fetchAnnouncementDocuments(url, signal, id, appId, options)) {
 		rows.push(...parse(post, tz));
-		if (options.images !== false) for (const text of await announcementImageTexts(post, id, signal)) rows.push(...parse({...post, text}, tz));
+		if (options.images !== false) for (const text of await announcementImageTexts(post, id, signal, options.imageTitleHints)) rows.push(...parse({...post, text}, tz));
 	}
 	return announcementPayload(rows, id, tz, nowMs());
 }
@@ -29409,7 +29412,11 @@ async function ns_bwiki_eventsBjhl(url, signal, tz = BJHL_TZ, now) {
 		}
 
 		async function fetchPengpengTaptapEvents(url, signal, tz = PENGPENG_TZ) {
-			if (coreEnv.calendar) return fetchAnnouncementCalendar(url || PENGPENG_TAPTAP_PAGE_URL, signal, tz, "pengpeng", 746164);
+			if (coreEnv.calendar) return fetchAnnouncementCalendar(url || PENGPENG_TAPTAP_PAGE_URL, signal, tz, "pengpeng", 746164, {
+				// 官网所链接的官方 B 站账号在正文中确认的常驻术语；只核对名称，
+				// 不沿用旧公告的日期，也不在抓取失败时切换来源。
+				imageTitleHints: [{gameId: "pengpeng", title: "遴选契约", type: "常驻风格轮替UP", source: "https://www.bilibili.com/opus/1222633204725317641"}]
+			});
 			const at = nowMs();
 			const base = String(url == null ? "" : url).trim() || PENGPENG_TAPTAP_PAGE_URL;
 			const rows = [];
