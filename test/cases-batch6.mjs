@@ -84,7 +84,7 @@ export default async function run() {
 	{
 		const want = [
 			["crashfever", "粉碎狂热·日服", "Bwiki 卡池一览", CF_URL, null],
-			["gwdz", "怪物弹珠·日服", "Bwiki 卡池配置", GW_JSON_URL, "Bwiki 活动日历"]
+			["gwdz", "怪物弹珠·日服", "日服官网公告", "https://www.monster-strike.com/news/event/", "Bwiki 活动日历"]
 		];
 		for (const [id, name, gachaLabel, url, eventLabel] of want) {
 			const s = srcOf(id);
@@ -248,9 +248,9 @@ export default async function run() {
 			})(),
 			JSON.stringify(B5.gwdzParseCalendar(noAnchor, TZ_CN).map((x) => x.event)));
 
-		// 引擎整轮：卡池 1 + 活动 1 = **2 次**请求（两侧 URL 不同）
+		// 显式选择旧 Wiki 源，保持历史解析与请求数逐字不变；新默认官网另测。
 		const calls = [];
-		const rec = await refreshAt(GW_NOW, "gwdz", calls, null);
+		const rec = await refreshAt(GW_NOW, "gwdz", calls, null, {gwdz: GW_JSON_URL});
 		check("引擎：整轮 **2 次**请求（卡池 JSON 1 + 活动日历 1，两侧 URL 不同）",
 			calls.length === 2 && calls.includes(withOrigin(GW_JSON_URL)) && calls.includes(withOrigin(GW_CAL_URL)),
 			"requests=" + calls.length + " " + JSON.stringify(calls));

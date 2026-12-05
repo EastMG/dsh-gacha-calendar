@@ -111,6 +111,8 @@ const engineAt = (now, sink, failDetail) => createEngine({
 	now: () => now,
 	timer: { setTimeout, clearTimeout }
 });
+// 历史官网夹具继续逐字检查同一来源；新默认来源由 cases-calendar-gaps 验证。
+const legacyHlr = e => ({...e.__test.SOURCES.find(x => x.id === "hlr"), url: HLR.HLR_LIST_URL, eventUrl: HLR.HLR_LIST_URL});
 const srcOf = (id) => T.SOURCES.find((s) => s.id === id) || null;
 
 export default async function runWdHlr() {
@@ -126,13 +128,13 @@ export default async function runWdHlr() {
 		check("wd 两侧来源标签 = 米游社公告",
 			!!wd && wd.source === "米游社公告" && wd.eventSource === "米游社公告",
 			wd ? JSON.stringify([wd.source, wd.eventSource]) : "缺失");
-		check("hlr 卡池 url = 官网新闻列表页",
-			!!hlr && hlr.url === HLR.HLR_LIST_URL && hlr.url === "https://hlr.163.com/news/official/",
+		check("hlr 默认 TapTap，官网新闻保留显式备选",
+			!!hlr && hlr.url === "https://www.taptap.cn/app/173797/topic?type=official" && hlr.altSources.some(x => x.url === HLR.HLR_LIST_URL && x.fetcher === "hlr-website"),
 			hlr ? String(hlr.url) : "缺失");
 		check("hlr 活动 eventUrl 与卡池同一条（同一个抓取器同时抓官方通稿 + 学院公告）",
 			!!hlr && hlr.eventUrl === hlr.url, hlr ? String(hlr.eventUrl) : "缺失");
-		check("hlr 两侧来源标签：卡池「官网新闻」/ 活动「官网新闻 + 学院公告」",
-			!!hlr && hlr.source === "官网新闻" && hlr.eventSource === "官网新闻 + 学院公告",
+		check("hlr 两侧来源标签：TapTap 官方",
+			!!hlr && hlr.source === "TapTap 官方" && hlr.eventSource === "TapTap 官方",
 			hlr ? JSON.stringify([hlr.source, hlr.eventSource]) : "缺失");
 		check("wd / hlr 出厂都默认展示（defaultHidden === false，两侧都有来源；2026-11-19 口径）",
 			!!wd && !!hlr && wd.defaultHidden === false && hlr.defaultHidden === false,
@@ -237,7 +239,7 @@ export default async function runWdHlr() {
 	{
 		const calls = [];
 		const e = engineAt(NOW_HLR, calls);
-		const s = e.__test.SOURCES.find((x) => x.id === "hlr");
+		const s = legacyHlr(e);
 		const g = await e.__test.GACHA_FETCHERS["hlr"](s.url, undefined, s.tz);
 		check("hlr 卡池抓取器返回对象（最新一篇有「活动画廊」段）", !!g && typeof g === "object");
 		check("hlr 画廊名 = 怪谈：时融（从正文「「怪谈：时融」活动画廊」取）",
@@ -258,7 +260,7 @@ export default async function runWdHlr() {
 		// 活动侧：同一批详情，取每篇正文的第一个窗口
 		const calls2 = [];
 		const e2 = engineAt(NOW_HLR, calls2);
-		const s2 = e2.__test.SOURCES.find((x) => x.id === "hlr");
+		const s2 = legacyHlr(e2);
 		const ev = await e2.__test.EVENT_FETCHERS["hlr"].default(s2.eventUrl, undefined, s2.tz);
 		check("hlr 活动抓取器返回对象", !!ev && typeof ev === "object");
 		check("hlr 当期活动名 = 怪谈：时融（标题「…」里的名字）",
@@ -340,7 +342,7 @@ export default async function runWdHlr() {
 	{
 		const NOW_REAL = NOW_HLR_REAL;
 		const e = engineAt(NOW_REAL);
-		const s = e.__test.SOURCES.find((x) => x.id === "hlr");
+		const s = legacyHlr(e);
 		let g = "not-run", gErr = "", ev = "not-run", evErr = "";
 		try { g = await e.__test.GACHA_FETCHERS["hlr"](s.url, undefined, s.tz); }
 		catch (e2) { gErr = String((e2 && e2.message) || e2); }
@@ -409,7 +411,7 @@ export default async function runWdHlr() {
 			now: () => NOW_HLR_REAL,
 			timer: { setTimeout, clearTimeout }
 		});
-		const sNo = eNoUpdate.__test.SOURCES.find((x) => x.id === "hlr");
+		const sNo = legacyHlr(eNoUpdate);
 		const evNo = await eNoUpdate.__test.EVENT_FETCHERS["hlr"].default(sNo.eventUrl, undefined, sNo.tz);
 		check("反证：关掉学院公告列表（只留官方通稿）⇒ 11-09 活动照样 null（空窗不是解析坏了，是旧源太稀）",
 			evNo === null, JSON.stringify(evNo && evNo.event));
@@ -487,7 +489,7 @@ export default async function runWdHlr() {
 
 		const calls = [];
 		const e = createEngine({ transport: mkT(calls), storage: makeStore(), now: () => NOW_1111, timer: { setTimeout, clearTimeout } });
-		const s = e.__test.SOURCES.find((x) => x.id === "hlr");
+		const s = legacyHlr(e);
 		const ev = await e.__test.EVENT_FETCHERS["hlr"].default(s.eventUrl, undefined, s.tz);
 		check("活动侧 11-11 出「缱绻假日·世纪来电」10-09 09:30 ~ 11-20 05:00（翻到第 2 页才有的长窗口）",
 			!!ev && ev.event === "缱绻假日·世纪来电" && ev.eventDates === "10-09 09:30 ~ 11-20 05:00"
@@ -498,7 +500,7 @@ export default async function runWdHlr() {
 
 		// 反向证明①：第 2 页抓挂 ⇒ 长窗口那条取不到 ⇒ 活动 null（不是硬凑首页那两条过期的）
 		const eNo = createEngine({ transport: mkT([], true), storage: makeStore(), now: () => NOW_1111, timer: { setTimeout, clearTimeout } });
-		const sNo2 = eNo.__test.SOURCES.find((x) => x.id === "hlr");
+		const sNo2 = legacyHlr(eNo);
 		const evNo2 = await eNo.__test.EVENT_FETCHERS["hlr"].default(sNo2.eventUrl, undefined, sNo2.tz);
 		check("反证：第 2 页失败 ⇒ 首页 2 条都已过期 ⇒ 活动侧如实 null（第 2 页是这条数据的唯一来源）",
 			evNo2 === null, JSON.stringify(evNo2 && [evNo2.event, evNo2.eventDates]));
@@ -519,7 +521,7 @@ export default async function runWdHlr() {
 			},
 			storage: makeStore(), now: () => NOW_HLR_REAL, timer: { setTimeout, clearTimeout }
 		});
-		const sStop = eStop.__test.SOURCES.find((x) => x.id === "hlr");
+		const sStop = legacyHlr(eStop);
 		const evStop = await eStop.__test.EVENT_FETCHERS["hlr"].default(sStop.eventUrl, undefined, sStop.tz);
 		check("够用即停：11-09 首页已有 6 条候选（≥ 配额 5）⇒ 不请求 index_2.html",
 			!callsStop.some((c) => c.u === U2) && !!evStop && evStop.event === "缱绻假日·世纪来电",
@@ -730,10 +732,10 @@ export default async function runWdHlr() {
 			const mkEng = (sink) => createEngine({ transport: mkT1126(sink), storage: makeStore(), now: () => now, timer: { setTimeout, clearTimeout } });
 			// 两侧各自一个引擎（= 生产里两侧互相独立）
 			const eEv = mkEng(sinkEv);
-			const srcEv = eEv.__test.SOURCES.find((x) => x.id === "hlr");
+			const srcEv = legacyHlr(eEv);
 			const ev = await eEv.__test.EVENT_FETCHERS["hlr"].default(srcEv.eventUrl, undefined, srcEv.tz);
 			const eG = mkEng(sinkG);
-			const srcG = eG.__test.SOURCES.find((x) => x.id === "hlr");
+			const srcG = legacyHlr(eG);
 			const g = await eG.__test.GACHA_FETCHERS["hlr"](srcG.url, undefined, srcG.tz);
 			return { ev, g };
 		};
@@ -823,7 +825,7 @@ export default async function runWdHlr() {
 		});
 		const runSide = async (now, officialBody, updateBody = UPDATE) => {
 			const e = createEngine({ transport: mkT(officialBody, updateBody), storage: makeStore(), now: () => now, timer: { setTimeout, clearTimeout } });
-			const s = e.__test.SOURCES.find((x) => x.id === "hlr");
+			const s = legacyHlr(e);
 			const out = {};
 			try { out.g = await e.__test.GACHA_FETCHERS["hlr"](s.url, undefined, s.tz); } catch (err) { out.gErr = String((err && err.message) || err); }
 			try { out.ev = await e.__test.EVENT_FETCHERS["hlr"].default(s.eventUrl, undefined, s.tz); } catch (err) { out.evErr = String((err && err.message) || err); }

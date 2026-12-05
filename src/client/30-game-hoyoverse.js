@@ -288,6 +288,7 @@
 
 		async function fetchZzzEventsOfficial(listUrl, signal, tz) {
 			const payload = await proxyFetchJson(listUrl, "https://zzz.mihoyo.com/");
+			if (!Array.isArray(payload?.data?.list)) throw new Error("zzz-official-no-section");
 			return parseZzzEventsOfficial(payload, nowMs(), tz, { emitArrays: true, id: "zzz" });
 		}
 
@@ -2585,7 +2586,9 @@ async function ns_batch2_fetchBh3Gacha(url, signal, tz = NS_BATCH2_BH3_TZ) {
 async function ns_batch2_fetchBh3Events(url, signal, tz = NS_BATCH2_BH3_TZ) {
 	const json = await proxyFetchJson(url || NS_BATCH2_BH3_EVENT_URL, NS_BATCH2_BH3_REFERER);
 	const now = nowMs();
-	return ns_batch2_bh3EventPayloadOf(ns_batch2_bh3EventItemsOf(json, tz, now), tz, now);
+	const items = ns_batch2_bh3EventItemsOf(json, tz, now);
+	const current = ns_batch2_bh3EventPayloadOf(items, tz, now);
+	return coreEnv.calendar ? { ...(current || {}), events: calendarItemsOf(items, "bh3", "event", tz, now) } : current;
 }
 
 // bh3 条目本体仍在 30-game-hoyoverse.js（图标 / 米游社备选源在那边）；这里只补两个抓取器。

@@ -96,3 +96,56 @@ await engine.selfCheck();   // 解析器自检：哪个源解析出 0 条、哪�
 
 > **注意**：`core.mjs` 与 `package.json` 由仓库的 `build.mjs` 生成（版本号跟随根包），**请勿手改**；
 > 发现问题请到主仓库提 issue。
+
+## 日历宿主的完整公告模式
+
+`createEngine({ calendar: true, ...env })` 可为已适配的公告源保留未结束的已公布排期，包含未来活动和开始钟点未知的活动。当前适配重返未来官方公告、无期迷途官方公告，以及绘旅人、无期迷途、夜幕之下的 TapTap 公开公告。它不是对所有来源的完整性保证。默认 `false`，既有 DSH/扩展面板行为保持不变；`banner` / `event` 主条仍只代表有明确开始时间的当期活动。
+
+- 数组元素的 `startTs: null` 表示官方仅写“更新后”等相对时刻；日历宿主可以提醒已知 `endTs`，不得把空值当作 1970 年或估计开服时刻
+- `events[].phase.kind === "claim"` 是独立的兑换/领取阶段，`phase.raw` 保留其原文时间；不要用它延长玩法活动的 `endTs`
+- `url` 是可选的原公告地址，缓存往返保留
+- `group: { key, title, kind, url? }` 保留官方明示的版本归属（`kind: "version"`）或汇总公告归属（`kind: "announcement"`），供宿主展开子条目；不通过相近日期猜测版本
+- 日历公告事实中的 `category: "offer"` 标记礼包与纯售卖内容；宿主应从活动订阅中排除，也可据此修正之前误分类的缓存条目
+- 绘旅人与无期迷途的 TapTap 是显式备选源，默认来源不变，不会在官网失败后自动切源；夜幕之下只在 `calendar: true` 下扩展为读取全文
+
+TapTap 读取公开 `app/.../topic?type=official` 和 `moment/...` 网页，核对游戏 ID、官方标记与帖号，每轮最多 2 个列表页、12 篇正文。图片能力由宿主选配：
+
+```js
+const engine = createEngine({
+  calendar: true,
+  refreshBudgets: { entryTimeoutMs: 300000, hardCapMs: 360000 },
+  transport: {
+    fetchRaw,
+    fetchViaProxy,
+    async readImageText(imageURL, { signal, referer, title, publishTime, gameId, titleHints }) {
+      // 宿主核对图片内容哈希、活动标题和时间；可由独立 OCR 与严格日期校验自动完成
+      // 单一 OCR 的分数不等于核验；部分条目不明确时可另返回 partial: true
+      return { text: verifiedTranscription, verified: true };
+    },
+    reportDiagnostic({ code, url, gameId }) {
+      // image-text-unavailable / unverified / partial / failed 或 taptap-*-partial / failed
+      // 展示“部分图片待核对”或记录正文读取失败，不宣称数据完整
+    }
+  }
+});
+```
+
+没有图片适配器或 `verified !== true` 时不从图片生成活动，文字正文仍可用。core 不包含 OCR 模型、不调用付费服务、没有新增宿主依赖。`refreshBudgets` 是已有调度预算的可选透传；宿主必须让自己的传输和图片任务响应 `signal`。
+
+### 公告来源与图片排期
+
+日历模式读取 TapTap 的官方主帖全文（包括小标题），最多两页列表、十二篇相关详情；未知开服时刻保持空值，只使用明示截止。绘旅人两侧默认使用官方 TapTap，雪松卡池默认使用官方 TapTap，怪物弹珠日服卡池默认使用官网；旧来源仍可显式选择，抓取失败不会自动换站。
+
+无限暖暖的官网长图通过同一 `readImageText` 宿主接口处理。宿主核验通过后，核心解析版本更新后的区间和月度分期，保留版本归属、未来窗口与原文链接。每轮重新检查公告，空结果或识别失败不会永久封存。核心没有内置 OCR 依赖；宿主不提供核验结果时报告图片诊断，不生成猜测排期。
+
+图片宿主还可使用 `gameId` 和 `titleHints`。提示只包含经官方文字确认的常驻名称、标题类型与佐证 URL，不含排期；夜幕之下的“遴选契约”对应[官方 B 站正文](https://www.bilibili.com/opus/1222633204725317641)。名称提示不能覆盖图片日期，也不能代替独立识别。现有宿主忽略这两个可选字段时保持原行为，核心不会额外请求 B 站或在失败后切换渠道
+
+公告图库每篇最多读取 12 张符合尺寸条件的配图，一次公告抓取最多处理 36 张；达到上限会报告 `image-text-budget`。概览海报中的分行标题可作为独立玩法或签到解析，同版本、同区间的剧情海报不会重复已有版本活动与兑换阶段
+
+宿主对仅有日期的概览或尚未公布排期的直播内容，可以在核验结果中附带 `pending: [{title, kind, reason, startDay?, endDay?}]`。`kind` 为 `event`、`gacha` 或 `claim`，`reason` 为 `day-only` 或 `schedule-unannounced`；月日用 `[month, day]`。这些条目只参与同游戏官方公告的交叉核对，不生成日历事件，也不补写零点或默认结束时刻。后续明确排期匹配标题、版本与已知日期后自动解除提示；否则报告带标题与公告 URL 的 `announcement-end-unconfirmed`
+
+无期迷途长图中的禁闭者试炼、特别登录、材料掉落提升和追踪福利各自形成活动；独立商店更新、装束售卖和礼盒段落不会向上一活动附加日期。对应回归见 `test/cases-image-sections.mjs`
+
+盲盒派对新增官方 TapTap 选项；截至本批真实样本，周年配图仅有相对剩余天数，正文的社交抽奖不是游戏截止。`announcement-no-absolute-window` 表示公告还缺明确排期；`announcement-end-unconfirmed` 表示维护截止未给出时刻。物华弥新等渠道暂无可确认的新公开排期时，仍如实无匹配，不将活动结束后过期数据延长。
+
+回归夹具：`test/fixtures/p9-calendar-gaps-20261205`。旧来源的 golden 保持不变，并通过显式备选继续逐字验证；新默认来源、单篇失败、拒绝未核验图片、下一轮重试由 `test/cases-calendar-gaps.mjs` 独立验证。

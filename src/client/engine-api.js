@@ -9,6 +9,7 @@
 			};
 			const ENGINE_ENV = {
 				transport: engineEnv.transport,
+				calendar: engineEnv.calendar === true,
 				now: engineEnv.now || (() => Date.now()),
 				// 补全默认实现：宿主只注入 setTimeout 时，clearTimeout 也必须是配套的那一个
 				timer: { ...DEFAULT_TIMER, ...(engineEnv.timer || {}) }
@@ -54,7 +55,7 @@
 				const allEntries = getAllEntries(s);
 				const entries = getVisibleEntries(s);
 				const resultByIndex = new Map(entries.map((e, i) => [e.id, i]));
-				const result = await refreshAll(entries, s);
+				const result = await refreshAll(entries, s, engineEnv.refreshBudgets);
 				const prev = await getCached();
 				const games = {};
 				allEntries.forEach((e) => {

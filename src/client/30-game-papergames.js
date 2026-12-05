@@ -770,7 +770,54 @@ EVENT_FETCHERS["yslz"] = Object.assign(EVENT_FETCHERS["yslz"] || {}, {
 			return out;
 		}
 
+// 日历分支保留未知起点；图片文字必须由宿主独立核验。
+function wxnnCalendarRows(post, tz) {
+ const rows = [], lines = String(post.text || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+ const version = post.title.match(/(\d+\.\d+)版本/);
+ const group = version ? {key: "version:" + version[1], title: version[1] + "版本", kind: "version", url: post.url} : announcementGroup(post);
+ let name = "", kind = "event";
+ for (let i = 0; i < lines.length; i++) {
+  const line = lines[i], title = announcementName(line);
+  if (title && /^[·•*★◆✦「【]/.test(line) && /(?:共鸣|活动|新一期开启|赛场更新)/.test(line)) {
+   name = title; kind = /共鸣/.test(line) ? "gacha" : "event";
+   if (/礼包|商城|累赠|累充|商店/.test(line)) name = "";
+  } else if (/^[·•*★◆✦「【]/.test(line) && title && !/时间/.test(line)) name = "";
+  if (!name) continue;
+  for (const window of announcementWindows(line, post.publishTime, tz)) {
+   const segment = (line.match(/(\d+月[上下]半期)/) || [])[1];
+   rows.push({name: name + (segment ? " " + segment : ""), kind, ...window, url: post.url, ...(group ? {group} : {})});
+  }
+ }
+ return rows;
+}
+async function wxnnCalendar(url, signal, tz) {
+ const rows = [];
+ const list = wxnnListOf(await fetchText(url, {signal, mode: "proxy"}));
+ let completed = 0;
+ for (const entry of list.slice(0, 20)) {
+  const detailURL = WXNN_NEWS_BASE + entry.id;
+  try {
+   const page = wxnnPageOf(await fetchText(detailURL, {signal, mode: "proxy"}));
+   if (!page) throw new Error("wxnn-detail:no-body");
+   completed++;
+   const post = {title: page.title, text: wxnnLinesOf(page.contentHtml).join("\n"), publishTime: page.publishTs, url: detailURL,
+    images: [...page.contentHtml.matchAll(/<img[^>]+src=["'](https:\/\/webstatic\.papegames\.com\/[^"']+)["']/g)].map(m => ({url: decodeEntities(m[1])}))};
+   // 旧的文字共鸣公告使用另一种命名位置；保持其已验证事实。
+   const fact = wxnnFactsOf(entry, page, tz);
+   for (const [key, kind] of [["gacha", "gacha"], ["events", "event"]]) for (const row of fact[key]) rows.push({...row, kind, url: detailURL});
+   rows.push(...wxnnCalendarRows(post, tz));
+   if (/版本|更新预告|活动|共鸣/.test(post.title)) for (const text of await announcementImageTexts(post, "wxnn", signal)) rows.push(...wxnnCalendarRows({...post, text}, tz));
+  } catch (e) {
+   if (signal && signal.aborted) throw e;
+   announcementReport("wxnn", {code: "announcement-detail-failed", url: detailURL});
+  }
+ }
+ if (!completed) throw new Error("wxnn-details-failed");
+ return announcementPayload(wxnnDedupe(rows), "wxnn", tz, nowMs());
+}
+
 		async function ns_wxnn_fetchWxnn(url, signal, tz) {
+			if (coreEnv.calendar) return wxnnCalendar(url, signal, tz || WXNN_TZ);
 			const tzUse = tz || WXNN_TZ;
 			const facts = await wxnnCollectInRound(signal, tzUse);
 			const maintIdx = wxnnMaintIndexOf(facts);

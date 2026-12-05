@@ -192,13 +192,55 @@ registerSource({
 	tz: "Asia/Shanghai",
 	name: "怪物弹珠·日服",
 			icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/cb/99/e6/cb99e6ce-600e-c8b3-94d4-3846ef2c4a04/AppIcon-1x_U007emarketing-0-9-0-85-220-0.png/512x512bb.jpg",
-	url: ns_gwdz_GACHA_URL,
-	source: "Bwiki 卡池配置",
+	url: "https://www.monster-strike.com/news/event/",
+	source: "日服官网公告",
+ altSources: [{label: "Bwiki 卡池配置", url: ns_gwdz_GACHA_URL, fetcher: "gwdz-wiki"}],
 	eventUrl: ns_gwdz_CAL_URL,
 	eventSource: "Bwiki 活动日历"
 });
 
-GACHA_FETCHERS["gwdz"] = (url, signal, tz, now) => ns_gwdz_gacha(url, signal, tz, now);
+GACHA_FETCHERS["gwdz-wiki"] = ns_gwdz_gacha;
+GACHA_FETCHERS["gwdz"] = (url, signal, tz, now) => /^https:\/\/www\.monster-strike\.com\//.test(url) ? gwdzOfficialCalendar(url, signal) : ns_gwdz_gacha(url, signal, tz, now);
 EVENT_FETCHERS["gwdz"] = Object.assign(EVENT_FETCHERS["gwdz"] || {}, {
 	default: (url, signal, tz, now) => ns_gwdz_events(url, signal, tz, now)
 });
+
+// 日服官网公告中的钟点为日本时间；不复用 Wiki 已换算为北京时间的文本规则。
+function gwdzOfficialRows(html, url) {
+ const body = hlrDivOf(html, 'class="news-detail__body"');
+ if (!body) throw new Error("gwdz-official:no-body");
+ const lines = htmlText(body.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(?:p|h[1-6]|div)>/gi, "\n")).split(/\n/).map(x => x.trim()).filter(Boolean);
+ const stamp = url.match(/\/(20\d{2})(\d{2})(\d{2})_/);
+ if (!stamp) return [];
+ const published = Date.UTC(Number(stamp[1]), Number(stamp[2])-1, Number(stamp[3]));
+	const title = htmlText((html.match(/<h1 class="news-detail__title">([\s\S]*?)<\/h1>/) || [])[1] || "");
+	let shared = null, name = (title.match(/^ガチャ「([^」]+)」.*開催/) || [])[1] || "";
+ const rows = [];
+ for (let i = 0; i < lines.length; i++) {
+  const line = lines[i], heading = line.match(/^ガチャ「([^」]+)」開催[！!]?$/);
+  if (heading) name = heading[1];
+		if (/^▼(?:ガチャ開催期間|期間限定イベント開催期間)$/.test(line) || (name && !rows.length && line === "▼開催期間")) {
+   const next = lines[i+1] || "", clean = next.replace(/[（(][日月火水木金土][）)]/g, "");
+   const w = announcementWindows(clean, published, "Asia/Tokyo")[0];
+   if (!w) continue;
+   if (/イベント/.test(line)) shared = {...w, raw: next};
+   else if (name) rows.push({name, kind: "gacha", ...w, raw: next, url});
+  }
+  if (heading && shared) rows.push({name, kind: "gacha", ...shared, url});
+ }
+	const seen = new Set();
+	return rows.filter(row => {const key = row.name + "|" + row.startTs + "|" + row.endTs; if (seen.has(key)) return false; seen.add(key); return true;});
+}
+async function gwdzOfficialCalendar(url, signal) {
+ const html = await fetchText(url, {signal, mode: "proxy"});
+ const urls = [...new Set([...html.matchAll(/href=["'](\/news\/20\d{6}_\d+\.html)["']/g)].map(m => "https://www.monster-strike.com" + m[1]))].slice(0, 20);
+ if (!urls.length) throw new Error("gwdz-official:no-list");
+ const rows = []; let completed = 0;
+ for (const detailURL of urls) {
+  try {rows.push(...gwdzOfficialRows(await fetchText(detailURL, {signal, mode: "proxy"}), detailURL)); completed++;}
+  catch (e) {if (signal && signal.aborted) throw e; announcementReport("gwdz", {code: "announcement-detail-failed", url: detailURL});}
+ }
+ if (!completed) throw new Error("gwdz-official:no-details");
+ return announcementPayload(rows, "gwdz", "Asia/Tokyo", nowMs());
+}
+GACHA_FETCHERS["gwdz-official"] = gwdzOfficialCalendar;

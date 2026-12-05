@@ -1,0 +1,269 @@
+{
+  "title": "【终有万千星火·上】版本活动一览",
+  "text": "摇篮曲从梦中传来，他循着歌声，回到海的另一边。\n《夜幕之下》全新版本活动【终有万千星火·上】即将于12月3日正式开启，\n活动日历与总览可滑动配图查看。\n灯火辗转相传，未说完的爱仍有回音。\n#代号砰砰 #夜幕之下游戏 #夜幕之下终有万千星火 #女性向游戏",
+  "publishTime": 1795928400000,
+  "url": "https://www.taptap.cn/moment/876073827270919815",
+  "gameId": "pengpeng",
+  "images": [
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/5aa88f258d787e6faeecec6a7c720fa6.jpg",
+      "sha256": "f99c778256f2297478417408c92a39859c80355d5f759e7612248a5c29fc7de7",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 0,
+        "candidates": 0,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/tc_1795946062683_c14c73098f400ef3.png",
+      "sha256": "d33b1fe64d78f202b8583d4d794fa37b6281cc1f3d9407d3e61fadee4080f56b",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 0,
+        "candidates": 0,
+        "ignored": 0,
+        "pending": [
+          {
+            "title": "众手织就的荣光",
+            "kind": "gacha",
+            "startDay": [
+              12,
+              3
+            ],
+            "endDay": [
+              12,
+              24
+            ],
+            "reason": "day-only"
+          },
+          {
+            "title": "黑暗时代的歌",
+            "kind": "event",
+            "startDay": [
+              12,
+              3
+            ],
+            "endDay": [
+              12,
+              22
+            ],
+            "reason": "day-only"
+          },
+          {
+            "title": "终有万千星火·上 签到",
+            "kind": "event",
+            "startDay": [
+              12,
+              3
+            ],
+            "endDay": [
+              12,
+              24
+            ],
+            "reason": "day-only"
+          },
+          {
+            "title": "船厂工声",
+            "kind": "claim",
+            "startDay": [
+              12,
+              3
+            ],
+            "endDay": [
+              12,
+              24
+            ],
+            "reason": "day-only"
+          },
+          {
+            "title": "冬杉叮当",
+            "kind": "event",
+            "startDay": [
+              12,
+              17
+            ],
+            "endDay": [
+              1,
+              4
+            ],
+            "reason": "day-only"
+          },
+          {
+            "title": "无尽之阶",
+            "kind": "event",
+            "startDay": [
+              12,
+              17
+            ],
+            "endDay": [
+              12,
+              31
+            ],
+            "reason": "day-only"
+          }
+        ],
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/7db9a203e080a3f078d05fbee90126e7.jpg",
+      "sha256": "0869da4076413badd09ff80f46179a6b05a4a87b956452992a40a65bae299610",
+      "result": {
+        "verified": true,
+        "text": "「黑暗时代的歌」版本活动剧情开启\n活动时间：12月3日版本更新后至12月22日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/ce49bd37f2f9fdcb32b875d14fd7346d.jpg",
+      "sha256": "2d540776754a7189549ca816eecc88c8f887ddc6329b40bad6bff5d1a066982a",
+      "result": {
+        "verified": true,
+        "text": "「众手织就的荣光」限时契约\n活动时间：12月3日版本更新后至12月24日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/f8fc5b12f5e2fadd513d4375b24804c6.jpg",
+      "sha256": "3ccdf7cea65639547322e220fac0ca9e24e028c3501a9ddf8cac48c4468fbdc4",
+      "result": {
+        "verified": true,
+        "text": "「被掩埋的真相」限时趣味玩法\n活动时间：12月3日版本更新后至12月22日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/8c2eb1fc03efeb54fa0c756c2b1b6a55.jpg",
+      "sha256": "a240f5631542d1a226692f4fe4d45fcd9746e4eab8c9b5ad39cbd22a8db0d3f7",
+      "result": {
+        "verified": true,
+        "text": "「金羊毛之征」限时活动\n活动时间：12月3日版本更新后至1月12日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/tc_1795946076850_81c86def9e669af8.png",
+      "sha256": "0fe65ed7d63efcd63b43739de2f7341a0f9b60a89592a5603fd21a6ec5da3046",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": true,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 1,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/83214af6113c58d566941420403b007c.jpg",
+      "sha256": "d37339801e86db3401ac3e49b6387de30be5b96d73262705eed09fe1af270377",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 0,
+        "candidates": 0,
+        "ignored": 1,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/235a075a5f01c7f9d5ecc98420fc95c1.jpg",
+      "sha256": "4cd3f06c4bcbec669f8b044144d690265e6b0222eb0927effb4e29492219cfa8",
+      "result": {
+        "verified": true,
+        "text": "「终有万千星火·上」版本签到\n活动时间：12月3日版本更新后至12月24日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/1bf125c2c023093de43805eed2633423.jpg",
+      "sha256": "b6348b5ed960d11fa33888c18e35152376e3327ab702185672a52a9ee48c18a6",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": true,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 1,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/tc_1795925375974_dcba74a329525608.png",
+      "sha256": "f1c40468d2c3aa54bdfa741f78a6779046674331ff84fab038848cef99d9a0e5",
+      "result": {
+        "verified": true,
+        "text": "「冬杉叮当」限时活动\n活动时间：12月17日05:00至1月4日04:59",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 1,
+        "rejected": 0,
+        "candidates": 1,
+        "ignored": 0,
+        "corroborations": []
+      }
+    },
+    {
+      "url": "https://img2-tc.tapimg.com/moment/etag/tc_1795925386685_1695548fbac9ad1f.png",
+      "sha256": "ec966111d23d3028d695d04139043570f351a6f8b95cbe80809315780ed84233",
+      "result": {
+        "verified": true,
+        "text": "",
+        "partial": false,
+        "verification": "ocr-consensus",
+        "accepted": 0,
+        "rejected": 0,
+        "candidates": 0,
+        "ignored": 3,
+        "corroborations": []
+      }
+    }
+  ]
+}

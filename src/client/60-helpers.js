@@ -287,9 +287,9 @@
 				const bad = msg.match(/^proxy-bad:(\d{3})$/);
 				return bad ? "HTTP " + bad[1] : "代理响应异常";
 			}
-			const m = msg.match(/^(?:proxy-http|http)-(\d{3})$/);
+			const m = msg.match(/^(?:proxy-http-|http[-_ :]*)(\d{3})$/i);
 			if (m) return "HTTP " + m[1];
-			if (/^bad-json$/.test(msg)) return "响应格式异常";
+			if (/(?:^|[:-])bad-json$/.test(msg)) return "响应格式异常";
 			if (/fetch failed|Failed to fetch|NetworkError|net::|Load failed|network error/i.test(msg)) return "网络不通";
 			if (/^no-source$/.test(msg)) return "无可用来源";
 			// 解析器用 throw 表达"页面结构变了/一条都没解析出来"（哨兵错误名见各解析器，统一带
