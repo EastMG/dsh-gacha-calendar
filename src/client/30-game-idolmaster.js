@@ -180,7 +180,7 @@
 		const IMAS_MD_RE = /^(\d{1,2})\/(\d{1,2})$/;
 		const IMAS_HM_RE = /^(\d{1,2}):(\d{2})$/;
 
-		// 轮内缓存：brand → { seq, promise }（卡池/活动两侧同一轮只抓一次）
+		// 轮内缓存：brand → { key, promise }（卡池/活动两侧同一次尝试只抓一次）
 		const IMAS_ROUND_CACHE = {};
 
 		// ── 月份页地址 ──
@@ -365,18 +365,16 @@
 		}
 
 		// 轮内复用：卡池侧那次抓完，活动侧直接拿同一个 promise（不重复发请求）。
+		// 键 =（轮次, 尝试）。失败**不**删缓存：同一次尝试里两侧是同一条地址，删掉只会让活动侧
+		// 对同一个地址再发一次请求（源站慢时两次超时相加，超过条目预算）。重试是新的一次尝试，
+		// 键不同 ⇒ 照常重新抓，分级重试不受影响。
 		function imasCollectInRound(brandKey, tz) {
-			const round = fetchRoundActive() ? fetchRoundSeqOf() : -1;
+			if (!fetchRoundActive()) return imasCollect(brandKey, tz);
+			const key = fetchRoundSeqOf() + ":" + fetchAttemptSeqOf();
 			const hit = IMAS_ROUND_CACHE[brandKey];
-			if (round > 0 && hit && hit.seq === round) return hit.promise;
+			if (hit && hit.key === key) return hit.promise;
 			const promise = imasCollect(brandKey, tz);
-			if (round > 0) {
-				IMAS_ROUND_CACHE[brandKey] = { seq: round, promise };
-				promise.catch(() => {
-					const cur = IMAS_ROUND_CACHE[brandKey];
-					if (cur && cur.promise === promise) delete IMAS_ROUND_CACHE[brandKey];
-				});
-			}
+			IMAS_ROUND_CACHE[brandKey] = { key, promise };
 			return promise;
 		}
 

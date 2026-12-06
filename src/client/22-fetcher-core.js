@@ -44,6 +44,12 @@
 		function fetchRoundSeqOf() { return refreshRoundSeq; }
 		function beginFetchRound() { refreshRoundDepth++; refreshRoundSeq++; }
 		function endFetchRound() { if (refreshRoundDepth > 0) refreshRoundDepth--; }
+		// 尝试标记：`fetchEntry` 每被调用一次（= 一次抓取尝试，含分级重试里的每一遍）自增。
+		// 用途：同一条目两侧同源时，同一次尝试里共用一个 promise —— 包括**失败**的那个
+		//（两侧本来就是同一条地址，再发一次只会把慢源拖进第二次超时）；重试是新的尝试，照常重新抓。
+		let fetchAttemptSeq = 0;
+		function fetchAttemptSeqOf() { return fetchAttemptSeq; }
+		function beginFetchAttempt() { fetchAttemptSeq++; }
 
 		// **只读**查询：命中才返回，绝不发起请求。
 		// 用途见 50-refresh.js：两侧同址且活动侧没有注册抓取器时，**只有在卡池那次

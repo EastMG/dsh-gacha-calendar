@@ -3932,6 +3932,12 @@ export function createEngine(env) {
 		function fetchRoundSeqOf() { return refreshRoundSeq; }
 		function beginFetchRound() { refreshRoundDepth++; refreshRoundSeq++; }
 		function endFetchRound() { if (refreshRoundDepth > 0) refreshRoundDepth--; }
+		// 尝试标记：`fetchEntry` 每被调用一次（= 一次抓取尝试，含分级重试里的每一遍）自增。
+		// 用途：同一条目两侧同源时，同一次尝试里共用一个 promise —— 包括**失败**的那个
+		//（两侧本来就是同一条地址，再发一次只会把慢源拖进第二次超时）；重试是新的尝试，照常重新抓。
+		let fetchAttemptSeq = 0;
+		function fetchAttemptSeqOf() { return fetchAttemptSeq; }
+		function beginFetchAttempt() { fetchAttemptSeq++; }
 
 		// **只读**查询：命中才返回，绝不发起请求。
 		// 用途见 50-refresh.js：两侧同址且活动侧没有注册抓取器时，**只有在卡池那次
@@ -20427,7 +20433,7 @@ GACHA_FETCHERS["tof"] = (url, signal, tz, now) => ns_tof_gacha(url, signal, tz, 
 		const IMAS_MD_RE = /^(\d{1,2})\/(\d{1,2})$/;
 		const IMAS_HM_RE = /^(\d{1,2}):(\d{2})$/;
 
-		// 轮内缓存：brand → { seq, promise }（卡池/活动两侧同一轮只抓一次）
+		// 轮内缓存：brand → { key, promise }（卡池/活动两侧同一次尝试只抓一次）
 		const IMAS_ROUND_CACHE = {};
 
 		// ── 月份页地址 ──
@@ -20612,18 +20618,16 @@ GACHA_FETCHERS["tof"] = (url, signal, tz, now) => ns_tof_gacha(url, signal, tz, 
 		}
 
 		// 轮内复用：卡池侧那次抓完，活动侧直接拿同一个 promise（不重复发请求）。
+		// 键 =（轮次, 尝试）。失败**不**删缓存：同一次尝试里两侧是同一条地址，删掉只会让活动侧
+		// 对同一个地址再发一次请求（源站慢时两次超时相加，超过条目预算）。重试是新的一次尝试，
+		// 键不同 ⇒ 照常重新抓，分级重试不受影响。
 		function imasCollectInRound(brandKey, tz) {
-			const round = fetchRoundActive() ? fetchRoundSeqOf() : -1;
+			if (!fetchRoundActive()) return imasCollect(brandKey, tz);
+			const key = fetchRoundSeqOf() + ":" + fetchAttemptSeqOf();
 			const hit = IMAS_ROUND_CACHE[brandKey];
-			if (round > 0 && hit && hit.seq === round) return hit.promise;
+			if (hit && hit.key === key) return hit.promise;
 			const promise = imasCollect(brandKey, tz);
-			if (round > 0) {
-				IMAS_ROUND_CACHE[brandKey] = { seq: round, promise };
-				promise.catch(() => {
-					const cur = IMAS_ROUND_CACHE[brandKey];
-					if (cur && cur.promise === promise) delete IMAS_ROUND_CACHE[brandKey];
-				});
-			}
+			IMAS_ROUND_CACHE[brandKey] = { key, promise };
 			return promise;
 		}
 
@@ -33500,6 +33504,7 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 		// 用途只在调度层：条目自己的预算到点时，拿它把"已经回来的侧"原样保留，只把没回来的侧记超时
 		//（旧模型整轮一个 deadline 做不到这件事，只能整条两侧都判超时）。
 		async function fetchEntry(source, signal, onSide) {
+			beginFetchAttempt();
 			// 无任何来源的条目：跳过（不计成功也不计失败）
 			// ⚠️ `gachaNone` / `eventNone` = 「这一侧**未配置**」（不是"本轮没抓到"）—— 合并旧值时
 			//    必须拿它们把这一侧挡掉，否则用户把来源改成未配置后，面板会一直显示上一次的旧结论
