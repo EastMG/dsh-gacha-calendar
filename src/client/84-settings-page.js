@@ -115,7 +115,7 @@
 			// 但草稿结构与「全部取消」仍维护 start 那份 —— 恢复显示时不必再补状态。
 			// 受控值读草稿而不读 `s`：宿主一次写入往返 1.4~3.6s，`s` 不会即时推新 ——
 			// 直接读 `s` 会把用户刚点的那一下吞掉（与上面「展示」草稿同一个病）。
-			const [remindNodesDraft, setRemindNodesDraft] = (0, react.useState)({ end: null, start: null });
+			const [remindNodesDraft, setRemindNodesDraft] = (0, react.useState)({ end: null });
 			// 标题行 Star 指引的本地「已关闭」标记：点 ✕ 的**当拍**就隐藏（宿主一次写入往返
 			// 1.4~3.6s，直接等 `s.starHintDismissed` 推新会有一段时间"点了没反应"）。
 			// 持久化仍走 commit("starHintDismissed", true)，重启后由已保存的配置继续隐藏。
@@ -644,7 +644,6 @@
 			// （理由同上面「展示」草稿的 A5 修复：外部改了配置，本页不能永久停在旧值）。
 			// 比较的是**解析后的档位**而不是原文：空串 / "6，2" 这类写法差异不该把草稿留住。
 			const remindEndSavedText = String(s.remindEndNodes || "");
-			const remindStartSavedText = String(s.remindStartNodes || "");
 			const remindNodesKeyOf = (text, fallbackNodes) => remindNodesOf(text, fallbackNodes).join(",");
 			(0, react.useEffect)(() => {
 				setRemindNodesDraft((prev) => {
@@ -656,10 +655,9 @@
 						next[which] = null;
 					};
 					drop("end", remindEndSavedText, REMIND_DEFAULT_END_NODES);
-					drop("start", remindStartSavedText, REMIND_DEFAULT_START_NODES);
 					return next;
 				});
-			}, [remindEndSavedText, remindStartSavedText]);
+			}, [remindEndSavedText]);
 
 			const setOrder = async (nextIds) => { await commit("order", nextIds); };
 			// 重置排序：写空数组而不是 null —— 宿主 settings schema 是 z.array(z.string())，
@@ -1197,7 +1195,7 @@
 			const labelStyle = { display: "flex", alignItems: "center", gap: 6, fontSize: 12, flex: "none" };
 
 			// 「提醒」档位胶囊（实际只显示「结束」一行：「开始」那一行 2026-10-28 起已注释掉，
-			// 但 which="start" 那条分支与草稿仍在，恢复时取消注释即可）：受控值 = 草稿优先、否则已保存值；
+			// 开始方向无配置键，草稿分支已删）：受控值 = 草稿优先、否则已保存值；
 			// 选中态 = **判定侧真会用的档位**（remindNodesOf：显式空串 ⇒ 一颗都不选中）。
 			// 可选集合 = 该方向的**出厂档位**（REMIND_DEFAULT_*_NODES，直接拿常量当 choices，
 			// 不另抄一份）—— 不做自定义输入。

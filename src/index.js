@@ -1606,7 +1606,6 @@ async function runRemindRound(ctx, fallbackConfig, reason) {
 		const plain = {
 			remindOn: configValueOf(cfg, "remindOn"),
 			remindEndNodes: configValueOf(cfg, "remindEndNodes"),
-			remindStartNodes: configValueOf(cfg, "remindStartNodes"),
 			// 逐条目**取消列表**（string[]）：列表里的条目**不提醒**；出厂 `[]` = 全部勾选。
 			// 脏值兜底在 core 的 remindOffGamesOf 里（非数组 ⇒ 出厂 [] = 谁都没取消，数组里的非法元素忽略）。
 			remindOffGames: configValueOf(cfg, "remindOffGames"),
@@ -1779,10 +1778,10 @@ const Config = z.object({
 	// 节点解析在 core 的 remindNodesOf（src/client/65-remind.js）：
 	//   显式空串 ⇒ 空档（该方向不提醒，设置页把胶囊全点掉就是它）；键缺失 / 内容非法 ⇒ 回落默认。
 	// 判定与文案在 core，实际送达在本文件的 registerRemindTimer（30 分钟一轮 + 系统通知）。
-	// 设置页 = 总开关 + 档位胶囊（实际只显示结束一行，开始那行已注释，见 84-settings-page.js 的 remindChipRow）。
+	// 设置页 = 总开关 +「结束提醒」一排胶囊（见 84-settings-page.js 的 remindChipRow）。
+	// 开始提醒已停用：无配置键，判定侧 remindConfigOf 恒返回空档。
 	remindOn: z.boolean().default(true).volatile(),
 	remindEndNodes: z.string().default("72,24,6,2").volatile(),
-	remindStartNodes: z.string().default("24,2").volatile(),
 	// 通知身份名（应用名）：默认「二游日历」。决定开始菜单快捷方式的文件名 / Description /
 	// 注册表 DisplayName，以及 toast 正文的署名行。空 / 非法 ⇒ 回落默认（清洗在 core 的 notifyNameOf，
 	// 默认值必须与 src/client/10-config.js 的 DEFAULT_SETTINGS.notifyName 一致，守卫见 cases-remind.mjs ⑭）。

@@ -448,7 +448,7 @@ export default async function run() {
 	{
 		check("DEFAULT_SETTINGS.remindOn 默认 true（开箱即用）", DEFAULT_SETTINGS.remindOn === true, String(DEFAULT_SETTINGS.remindOn));
 		check("DEFAULT_SETTINGS.remindEndNodes = \"72,24,6,2\"", DEFAULT_SETTINGS.remindEndNodes === "72,24,6,2", String(DEFAULT_SETTINGS.remindEndNodes));
-		check("DEFAULT_SETTINGS.remindStartNodes = \"24,2\"", DEFAULT_SETTINGS.remindStartNodes === "24,2", String(DEFAULT_SETTINGS.remindStartNodes));
+		check("DEFAULT_SETTINGS 已无 remindStartNodes（开始方向停用）", !("remindStartNodes" in DEFAULT_SETTINGS), String(DEFAULT_SETTINGS.remindStartNodes));
 		check("remindOnOf：只有明确的 false 才算关（缺失 / 其它值一律当开）",
 			remindOnOf(false) === false && remindOnOf(true) === true && remindOnOf(void 0) === true && remindOnOf(0) === true);
 
@@ -457,11 +457,11 @@ export default async function run() {
 		const j = ehText.indexOf("const CONFIG_KEYS = [");
 		const cfgBlock = j >= 0 ? ehText.slice(j, ehText.indexOf("];", j)) : "";
 		const cfgKeys = [...cfgBlock.matchAll(/"([A-Za-z_$][\w$]*)"/g)].map((m) => m[1]);
-		check("引擎 CONFIG_KEYS 含 remindOn / remindEndNodes / remindStartNodes",
-			["remindOn", "remindEndNodes", "remindStartNodes"].every((k) => cfgKeys.includes(k)),
+		check("引擎 CONFIG_KEYS 含 remindOn / remindEndNodes，且不再含 remindStartNodes",
+			["remindOn", "remindEndNodes"].every((k) => cfgKeys.includes(k)) && !cfgKeys.includes("remindStartNodes"),
 			cfgKeys.join(","));
 
-		// 宿主 schema（src/index.js）：三个键都必须 .volatile() + 默认值与 DEFAULT_SETTINGS 一致
+		// 宿主 schema（src/index.js）：这两个键都必须 .volatile() + 默认值与 DEFAULT_SETTINGS 一致
 		const hostSrc = readFileSync(path.join(REPO, "src", "index.js"), "utf8");
 		const schemaOf = (name) => {
 			const m = new RegExp("\\b" + name + ":\\s*z\\.[\\s\\S]{0,200}?\\.default\\(([^)]*)\\)\\.volatile\\(\\)").exec(hostSrc);
@@ -470,10 +470,10 @@ export default async function run() {
 		check("宿主 schema 有 remindOn: z.boolean().default(true).volatile()", schemaOf("remindOn") === "true", String(schemaOf("remindOn")));
 		check("宿主 schema 有 remindEndNodes: z.string().default(\"72,24,6,2\").volatile()",
 			schemaOf("remindEndNodes") === JSON.stringify("72,24,6,2"), String(schemaOf("remindEndNodes")));
-		check("宿主 schema 有 remindStartNodes: z.string().default(\"24,2\").volatile()",
-			schemaOf("remindStartNodes") === JSON.stringify("24,2"), String(schemaOf("remindStartNodes")));
+		check("宿主 schema 已无 remindStartNodes（开始方向停用）",
+			schemaOf("remindStartNodes") === null, String(schemaOf("remindStartNodes")));
 		check("三处默认值能对上：schema → DEFAULT_SETTINGS → 解析后的节点",
-			remindConfigOf({ remindEndNodes: DEFAULT_SETTINGS.remindEndNodes, remindStartNodes: DEFAULT_SETTINGS.remindStartNodes }).endNodes.join(",") === "72,24,6,2");
+			remindConfigOf({ remindEndNodes: DEFAULT_SETTINGS.remindEndNodes }).endNodes.join(",") === "72,24,6,2");
 	}
 
 	// ── ⑩ 宿主接线（静态）：定时器 / disposer / 不依赖 tools/ / 生成物真的是同一份源码 ─────

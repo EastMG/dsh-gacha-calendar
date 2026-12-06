@@ -75,16 +75,15 @@
 			// 「到期提醒（送达）」总开关：**默认开**（用户 2026-10-27 认可"开箱即用"）。
 			// 真正的送达在宿主半边（src/index.js 的定时器 + 系统通知），面板只读写这个开关。
 			// 节点用**字符串**存（"72,24,6,2"），避开 array 值在设置表单里的兼容问题；
-			// 设置页是**胶囊**（实际只显示结束一行，开始那行已注释；可多选，点一下写回归一化后的串）。
+			// 设置页是**胶囊**（只有「结束提醒」一行；可多选，点一下写回归一化后的串）。
 			// 判定：显式空串 ⇒ 该方向不提醒（用户把胶囊全点掉）；键缺失 / 内容非法 ⇒ 回落默认
 			// （见 65-remind.js 的 remindNodesOf ①②），两种"没有档位"不混。
-			// 三个键必须同时出现在 engine-head.js 的 CONFIG_KEYS 与 src/index.js 的 schema 里
+			// 这两个键必须同时出现在 engine-head.js 的 CONFIG_KEYS 与 src/index.js 的 schema 里
 			// （守卫见 test/cases-rule-lint.mjs 与 test/cases-remind.mjs）。
+			// 开始提醒已停用：无配置键（判定侧 remindConfigOf 恒返回空档）。
 			remindOn: true,
 			// 结束节点（小时）：结束后 3 天 / 1 天 / 6 小时 / 2 小时 —— 同一件事只发最紧急的那一档。
 			remindEndNodes: "72,24,6,2",
-			// 开始节点（小时）：开始前 1 天 / 2 小时。
-			remindStartNodes: "24,2",
 			// 通知身份名（应用名）：默认「二游日历」。空 / 非法 ⇒ 回落这个默认值，
 			// 清洗规则在 65-remind.js 的 notifyNameOf（宿主 / core / 设置页共用那一处）。
 			// 这个键必须同时出现在 engine-head.js 的 CONFIG_KEYS 与 src/index.js 的 schema 里
