@@ -141,20 +141,8 @@ function ns_bwiki_parseBjhlGacha(html, tz = BJHL_TZ) {
 	return items;
 }
 
-// ask 的 printout 值 → 首个非空字符串（兼容 `["2026-11-05 10:00:00"]` / `[{ timestamp }]` / `[{ raw }]`）
-function ns_bwiki_bjhlTextOf(v) {
-	if (v == null) return "";
-	if (typeof v === "string") return v.trim();
-	if (typeof v === "number") return String(v);
-	if (Array.isArray(v)) return ns_bwiki_bjhlTextOf(v[0]);
-	if (typeof v === "object") {
-		if (typeof v.raw === "string" && v.raw.trim() !== "") return v.raw.trim();
-		if (typeof v.timestamp === "number") return String(v.timestamp);
-		if (typeof v.fulltext === "string") return v.fulltext.trim();
-		if (typeof v["*"] === "string") return v["*"].trim();
-	}
-	return "";
-}
+// printout 值 → 首个非空字符串（实现见 27-parser-text.js 的 `smwPrintoutTextOf`）
+function ns_bwiki_bjhlTextOf(v) { return smwPrintoutTextOf(v); }
 
 // 活动 ask JSON → 条目事实（形状与 whmx / yslz 活动同：`{ _i, event, category, startTs, endTs, raw, display }`）
 // `活动名称` 是干净名（页名可能只是简称）；`活动类型` 多值用 `、` 连成 `category`（只给档位判定）。

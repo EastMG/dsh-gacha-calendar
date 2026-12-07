@@ -234,20 +234,8 @@ function ns_yslz_parsePools(pages, tz = ns_yslz_TZ) {
 	}
 	return items;
 }
-// ask 的 printout 值 → 首个非空字符串（兼容 `["2026-07-23"]` / `[{ timestamp }]` / `[{ raw }]`）
-function ns_yslz_textOf(v) {
-	if (v == null) return "";
-	if (typeof v === "string") return v.trim();
-	if (typeof v === "number") return String(v);
-	if (Array.isArray(v)) return ns_yslz_textOf(v[0]);
-	if (typeof v === "object") {
-		if (typeof v.raw === "string" && v.raw.trim() !== "") return v.raw.trim();
-		if (typeof v.timestamp === "number") return String(v.timestamp);
-		if (typeof v.fulltext === "string") return v.fulltext.trim();
-		if (typeof v["*"] === "string") return v["*"].trim();
-	}
-	return "";
-}
+// printout 值 → 首个非空字符串（实现见 27-parser-text.js 的 `smwPrintoutTextOf`）
+function ns_yslz_textOf(v) { return smwPrintoutTextOf(v); }
 // 活动：ask JSON → 条目事实（`{ _i, event, category, startTs, endTs, raw, display }`）。
 // `名称` 是干净名（页名带 `【】`）；`类型` 是多值（`限时、免费、占星物语`）⇒ 连成一个 `category`。
 // 缺点 / 缺结束的行**如实保留**（那端 null），由 `coversNow` 挡在外显之外。

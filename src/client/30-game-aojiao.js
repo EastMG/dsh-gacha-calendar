@@ -180,20 +180,8 @@ function ns_gachaparty_poolsOf(wikitext, tz = ns_gachaparty_TZ) {
 //#endregion
 
 //#region ③ 纯解析：SMW 活动（`action=ask` → 条目事实）
-// printout 值 → 首个非空字符串（`["20261029"]` / `[{timestamp}]` / `[{raw}]` 三种形态都吃）
-function ns_gachaparty_textOf(v) {
-	if (v == null) return "";
-	if (typeof v === "string") return v.trim();
-	if (typeof v === "number") return String(v);
-	if (Array.isArray(v)) return ns_gachaparty_textOf(v[0]);
-	if (typeof v === "object") {
-		if (typeof v.raw === "string" && v.raw.trim() !== "") return v.raw.trim();
-		if (typeof v.timestamp === "number") return String(v.timestamp);
-		if (typeof v.fulltext === "string") return v.fulltext.trim();
-		if (typeof v["*"] === "string") return v["*"].trim();
-	}
-	return "";
-}
+// printout 值 → 首个非空字符串（实现见 27-parser-text.js 的 `smwPrintoutTextOf`）
+function ns_gachaparty_textOf(v) { return smwPrintoutTextOf(v); }
 // `20261029` → `{ y, mo, d }`（只认 8 位纯数字；别的时间写法一律当"解不出"）
 function ns_gachaparty_dayOf(text) {
 	const m = ns_gachaparty_DAY_RE.exec(String(text == null ? "" : text).trim());

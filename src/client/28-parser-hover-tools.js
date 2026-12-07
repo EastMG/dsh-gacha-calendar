@@ -19,15 +19,6 @@
 //   卡池 `池名：角色名` ⏎ `档期`；活动 `名称` ⏎ `档期`。
 // 所以调用方**不要**在返回值后面再拼任何东西；空串就让字段留空。
 
-// 排序：结束时间升序（无/未知结束时间排最后），再按开始时间
-		function hoverSortByEnd(a, b) {
-			const ea = a.endTs == null ? Infinity : a.endTs;
-			const eb = b.endTs == null ? Infinity : b.endTs;
-			if (ea !== eb) return ea - eb;
-			const sa = a.startTs == null ? Infinity : a.startTs;
-			const sb = b.startTs == null ? Infinity : b.startTs;
-			return sa - sb;
-		}
 		// 永久/常驻活动计数行 —— **直接用本体 `permanentLine`**（30-parsers.js；压平后见 25-parser-order.js）。
 		// ⚠️ 2026-10-03 收敛：这里曾有一份逐字相同的副本 `hoverPermanentLine`（措辞 `以及常驻活动 N 项`）。
 		//    本体注释写着"抽成函数是为了**措辞只有一处**"，副本正是打破了那句话，已删。
@@ -42,7 +33,7 @@
 		function hoverPool(pools, tz) {
 			const list = (Array.isArray(pools) ? pools : [])
 				.filter((p) => p && typeof p.name === "string" && p.name.trim() !== "")
-				.sort(hoverSortByEnd);
+				.sort(poolHoverOrderOf);
 			if (list.length < 2) return "";
 			const allTimed = list.every((p) => p.startTs != null && p.endTs != null);
 			const same = allTimed && new Set(list.map((p) => `${p.startTs}~${p.endTs}`)).size === 1;

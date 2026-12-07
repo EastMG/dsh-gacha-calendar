@@ -59,14 +59,7 @@
 		function sortEventItems(items) {
 			return (Array.isArray(items) ? items : [])
 				.filter((x) => x && typeof x.name === "string" && x.name.trim() !== "")
-				.sort((a, b) => {
-					const ea = a.endTs == null ? Infinity : a.endTs;
-					const eb = b.endTs == null ? Infinity : b.endTs;
-					if (ea !== eb) return ea - eb;
-					const sa = a.startTs == null ? Infinity : a.startTs;
-					const sb = b.startTs == null ? Infinity : b.startTs;
-					return sa - sb;
-				});
+				.sort(poolHoverOrderOf);
 		}
 
 
@@ -132,12 +125,7 @@
 				if (c !== 0) return c;
 				const t = eventTier(a) - eventTier(b);
 				if (t !== 0) return t;
-				const ea = a.endTs == null ? Infinity : a.endTs;
-				const eb = b.endTs == null ? Infinity : b.endTs;
-				if (ea !== eb) return ea - eb;
-				const sa = a.startTs == null ? Infinity : a.startTs;
-				const sb = b.startTs == null ? Infinity : b.startTs;
-				return sa - sb;
+				return poolHoverOrderOf(a, b);
 			})[0] || null;
 		}
 

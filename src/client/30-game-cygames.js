@@ -870,7 +870,7 @@ function ns_umapyoi_parseUmapyoiGacha(json, now = nowMs(), tz = "Asia/Tokyo") {
 	//    （源站没有卡池名 → 池名用「赛马娘日服卡池（卡级构成）」，与 banner 同构。）
 	// ⚠️ P3e（2026-11-07）：手动切到「umapyoi（无卡池名）」时该侧也要有数组。三段式：
 	//    条目事实 → `hoverTextFromItems` → `dataArrayProducedGachaOf`；排序用 `poolHoverOrderOf`
-	//    （= `hoverPool` 内部的 `hoverSortByEnd`），所以悬停与改造前逐字相同、数组与改造前合成结果逐条相等。
+	//    （= `hoverPool` 内部用的 `poolHoverOrderOf`），所以悬停与改造前逐字相同、数组与改造前合成结果逐条相等。
 	const items = active
 		.map((p) => ({
 			title: p.cardTypes.length ? `赛马娘日服卡池（${p.cardTypes.join("、")}）` : "赛马娘日服卡池",

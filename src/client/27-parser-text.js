@@ -16,6 +16,7 @@
 //   · 文本：pad2 / decodeEntities / textOf（命名实体表 ENTITIES_NS 随 decodeEntities 走）
 //   · 实体与 HTML：decodeExtra / htmlText / htmlTextTight（扩展实体表 ENTITIES_EXTRA）
 //   · 时间戳与排序：numOrNull / byNewestStart（宽容版，见下方注释）
+//   · SMW printout 值：smwPrintoutTextOf（`ask` 的 printout 值 → 首个非空字符串）
 // 原本也在本段、2026-10-28 拆段后已迁走的（解析器照旧直接引用，不用 import）：
 //   · 抓取：fetchText / fetchJson / fetchMediaWikiText → 现在在 22-fetcher-core.js（走宿主代理或直连）
 //   · 悬停排版：hoverPool / hoverEvent（与本体 buildPoolHover / buildEventHover 逐字一致）→ 现在在 28-parser-hover-tools.js
@@ -102,6 +103,26 @@
 			return (b.startTs - a.startTs)
 				|| ((a.endTs == null ? Infinity : a.endTs) - (b.endTs == null ? Infinity : b.endTs))
 				|| ((Number(a.id) || 0) - (Number(b.id) || 0));
+		}
+
+		/**
+		 * SMW `ask` 的 printout 值 → 首个非空字符串。
+		 * 形态：`["文本"]` / `[{ raw }]` / `[{ timestamp }]` / `[{ fulltext }]` / `[{ "*" }]` / 数字都吃；
+		 * 数组只取第 0 个（多值 printout 的其余项不参与）；读不出 ⇒ ""。
+		 */
+
+		function smwPrintoutTextOf(v) {
+			if (v == null) return "";
+			if (typeof v === "string") return v.trim();
+			if (typeof v === "number") return String(v);
+			if (Array.isArray(v)) return smwPrintoutTextOf(v[0]);
+			if (typeof v === "object") {
+				if (typeof v.raw === "string" && v.raw.trim() !== "") return v.raw.trim();
+				if (typeof v.timestamp === "number") return String(v.timestamp);
+				if (typeof v.fulltext === "string") return v.fulltext.trim();
+				if (typeof v["*"] === "string") return v["*"].trim();
+			}
+			return "";
 		}
 
 		//#endregion
