@@ -258,11 +258,21 @@ registerSource({
 				icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/2d/7f/76/2d7f76fd-3560-5afb-6544-1c0bb3f28b5d/AppIcon-0-0-1x_U007epad-0-11-0-85-220.png/512x512bb.jpg",
 	url: ns_gachaparty_POOL_URL,
 	source: ns_gachaparty_POOL_LABEL,
+	altSources: [{label: "TapTap 官方", url: "https://www.taptap.cn/app/236096/topic?type=official", fetcher: "gachaparty-taptap"}],
 	eventUrl: ns_gachaparty_EVENT_URL,
-	eventSource: ns_gachaparty_EVENT_LABEL
+	eventSource: ns_gachaparty_EVENT_LABEL,
+	eventAltSources: [{label: "TapTap 官方", url: "https://www.taptap.cn/app/236096/topic?type=official", fetcher: "gachaparty-taptap"}]
 });
 GACHA_FETCHERS["gachaparty"] = (url, signal, tz, now) => ns_gachaparty_gacha(url, signal, tz, now);
+GACHA_FETCHERS["gachaparty-taptap"] = async (url, signal, tz) => {
+	const result = await fetchAnnouncementCalendar(url, signal, tz, "gachaparty", 236096, {
+		parse: (post, zone) => announcementRows(post, zone).map(row => /扩招/.test(row.name) ? {...row, kind: "gacha"} : row)
+	});
+	if (!result.gacha.length && !result.events.length) announcementReport("gachaparty", {code: "announcement-no-absolute-window", url});
+	return result;
+};
 EVENT_FETCHERS["gachaparty"] = Object.assign(EVENT_FETCHERS["gachaparty"] || {}, {
-	default: (url, signal, tz, now) => ns_gachaparty_events(url, signal, tz, now)
+	default: (url, signal, tz, now) => ns_gachaparty_events(url, signal, tz, now),
+	"gachaparty-taptap": GACHA_FETCHERS["gachaparty-taptap"]
 });
 //#endregion

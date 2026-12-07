@@ -592,17 +592,22 @@
 			tz: HLR_TZ,
 			name: "时空中的绘旅人",
 			icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1d/2b/48/1d2b48c5-4cdd-ec4b-80a5-336e3574c6ca/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg",
-			source: "官网新闻",
-			url: HLR_LIST_URL,
-			// 活动侧默认地址仍写官方列表：抓取器**同时抓两类**（官方通稿在前、学院公告在后），
-			// 官方通稿在前 ⇒ 同一窗口两类都报到时保留通稿那条（名字更好）。来源标签如实写全。
-			eventSource: "官网新闻 + 学院公告",
-			eventUrl: HLR_LIST_URL,
+			source: "TapTap 官方",
+			url: "https://www.taptap.cn/app/173797/topic?type=official",
+			altSources: [{label: "TapTap", url: "https://www.taptap.cn/app/173797/topic?type=official", fetcher: "hlr-taptap"}, {label: "官网新闻 + 学院公告", url: HLR_LIST_URL, fetcher: "hlr-website"}],
+			// 默认使用持续更新的官方 TapTap，旧官网保留显式选项。
+			eventSource: "TapTap 官方",
+			eventUrl: "https://www.taptap.cn/app/173797/topic?type=official",
+			eventAltSources: [{label: "TapTap", url: "https://www.taptap.cn/app/173797/topic?type=official", fetcher: "hlr-taptap"}, {label: "官网新闻 + 学院公告", url: HLR_LIST_URL, fetcher: "hlr-website"}],
 		});
 
-		GACHA_FETCHERS["hlr"] = (url, signal, tz) => fetchHlrGacha(url, signal, tz);
+		GACHA_FETCHERS["hlr-taptap"] = (url, signal, tz) => fetchAnnouncementCalendar(url, signal, tz, "hlr", 173797);
+		GACHA_FETCHERS["hlr-website"] = fetchHlrGacha;
+        GACHA_FETCHERS["hlr"] = (url, signal, tz) => url.startsWith("https://www.taptap.cn/") ? GACHA_FETCHERS["hlr-taptap"](url, signal, tz) : fetchHlrGacha(url, signal, tz);
 		EVENT_FETCHERS["hlr"] = {
-			default: (url, signal, tz) => fetchHlrEvents(url, signal, tz)
+			default: (url, signal, tz) => url.startsWith("https://www.taptap.cn/") ? GACHA_FETCHERS["hlr-taptap"](url, signal, tz) : fetchHlrEvents(url, signal, tz),
+            "hlr-website": fetchHlrEvents,
+			"hlr-taptap": GACHA_FETCHERS["hlr-taptap"]
 		};
 
 		// ══════════════════════════════════════════════════════════════════════════════

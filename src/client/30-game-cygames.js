@@ -3258,7 +3258,8 @@ async function ns_gbf_officialEvents(url, signal, tz = ns_gbf_TZ, now = nowMs())
 		ns_gbf_cache = { url: key, at, items };
 	}
 	if (items.length === 0) return null;            // 两期都没有可用窗口 ⇒ 不当"有活动"
-	return ns_bwiki_eventPayload(items, tz, at, 0, "gbf");
+	const current = ns_bwiki_eventPayload(items, tz, at, 0, "gbf");
+	return coreEnv.calendar ? { ...(current || {}), events: calendarItemsOf(items.map(x => ({ ...x, title: x.event })), "gbf", "event", tz, at) } : current;
 }
 // 旧 wiki 活动一览（手动备选源；站已被 WAF 挑战页顶掉，切过去会如实报错）
 async function ns_gbf_events(url, signal, tz = ns_gbf_TZ, now = nowMs()) {

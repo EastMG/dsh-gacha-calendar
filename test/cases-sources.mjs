@@ -334,7 +334,7 @@ export default async function run() {
 		{
 			const calls = install([
 				{ match: /entrypoint\.json$/, body: entryOk },
-				{ match: /zh-Hans\.json$/, body: JSON.stringify({}) },
+				{ match: /zh-Hans\.json$/, body: JSON.stringify({ game: [], activity: [], recommend: [] }) },
 				bwikiPoison
 			]);
 			const r = await grab(() => T.GACHA_FETCHERS["wuwa"](API, undefined, TZ_CN));

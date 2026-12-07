@@ -331,6 +331,7 @@
 		// ⇒ 活动名 `踊らされし芸術～象牙の塔と招かれざる客～`、档期 11-25 19:00 ~ 12-09 10:59（JST）。
 		async function fetchBaJpOfficialEvent(url, signal, tz, now = nowMs()) {
 			const json = await proxyFetchJson(url, "https://bluearchive.jp/");
+			if (!Array.isArray(json?.data?.rows)) throw new Error("ba-jp-news-no-section");
 			const d = parseBaJpNews(json, now, tz);
 			if (!d || !d.event) return null;
 			// P3c：活动数组 / 条目事实直接沿用 `parseBaJpNews` 那一份（主条由下面这串字符串字段重算，
@@ -581,7 +582,8 @@
 			const headers = { "game-alias": "ba" };
 			// 1. 目录树 → 找"当期活动 | 当期卡池"子条目（活动侧与日服卡池侧都要用）
 			const tree = await proxyFetchJson("https://www.gamekee.com/v1/wiki/entry?id=15", ref, headers);
-			const list = tree?.data?.entry_list || [];
+			if (!Array.isArray(tree?.data?.entry_list)) throw gkBaPoolFail("目录结构");
+			const list = tree.data.entry_list;
 			let currentCategory = null;
 			const find = (nodes) => {
 				for (const n of nodes || []) {
@@ -1084,7 +1086,8 @@
 			const ref = "https://bluearchive-cn.com/";
 			const nowYear = new Date(now).getFullYear();
 			const list = await proxyFetchJson(listUrl, ref, H);
-			const rows = list?.data?.rows || [];
+			if (!Array.isArray(list?.data?.rows)) throw new Error("ba-cn-news-no-section");
+			const rows = list.data.rows;
 			const clean = (s) => String(s || "")
 				.replace(/<br\s*\/?>/gi, "\n")
 				.replace(/<[^>]+>/g, "")

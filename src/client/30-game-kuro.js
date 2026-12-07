@@ -262,6 +262,7 @@
 			try { list = await proxyFetchJson(dir + "zh-Hans.json", ref); } catch { list = null; }
 			if (!list || typeof list !== "object") list = await proxyFetchJson(dir + "notice.json", ref);
 			if (!list || typeof list !== "object") throw new Error("wuwa-notice-bad-json");
+			if (![list.game, list.activity, list.recommend].some(Array.isArray)) throw new Error("wuwa-notice-bad-json");
 			// **同一份 JSON 里卡池（tag=7）与活动（tag 3/5 等，见 parseWuwaRecommendEvents）都在** → 顺带把活动字段也返回。
 			// 这是"统一来源注册表"里写明的复用契约：**两侧是同一条 URL** 且卡池载荷带 event 字段时，
 			// refresh 不再为活动侧另抓一次（否则每轮会向同一条 URL 重复发一次请求）。
@@ -292,6 +293,7 @@
 			const dir = contentUrl ? contentUrl.replace(/[^/]*$/, "") : String(entryUrl).replace(/[^/]*$/, "");
 			const list = await proxyFetchJson(dir + "zh-Hans.json", ref);
 			if (!list || typeof list !== "object") throw new Error("wuwa-event-bad-json");
+			if (![list.game, list.activity, list.recommend].some(Array.isArray)) throw new Error("wuwa-event-bad-json");
 			const d = parseWuwaRecommendEvents(list, nowMs(), tz);
 			if (!d) return null;
 			return {

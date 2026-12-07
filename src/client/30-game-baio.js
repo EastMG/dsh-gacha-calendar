@@ -579,6 +579,11 @@
 		}
 
 		async function fetchPengpengTaptapEvents(url, signal, tz = PENGPENG_TZ) {
+			if (coreEnv.calendar) return fetchAnnouncementCalendar(url || PENGPENG_TAPTAP_PAGE_URL, signal, tz, "pengpeng", 746164, {
+				// 官网所链接的官方 B 站账号在正文中确认的常驻术语；只核对名称，
+				// 不沿用旧公告的日期，也不在抓取失败时切换来源。
+				imageTitleHints: [{gameId: "pengpeng", title: "遴选契约", type: "常驻风格轮替UP", source: "https://www.bilibili.com/opus/1222633204725317641"}]
+			});
 			const at = nowMs();
 			const base = String(url == null ? "" : url).trim() || PENGPENG_TAPTAP_PAGE_URL;
 			const rows = [];

@@ -346,12 +346,29 @@ async function ns_kedr_wiki_gachaKedrWiki(url, signal, tz = ns_kedr_wiki_KEDR_TZ
 				tz: "Asia/Shanghai",
 				name: "雪松",
 				icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/b5/8c/b6/b58cb6b2-4be3-0be0-852a-af761afaab06/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",
-				url: "https://wiki.biligame.com/kedrgame/api.php?action=parse&page=Template%3A%E9%A6%96%E9%A1%B5%E6%B8%B8%E6%88%8F%E7%89%88%E6%9C%AC%E5%86%85%E5%AE%B9&prop=wikitext&format=json",
-				source: "Bwiki",
+				url: "https://www.taptap.cn/app/718446/topic?type=official",
+				source: "TapTap 官方",
+                altSources: [{label: "Bwiki", url: "https://wiki.biligame.com/kedrgame/api.php?action=parse&page=Template%3A%E9%A6%96%E9%A1%B5%E6%B8%B8%E6%88%8F%E7%89%88%E6%9C%AC%E5%86%85%E5%AE%B9&prop=wikitext&format=json", fetcher: "kedr-wiki"}],
 				eventUrl: "https://wiki.biligame.com/kedrgame/api.php?action=parse&page=Template%3A%E9%A6%96%E9%A1%B5%E6%B8%B8%E6%88%8F%E7%89%88%E6%9C%AC%E5%86%85%E5%AE%B9&prop=wikitext&format=json",
 				eventSource: "Bwiki",
 		});
 
-		GACHA_FETCHERS["kedr"] = (url, signal, tz) => ns_bwiki_wikitext_gachaKedrTemplate(url, signal, tz);
+		GACHA_FETCHERS["kedr-wiki"] = ns_bwiki_wikitext_gachaKedrTemplate;
+		GACHA_FETCHERS["kedr"] = (url, signal, tz) => /^https:\/\/www\.taptap\.cn\//.test(url) ? GACHA_FETCHERS["kedr-taptap"](url, signal, tz) : ns_bwiki_wikitext_gachaKedrTemplate(url, signal, tz);
 
 		EVENT_FETCHERS["kedr"] = Object.assign(EVENT_FETCHERS["kedr"] || {}, { default: (url, signal, tz) => ns_bwiki_wikitext_eventsKedrTemplate(url, signal, tz) });
+
+// 官方轮播公告提供完整时分；显式备选不会在 Wiki 失败时暗中切源。
+function kedrAnnouncementRows(post, tz) {
+ const lines = post.text.split(/\r?\n/), line = lines.find(x => /本期动员持续时间/.test(x));
+ if (!line) return [];
+ const windows = announcementWindows(line, post.publishTime, tz);
+ const names = lines.map(x => x.trim().match(/^【((?:精英集结|演习)[^】]*)】([^。]+)$/)).filter(Boolean);
+ return names.flatMap(m => windows.map(w => ({name: m[1] + "：" + m[2].trim(), kind: "gacha", ...w, url: post.url})));
+}
+GACHA_FETCHERS["kedr-taptap"] = async (url, signal, tz) => {
+ const out = await fetchAnnouncementCalendar(url, signal, tz, "kedr", 718446, {parse: kedrAnnouncementRows, match: /动员池/, images: false});
+ // 官方重复发布同一期公告时以名称和档期去重，保留最新原文。
+ const seen = new Set(); out.gacha = out.gacha.filter(x => {const key = x.title + "|" + x.startTs + "|" + x.endTs; if (seen.has(key)) return false; seen.add(key); return true;});
+ return out;
+};

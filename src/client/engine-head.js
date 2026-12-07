@@ -6,6 +6,7 @@
 		//              见 92-dsh-env.js / src/index.js；只有闪耀暖暖卡池侧用，2026-11-18）
 		//   storage:   { get(key), set(key, value) }      —— 配置与缓存都走它（键名见 CONFIG_KEYS）
 		//   now:       () => 毫秒时间戳（可注入 → 单测能固定时间）
+		//   calendar:  true ⇒ 日历事实数组保留未来期与兑换阶段（支持的来源），默认保持当期面板语义
 		//   timer:     { setTimeout, clearTimeout }（可选；不传就用宿主全局的）
 		// 硬约束（交接文档 §13.3）：core 内部不得出现 window / document / Node API / 直接 fetch /
 		// 直接 Date.now —— 全部经 15-env.js 的 coreEnv。违反此约束会让 Android/iOS/鸿蒙 无法嵌入。
