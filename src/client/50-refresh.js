@@ -663,6 +663,7 @@
 				? raw.category
 				: (typeof raw[LEGACY_CATEGORY_KEY] === "string" ? raw[LEGACY_CATEGORY_KEY] : "");
 			if (category) out.category = category;
+			if (typeof raw.activityContext === "string" && raw.activityContext.trim()) out.activityContext = raw.activityContext.trim().slice(0, 600);
 			if (Array.isArray(raw.tags)) {
 				const tags = raw.tags.map(dataArrayTextOf).filter(Boolean);
 				if (tags.length) out.tags = tags;
@@ -757,6 +758,7 @@
 					if (kind === "event" && !previous.phase && r.phase) previous.phase = dataArrayEventItemOf(r).phase;
 					if (r.kind === "offer" || announcementIsOffer(r.category)) previous.category = "offer";
 					if (r.group && (!previous.group || (previous.group.kind !== "version" && r.group.kind === "version"))) previous.group = dataArrayEventItemOf(r).group;
+					if (typeof r.activityContext === "string" && r.activityContext) previous.activityContext = announcementMergedContext(previous.activityContext, r.activityContext);
 					continue;
 				}
 				seen.set(key, items.length);

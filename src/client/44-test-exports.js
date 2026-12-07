@@ -16,7 +16,7 @@
 			// 按模块分命名空间：17 个解析器之间有 28 处公开名相同（如 cleanTitle / plain / toTs），
 			// 摊平成一个对象会互相覆盖，所以保持「每个源一个子对象」。
 			parsers: {
-			"announcement-calendar": { announcementOfficial, announcementPosts, announcementDetail, announcementWindows, announcementRows, announcementImageTexts, announcementPendingCovered, fetchAnnouncementCalendar, cznCalendarRows, wxnnCalendarRows, kedrAnnouncementRows, gwdzOfficialRows },
+			"announcement-calendar": { announcementOfficial, announcementPosts, announcementDetail, announcementWindows, announcementRows, announcementImageTexts, announcementPendingCovered, fetchAnnouncementCalendar, calendarItemsOf, cznCalendarRows, wxnnCalendarRows, kedrAnnouncementRows, gwdzOfficialRows },
 			"p5x": {
 				eventsP5x: ns_p5x_eventsP5x,
 				// 2026-11-18：活动条目的挑选优先级（rank → endTs → 原文顺序），供回归直测

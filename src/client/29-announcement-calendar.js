@@ -94,9 +94,42 @@ function announcementIsOffer(title) {
 	return /礼包|直购|特惠|售卖|充值返利|补给上架|^offer$/.test(String(title || ""));
 }
 
+// Preserve only this activity's printed heading and labelled explanation. This
+// is source evidence, not a recommendation; prerequisites and reward lists must
+// not turn a sign-in/shop into a story event just because they mention a story.
+function announcementActivityContext(heading, lines) {
+	const parts = [String(heading || "").trim()];
+	let reading = false;
+	for (const source of (lines || []).flatMap(line => String(line).split(/\r?\n/))) {
+		const line = source.replace(/https?:\/\/\S+/g, "").trim();
+		if (!line) continue;
+		// Some rich-text blocks contain another heading after an image/newline.
+		// Stop context there without changing the source's existing date parser.
+		if (/^「[^」]{1,80}」\s*[^【※：:]{1,40}(?:[:：]?$|【)/.test(line)
+			|| /^.{1,60}(?:常驻内容更新|系统更新|功能更新)[:：]?$/.test(line)) break;
+		if (/^[■●◆►\s]*(?:【(?:活动|玩法)(?:说明|介绍|内容|规则|玩法)】|(?:活动|玩法)(?:说明|介绍|内容|规则|玩法)[:：])/.test(line)) reading = true;
+		else if (/^[■●◆►※*\s]*(?:【[^】]+】|(?:活动|玩法|开启|参与|领取|商店|兑换|奖励|主要|热门|服装|获取)[^:：]{0,10}[:：])/.test(line)
+			|| /^\d+[.、]\s*(?:活动卡池|复刻礼包|礼包|商城|商店)/.test(line) || /^<[^>]+>$/.test(line)) reading = false;
+		if (reading) parts.push(line);
+	}
+	return parts.filter(Boolean).join("\n").slice(0, 600);
+}
+
+// Called only after exact title/start/end identity has matched. Keep each
+// document's heading before its explanation so a full early paragraph cannot
+// crowd out a later poster's explicit activity type under the length limit.
+function announcementMergedContext(left, right) {
+	const split = text => String(text || "").trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+	const a = split(left), b = split(right);
+	const heading = [...new Set([a[0], b[0]].filter(Boolean).flatMap(line => line.split(" / ")))].join(" / ");
+	return [heading, ...new Set([...a.slice(1), ...b.slice(1)])].filter(Boolean).join("\n").slice(0, 600);
+}
+
 function announcementRows(post, tz) {
 	const rows = [], lines = String(post.text || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 	const group = announcementGroup(post);
+	const contexts = new Map();
+	let context = {heading: post.title, lines: []};
 	let name = announcementName(post.title), kind = "event", parent = null, blocked = false, imageType = "";
 	const season = String(post.title).match(/」(上半赛季|下半赛季)/);
 	if (name && season) name += season[1];
@@ -110,6 +143,7 @@ function announcementRows(post, tz) {
 		const imageActivity = line.match(/^[「【\[][^」】\]]+[」】\]](版本活动剧情开启|限时趣味玩法|限时挑战|版本签到|限时活动复刻|全新开幕|联动预热特别活动|特别登录活动|禁闭者专属试炼|材料副本限时掉落提升|限时开启)$/);
 		const namedActivity = quotedName && (imageActivity || /(?:主题活动|限时活动|活动开启|联动追踪|限时契约|限时寻访|限时画廊|限时开放|全新活动)/.test(line) || (/^[❖◆★⭐\s]*[「【\[]/.test(line) && /周期挑战|常驻风格轮替|上新/.test(line))) && !/抽奖|关注|评论/.test(line);
 		if (heading || namedActivity) {
+			context = {heading: line, lines: []};
 			name = heading ? heading[1] : quotedName;
 			imageType = imageActivity ? imageActivity[1] : "";
 			if (imageType === "版本签到") name += " 签到";
@@ -117,6 +151,7 @@ function announcementRows(post, tz) {
 			parent = null;
 			blocked = /更新时间|系统修复|系统更新|更新须知|优化调整|维护补偿/.test(name);
 		}
+		else context.lines.push(line);
 		// 店铺、装束售卖和礼包不是玩法；独立段落同时阻断日期向上一活动泄漏。
 		if (/^(?:[「【\[][^」】\]]+[」】\]])?(?:插画)?商店更新$|^[「【\[][^」】\]]+[」】\]](?:主题礼盒|名片礼盒|头像框礼盒|组合特供|追踪补给)$|^[「【\[][^」】\]]*装束(?:订购|复刻)[」】\]]限时开启$/.test(line)) { name = ""; parent = null; continue; }
 		if (blocked || !name) continue;
@@ -148,9 +183,14 @@ function announcementRows(post, tz) {
 			for (const title of names.length ? names : [name]) {
 				const item = {name: title + (challenge ? " 挑战" : segment ? " " + segment : ""), kind, ...window, url: post.url, ...(group ? {group} : {}), ...(imageType ? {imageType} : {})};
 				rows.push(item);
+				contexts.set(item, context);
 				if (!challenge && !segment) parent = item;
 			}
 		}
+	}
+	if (coreEnv.calendar) for (const item of rows) {
+		const section = contexts.get(item);
+		if (section) item.activityContext = announcementActivityContext(section.heading, section.lines);
 	}
 	return rows;
 }
@@ -289,8 +329,13 @@ async function fetchAnnouncementCalendar(url, signal, tz, id, appId, options = {
 	for (const item of pending) if (!announcementPendingCovered(item, rows, tz)) announcementReport(id, {code: "announcement-end-unconfirmed", url: item.url, title: item.title});
 	// A story poster can repeat the version's existing gameplay window. Retain
 	// that established entry and its redemption phase instead of duplicating it.
-	const kept = rows.filter(row => row.imageType !== "版本活动剧情开启" || !rows.some(other => other !== row && other.kind === row.kind
-		&& other.name === announcementVersionName(row.group) && other.name === announcementVersionName(other.group)
-		&& other.startTs === row.startTs && other.endTs === row.endTs));
+	const kept = rows.filter(row => {
+		if (row.imageType !== "版本活动剧情开启") return true;
+		const existing = rows.find(other => other !== row && other.kind === row.kind
+			&& other.name === announcementVersionName(row.group) && other.name === announcementVersionName(other.group)
+			&& other.startTs === row.startTs && other.endTs === row.endTs);
+		if (existing && existing.name === row.name && typeof row.activityContext === "string" && row.activityContext) existing.activityContext = announcementMergedContext(existing.activityContext, row.activityContext);
+		return !existing;
+	});
 	return announcementPayload(kept, id, tz, nowMs());
 }

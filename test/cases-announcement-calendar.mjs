@@ -55,6 +55,33 @@ export default async function runAnnouncements() {
   check('部分正文失败有明确诊断',diagnostics.some(x=>x.code==='taptap-detail-failed'));
   check('原文来源URL经缓存往返保留',(await engine.getCached()).games.hlr.events.find(x=>x.title==='圣塞西尔公主节上篇复刻')?.url===hlr.url);
   check('版本或公告归属经缓存往返保留',JSON.stringify((await engine.getCached()).games.hlr.events.find(x=>x.title==='圣塞西尔公主节上篇复刻')?.group)===JSON.stringify(record.events.find(x=>x.title==='圣塞西尔公主节上篇复刻')?.group));
+  const context=record.events.find(x=>x.title==='圣塞西尔公主节上篇复刻')?.activityContext;
+  check('TapTap活动玩法说明在时间行之后仍完整附回条目',context?.includes('为活动剧情和玩法内容'));
+  check('TapTap玩法不混入参与条件、后段卡池礼包与另一活动',!!context && !/通关共通线|复刻礼包|售价|服装返场/.test(context));
+  check('活动说明经重新创建引擎的缓存往返保留',(await createEngine({storage:{async get(k){return settings[k];}}}).getCached()).games.hlr.events.find(x=>x.title==='圣塞西尔公主节上篇复刻')?.activityContext===context);
+  try {
+    T.setCoreEnv({calendar:true,now:()=>at});
+    const scoped=P.announcementRows({...post,text:'「未见过的新名字」限时趣味玩法\n活动时间：12月3日05:00至12月24日04:59\n活动条件：完成主线剧情\n活动说明：操纵小车穿越迷宫\n活动奖励：角色故事礼包\n「随后签到」版本签到\n活动时间：12月3日05:00至12月24日04:59\n活动说明：每日登录即可领取奖励'},tz);
+    check('未见过的图片标题保留玩法类别和局部正文',scoped[0]?.activityContext==='「未见过的新名字」限时趣味玩法\n活动说明：操纵小车穿越迷宫');
+    check('相邻签到独立归类且不继承前一活动玩法',scoped[1]?.activityContext==='「随后签到」版本签到\n活动说明：每日登录即可领取奖励');
+    const long=P.announcementRows({...post,text:'「长说明」限时活动\n活动时间：12月3日05:00至12月24日04:59\n活动说明：'+ '玩法内容'.repeat(300)},tz);
+    check('单条说明有600字上限',long[0]?.activityContext?.length===600);
+    const normalized=T.dataArrayProducedItemOf({title:'新活动',activityContext:' '.repeat(3)+'剧情'.repeat(400)},'event');
+    check('外部持久化输入同样受600字限制',normalized.activityContext.length===600 && normalized.activityContext.startsWith('剧情'));
+    const holiday=P.announcementRows(P.announcementDetail(fixture('moment-874709365200784496.html'),'874709365200784496',173797),tz).find(x=>x.name==='缱绻假日·旋影逐心');
+    check('活动说明遇到明确常驻内容更新小节即停止',holiday?.activityContext?.includes('假日计划') && !/常驻内容更新|植物拓印/.test(holiday.activityContext));
+    const window={name:'新主题',startTs:at-1000,endTs:at+86400000};
+    const merged=P.calendarItemsOf([
+      {...window,activityContext:'「新主题」活动\n活动说明：'+ '文字'.repeat(400)},
+      {...window,activityContext:'「新主题」限时趣味玩法\n活动说明：驾驶小车穿越迷宫'},
+      {...window,activityContext:{invalid:true}},
+      {...window,name:'其他主题',activityContext:'其他角色剧情'},
+      {...window,endTs:at+2*86400000,activityContext:'另一日期的签到'},
+    ],'test','event',tz,at);
+    const combined=merged.find(x=>x.title==='新主题' && x.endTs===window.endTs);
+    check('同标题同日期的图片类型保留在首行且不会被长说明挤掉',combined?.activityContext?.split('\n')[0]==='「新主题」活动 / 「新主题」限时趣味玩法' && combined.activityContext.length<=600);
+    check('不同标题或不同日期的上下文严格隔离',merged.length===3 && !/其他角色剧情|另一日期的签到/.test(combined?.activityContext || ''));
+  } finally {T.setCoreEnv({calendar:false,now:()=>Date.now(),transport:null});}
   try {
     for(const verified of [true,false,null]) {
       const notes=[];

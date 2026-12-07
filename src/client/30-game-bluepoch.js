@@ -216,7 +216,8 @@
 				seenEvent.add(key);
 				// `raw` 是**跨多个时间块合并出来的跨度**，源站没有这一串原文 ⇒ 由绝对时刻渲染成
 				// **源站墙钟**（必须传 tz：旧实现按本机时区，UTC 机器上 `eventDatesRaw` 整体偏 8 小时）。
-				events.push({ name: sec.name, category: sec.kind, startTs, endTs, raw: coreEnv.calendar ? play.map(w => w.raw).join("；") : fmtWindow(startTs, endTs, tz), ...(phase ? { phase } : {}) });
+				events.push({ name: sec.name, category: sec.kind, startTs, endTs, raw: coreEnv.calendar ? play.map(w => w.raw).join("；") : fmtWindow(startTs, endTs, tz), ...(phase ? { phase } : {}),
+					...(coreEnv.calendar ? {activityContext: announcementActivityContext(sec.kind, sec.lines)} : {}) });
 			}
 			// 轮换征集在一览里**只有日期行**（「N月N日更新：角色」，不带起止时间）→ 这里只当"角色字典"。
 			// 时间不再用"+14 天"推算：每期轮换都有自己的独立公告（见 r99SoloPools），接口给的就是真实起止。
