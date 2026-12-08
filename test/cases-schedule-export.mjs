@@ -32,7 +32,7 @@ export default z;
 //    桩跑靠在文件尾部补一行 export 把它们暴露给测试；真加 `export function` 再被尾部 export 列表
 //    重复导出，Node 会直接报 `SyntaxError: Duplicate export of 'scheduleExportOf'`。
 const HOST_EXPORTS = [
-	"scheduleExportOf", "scheduleNextRevisionOf", "schedulePath",
+	"scheduleExportOf", "scheduleContentOf", "scheduleNextRevisionOf", "schedulePath",
 	"writeScheduleFile", "readScheduleFile", "scheduleService",
 	"publishSchedule", "loadScheduleFromDisk", "resetScheduleService",
 	"snapshotHandler", "remindDir"
@@ -164,13 +164,51 @@ export default async function run() {
 				JSON.stringify(mod.scheduleNextRevisionOf("A", "B", bad)) === JSON.stringify({ changed: true, revision: 1 })));
 		check("prevContent / nextContent 非字符串 ⇒ 当作空串比较（不抛）",
 			JSON.stringify(mod.scheduleNextRevisionOf(null, "A", 3)) === JSON.stringify({ changed: true, revision: 4 }));
-		check("只有 generatedAt 变、games 不变 ⇒ 不算变化（用真实映射证明）",
+		// 2026-12-09 评审修复：内容串必须排除 updatedAt（它每轮成功刷新都会变）⇒ 事实没变就不算变化。
+		check("updatedAt 前进（okAt 变）而排期事实不变 ⇒ 内容串逐字相同",
 			(() => {
-				const games = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
-				const first = mod.scheduleExportOf(games, { revision: 1, generatedAt: 1000 });
-				const second = mod.scheduleExportOf(games, { revision: 1, generatedAt: 2000 });
-				return JSON.stringify(mod.scheduleNextRevisionOf(JSON.stringify(first.games), JSON.stringify(second.games), 1))
+				const gamesA = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
+				const gamesB = { a: { name: "甲", okAt: 2000, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
+				const first = mod.scheduleExportOf(gamesA, { revision: 1, generatedAt: 1000 });
+				const second = mod.scheduleExportOf(gamesB, { revision: 1, generatedAt: 2000 });
+				return mod.scheduleContentOf(first.games) === mod.scheduleContentOf(second.games);
+			})());
+		check("只有 generatedAt / updatedAt 变、games 事实不变 ⇒ 不算变化（用真实映射证明）",
+			(() => {
+				const gamesA = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
+				const gamesB = { a: { name: "甲", okAt: 2000, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
+				const first = mod.scheduleExportOf(gamesA, { revision: 1, generatedAt: 1000 });
+				const second = mod.scheduleExportOf(gamesB, { revision: 1, generatedAt: 2000 });
+				return JSON.stringify(mod.scheduleNextRevisionOf(
+					mod.scheduleContentOf(first.games), mod.scheduleContentOf(second.games), 1))
 					=== JSON.stringify({ changed: false, revision: 1 });
 			})());
+		check("排期事实变（endTs 2 → 3）⇒ 内容串不同 ⇒ changed=true",
+			(() => {
+				const gamesA = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
+				const gamesB = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 3 }], events: [] } };
+				const first = mod.scheduleExportOf(gamesA, { revision: 1, generatedAt: 1000 });
+				const second = mod.scheduleExportOf(gamesB, { revision: 1, generatedAt: 1000 });
+				const contentA = mod.scheduleContentOf(first.games);
+				const contentB = mod.scheduleContentOf(second.games);
+				return contentA !== contentB
+					&& JSON.stringify(mod.scheduleNextRevisionOf(contentA, contentB, 1))
+						=== JSON.stringify({ changed: true, revision: 2 });
+			})());
+		check("scheduleContentOf 不修改入参", (() => {
+			const games = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
+			const list = mod.scheduleExportOf(games, {}).games;
+			const before = JSON.stringify(list);
+			mod.scheduleContentOf(list);
+			return JSON.stringify(list) === before;
+		})());
+		check("scheduleContentOf 对非数组入参（null / 字符串 / 对象）⇒ 返回 \"[]\"，不抛",
+			[null, "x", {}].every((bad) => mod.scheduleContentOf(bad) === "[]"));
+		check("unchanged 分支的 revision 恒 ≥ 1（prevRevision 非法 ⇒ 归 1）",
+			JSON.stringify(mod.scheduleNextRevisionOf("A", "A", 0)) === JSON.stringify({ changed: false, revision: 1 })
+			&& JSON.stringify(mod.scheduleNextRevisionOf("A", "A", -2)) === JSON.stringify({ changed: false, revision: 1 })
+			&& JSON.stringify(mod.scheduleNextRevisionOf("A", "A", 5)) === JSON.stringify({ changed: false, revision: 5 }));
+		check("nextContent 非字符串 ⇒ 当作空串比较（不抛）",
+			JSON.stringify(mod.scheduleNextRevisionOf("A", null, 3)) === JSON.stringify({ changed: true, revision: 4 }));
 	}
 }

@@ -738,17 +738,32 @@ function scheduleExportOf(games, meta = {}) {
 }
 
 /**
+ * 契约的 games → 用于判断「排期事实有没有变」的内容串。
+ * ⚠️ **必须排除 `updatedAt`**：它是记录级 `okAt` 映射来的，每一轮成功刷新都会变，
+ *    拿它参与比对会让「事实没变」永远判成「变了」（revision 每次 +1、每次写盘、每次唤醒订阅者）。
+ */
+function scheduleContentOf(games) {
+	const list = Array.isArray(games) ? games : [];
+	return JSON.stringify(list.map((g) => {
+		const out = Object.assign({}, g);
+		delete out.updatedAt;
+		return out;
+	}));
+}
+
+/**
  * 上一份内容串 vs 这一份内容串 → 要不要发、revision 取多少（纯函数）。
- * 内容串 = `JSON.stringify(export.games)`（不含 revision / generatedAt，所以「只是重新生成一次」不算变化）。
+ * 内容串由 `scheduleContentOf(games)` 产生（**排除 `updatedAt`**）⇒ 「排期事实没变」不算变化；
+ * `revision` 与 `generatedAt` 本身也不参与比对（重新生成一次 ≠ 事实变了）。
  * 消费者判断「有没有更新」要比较 revision **是否不等于**上次看到的值，而不是比大小：
  * 盘上文件损坏后 revision 会从 1 重新开始。
  */
 function scheduleNextRevisionOf(prevContent, nextContent, prevRevision) {
 	const prev = typeof prevContent === "string" ? prevContent : "";
 	const next = typeof nextContent === "string" ? nextContent : "";
-	const base = Number.isInteger(prevRevision) && prevRevision >= 1 ? prevRevision : 0;
-	if (prev !== "" && prev === next) return { changed: false, revision: base };
-	return { changed: true, revision: base + 1 };
+	const raw = Number.isInteger(prevRevision) && prevRevision >= 1 ? prevRevision : 0;
+	if (prev !== "" && prev === next) return { changed: false, revision: raw === 0 ? 1 : raw };
+	return { changed: true, revision: raw + 1 };
 }
 
 /** 读去重状态：文件不存在 = 首次运行（空）；读坏了 = 当空状态继续（最坏只是同一档再提醒一次，不会漏）。 */
