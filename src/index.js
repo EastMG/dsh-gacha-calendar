@@ -737,6 +737,20 @@ function scheduleExportOf(games, meta = {}) {
 	return out;
 }
 
+/**
+ * 上一份内容串 vs 这一份内容串 → 要不要发、revision 取多少（纯函数）。
+ * 内容串 = `JSON.stringify(export.games)`（不含 revision / generatedAt，所以「只是重新生成一次」不算变化）。
+ * 消费者判断「有没有更新」要比较 revision **是否不等于**上次看到的值，而不是比大小：
+ * 盘上文件损坏后 revision 会从 1 重新开始。
+ */
+function scheduleNextRevisionOf(prevContent, nextContent, prevRevision) {
+	const prev = typeof prevContent === "string" ? prevContent : "";
+	const next = typeof nextContent === "string" ? nextContent : "";
+	const base = Number.isInteger(prevRevision) && prevRevision >= 1 ? prevRevision : 0;
+	if (prev !== "" && prev === next) return { changed: false, revision: base };
+	return { changed: true, revision: base + 1 };
+}
+
 /** 读去重状态：文件不存在 = 首次运行（空）；读坏了 = 当空状态继续（最坏只是同一档再提醒一次，不会漏）。 */
 function readRemindState(file) {
 	let text;

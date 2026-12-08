@@ -149,4 +149,28 @@ export default async function run() {
 			return JSON.stringify(input) === before;
 		})());
 	}
+
+	// ── ② revision：内容没变就不变 ─────────────────────────────────────────────
+	{
+		const { mod } = await loadHostModule("rev");
+		check("内容串相同 ⇒ changed=false 且 revision 不动",
+			JSON.stringify(mod.scheduleNextRevisionOf("A", "A", 5)) === JSON.stringify({ changed: false, revision: 5 }));
+		check("内容串不同 ⇒ changed=true 且 revision+1",
+			JSON.stringify(mod.scheduleNextRevisionOf("A", "B", 5)) === JSON.stringify({ changed: true, revision: 6 }));
+		check("首次发布（prevContent 为空串）⇒ changed=true 且 revision=1",
+			JSON.stringify(mod.scheduleNextRevisionOf("", "A", 0)) === JSON.stringify({ changed: true, revision: 1 }));
+		check("prevRevision 非法（0 / 负数 / 小数 / 字符串 / null）⇒ 从 1 起",
+			[0, -2, 1.5, "9", null, void 0].every((bad) =>
+				JSON.stringify(mod.scheduleNextRevisionOf("A", "B", bad)) === JSON.stringify({ changed: true, revision: 1 })));
+		check("prevContent / nextContent 非字符串 ⇒ 当作空串比较（不抛）",
+			JSON.stringify(mod.scheduleNextRevisionOf(null, "A", 3)) === JSON.stringify({ changed: true, revision: 4 }));
+		check("只有 generatedAt 变、games 不变 ⇒ 不算变化（用真实映射证明）",
+			(() => {
+				const games = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
+				const first = mod.scheduleExportOf(games, { revision: 1, generatedAt: 1000 });
+				const second = mod.scheduleExportOf(games, { revision: 1, generatedAt: 2000 });
+				return JSON.stringify(mod.scheduleNextRevisionOf(JSON.stringify(first.games), JSON.stringify(second.games), 1))
+					=== JSON.stringify({ changed: false, revision: 1 });
+			})());
+	}
 }
