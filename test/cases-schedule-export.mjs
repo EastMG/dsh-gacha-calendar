@@ -213,49 +213,96 @@ export default async function run() {
 	}
 
 	// ── ③ 落盘：原子写 / 上限 / 读回 ───────────────────────────────────────────
+	// ⚠️ LOCALAPPDATA / HOME / XDG_DATA_HOME 全部指向临时目录：remindDir() 是**运行时**
+	//    从 env 解析的（hostStateDirOf），跟桩跑的临时 box 无关 ⇒ 不隔离的话 logRemind
+	//    会把测试的日志写进用户真实的 %LOCALAPPDATA%\dsh-gacha-calendar\remind.log
+	//    （每跑一次门禁就往生产诊断日志里塞一行）。
+	//    三个平台各认一个变量（Windows 认 LOCALAPPDATA、macOS 认 $HOME、Linux 认
+	//    $XDG_DATA_HOME）⇒ 三个一起指到临时目录，哪台机器跑都不碰真实用户目录。
 	{
-		const { box, mod } = await loadHostModule("io");
-		const dir = path.join(box, "state");
-		const file = path.join(dir, "schedule.json");
-		const sample = mod.scheduleExportOf({ a: { name: "甲", okAt: 1, gacha: [], events: [] } }, { revision: 3, generatedAt: 10 });
+		const runDir = mkdtempSync(path.join(os.tmpdir(), "dsh-schedule-run-" + process.pid + "-"));
+		const prevEnv = {
+			LOCALAPPDATA: process.env.LOCALAPPDATA,
+			HOME: process.env.HOME,
+			USERPROFILE: process.env.USERPROFILE,
+			XDG_DATA_HOME: process.env.XDG_DATA_HOME
+		};
+		try {
+			process.env.LOCALAPPDATA = path.join(runDir, "localappdata");
+			process.env.HOME = path.join(runDir, "home");
+			process.env.USERPROFILE = path.join(runDir, "home");
+			process.env.XDG_DATA_HOME = path.join(runDir, "xdg");
+			const { box, mod } = await loadHostModule("io");
+			const dir = path.join(box, "state");
+			const file = path.join(dir, "schedule.json");
+			const sample = mod.scheduleExportOf({ a: { name: "甲", okAt: 1, gacha: [], events: [] } }, { revision: 3, generatedAt: 10 });
+			// 隔离后宿主状态目录（remindDir）落在临时目录里 ⇒ logRemind 的日志也落那儿。
+			const logFile = path.join(mod.remindDir(), "remind.log");
+			const logText = () => (existsSync(logFile) ? readFileSync(logFile, "utf8") : "");
+			const logHits = (needle) => logText().split(needle).length - 1;
 
-		check("schedulePath() = remindDir() 下的 schedule.json",
-			mod.schedulePath() === path.join(mod.remindDir(), "schedule.json"), mod.schedulePath());
-		check("目录不存在时自动创建并写成功", mod.writeScheduleFile(file, JSON.stringify(sample)) === true && existsSync(file));
-		check("写完不留 .tmp 残留", !existsSync(file + ".tmp"));
-		check("读回与写入逐字节一致", JSON.stringify(mod.readScheduleFile(file)) === JSON.stringify(sample));
-		check("覆盖写：第二次写入替换旧内容", (() => {
-			const next = mod.scheduleExportOf({ b: { name: "乙", okAt: 2, gacha: [], events: [] } }, { revision: 4, generatedAt: 20 });
-			mod.writeScheduleFile(file, JSON.stringify(next));
-			return mod.readScheduleFile(file).revision === 4 && mod.readScheduleFile(file).games[0].id === "b";
-		})());
-		check("超限不写盘、旧文件完好、返回 false", (() => {
-			const before = readFileSync(file, "utf8");
-			const huge = "x".repeat(4 * 1024 * 1024 + 1);
-			const ok = mod.writeScheduleFile(file, huge);
-			return ok === false && readFileSync(file, "utf8") === before && !existsSync(file + ".tmp");
-		})());
-		check("正好等于上限（4,194,304 字符）仍可写", (() => {
-			const exact = "y".repeat(4 * 1024 * 1024);
-			return mod.writeScheduleFile(file, exact) === true && readFileSync(file, "utf8").length === exact.length;
-		})());
-		check("非字符串内容 ⇒ 不写、返回 false", mod.writeScheduleFile(file, null) === false && mod.writeScheduleFile(file, 123) === false);
-		check("文件不存在 ⇒ 读回 null（不抛）", mod.readScheduleFile(path.join(dir, "nope.json")) === null);
-		check("内容不是合法 JSON ⇒ 读回 null（不抛）", (() => {
-			const bad = path.join(dir, "bad.json");
-			writeFileSync(bad, "{not json", "utf8");
-			return mod.readScheduleFile(bad) === null;
-		})());
-		check("schemaVersion 不是 1 ⇒ 读回 null", (() => {
-			const bad = path.join(dir, "v2.json");
-			writeFileSync(bad, JSON.stringify({ schemaVersion: 2, games: [] }), "utf8");
-			return mod.readScheduleFile(bad) === null;
-		})());
-		check("games 不是数组 / 顶层是数组 ⇒ 读回 null", (() => {
-			const a = path.join(dir, "a.json"), b = path.join(dir, "b.json");
-			writeFileSync(a, JSON.stringify({ schemaVersion: 1, games: {} }), "utf8");
-			writeFileSync(b, JSON.stringify([1, 2]), "utf8");
-			return mod.readScheduleFile(a) === null && mod.readScheduleFile(b) === null;
-		})());
+			// 隔离本身的守卫：宿主状态目录必须在临时目录里（否则日志又写回真实用户目录）。
+			check("宿主状态目录被隔离到临时目录（不碰真实用户目录）",
+				mod.remindDir().startsWith(runDir), mod.remindDir());
+
+			check("schedulePath() = remindDir() 下的 schedule.json",
+				mod.schedulePath() === path.join(mod.remindDir(), "schedule.json"), mod.schedulePath());
+			check("目录不存在时自动创建并写成功", mod.writeScheduleFile(file, JSON.stringify(sample)) === true && existsSync(file));
+			check("写完不留 .tmp 残留", !existsSync(file + ".tmp"));
+			check("读回内容与写入契约一致", JSON.stringify(mod.readScheduleFile(file)) === JSON.stringify(sample));
+			check("覆盖写：第二次写入替换旧内容", (() => {
+				const next = mod.scheduleExportOf({ b: { name: "乙", okAt: 2, gacha: [], events: [] } }, { revision: 4, generatedAt: 20 });
+				mod.writeScheduleFile(file, JSON.stringify(next));
+				return mod.readScheduleFile(file).revision === 4 && mod.readScheduleFile(file).games[0].id === "b";
+			})());
+			check("超限不写盘、旧文件完好、返回 false", (() => {
+				const before = readFileSync(file, "utf8");
+				const huge = "x".repeat(4 * 1024 * 1024 + 1);
+				const ok = mod.writeScheduleFile(file, huge);
+				return ok === false && readFileSync(file, "utf8") === before && !existsSync(file + ".tmp");
+			})());
+			check("正好等于上限（4,194,304 字符）仍可写", (() => {
+				const exact = "y".repeat(4 * 1024 * 1024);
+				return mod.writeScheduleFile(file, exact) === true && readFileSync(file, "utf8").length === exact.length;
+			})());
+			check("非字符串内容 ⇒ 不写、返回 false", mod.writeScheduleFile(file, null) === false && mod.writeScheduleFile(file, 123) === false);
+			check("文件不存在 ⇒ 读回 null（不抛）", mod.readScheduleFile(path.join(dir, "nope.json")) === null);
+			check("内容不是合法 JSON ⇒ 读回 null（不抛）", (() => {
+				const bad = path.join(dir, "bad.json");
+				writeFileSync(bad, "{not json", "utf8");
+				return mod.readScheduleFile(bad) === null;
+			})());
+			check("解析失败确实记一行日志（落在临时目录的 remind.log，不碰真实用户目录）",
+				logText().includes("不是合法 JSON"), logText().slice(-200));
+			check("schemaVersion 不是 1 ⇒ 读回 null", (() => {
+				const bad = path.join(dir, "v2.json");
+				writeFileSync(bad, JSON.stringify({ schemaVersion: 2, games: [] }), "utf8");
+				return mod.readScheduleFile(bad) === null;
+			})());
+			check("games 不是数组 / 顶层是数组 ⇒ 读回 null", (() => {
+				const a = path.join(dir, "a.json"), b = path.join(dir, "b.json");
+				writeFileSync(a, JSON.stringify({ schemaVersion: 1, games: {} }), "utf8");
+				writeFileSync(b, JSON.stringify([1, 2]), "utf8");
+				return mod.readScheduleFile(a) === null && mod.readScheduleFile(b) === null;
+			})());
+			// 异常路径：writeFileSync 抛错 ⇒ 返回 false、旧文件字节未变、临时日志恰好新增一行写盘失败。
+			// （.tmp 落点是一个**已存在的目录** ⇒ 写它必抛 EISDIR；renameSync 没跑到 ⇒ 目标文件原样不动。）
+			check("写盘抛错 ⇒ 返回 false、旧文件字节未变、临时日志恰好新增一行「排期出口写盘失败」", (() => {
+				const boom = path.join(dir, "boom.json");
+				writeFileSync(boom, "OLD", "utf8");
+				mkdirSync(boom + ".tmp", { recursive: true });
+				const before = logHits("排期出口写盘失败");
+				const ok = mod.writeScheduleFile(boom, "NEW");
+				const after = logHits("排期出口写盘失败");
+				return ok === false
+					&& readFileSync(boom, "utf8") === "OLD"
+					&& after === before + 1;
+			})());
+		} finally {
+			for (const key of Object.keys(prevEnv)) {
+				if (prevEnv[key] === void 0) delete process.env[key];
+				else process.env[key] = prevEnv[key];
+			}
+		}
 	}
 }

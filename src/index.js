@@ -664,7 +664,7 @@ function logRemind(text) {
 
 /** 契约版本：只有破坏性变更才升。 */
 const SCHEDULE_SCHEMA_VERSION = 1;
-/** 写盘上限（字符数，与 SNAPSHOT_MAX_CHARS 同口径）：超限不写盘、保留旧文件、记一行日志。 */
+/** 写盘上限（字符数，与 SNAPSHOT_MAX_CHARS 同口径）：超限不写盘、保留旧文件（日志由调用方记，见 publishSchedule）。 */
 const SCHEDULE_MAX_CHARS = 4 * 1024 * 1024;
 /** 文件出口的文件名（与 host-state.json / remind.log / identity.json 同目录）。 */
 const SCHEDULE_FILE_NAME = "schedule.json";
