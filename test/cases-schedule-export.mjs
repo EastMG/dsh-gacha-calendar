@@ -211,4 +211,51 @@ export default async function run() {
 		check("nextContent 非字符串 ⇒ 当作空串比较（不抛）",
 			JSON.stringify(mod.scheduleNextRevisionOf("A", null, 3)) === JSON.stringify({ changed: true, revision: 4 }));
 	}
+
+	// ── ③ 落盘：原子写 / 上限 / 读回 ───────────────────────────────────────────
+	{
+		const { box, mod } = await loadHostModule("io");
+		const dir = path.join(box, "state");
+		const file = path.join(dir, "schedule.json");
+		const sample = mod.scheduleExportOf({ a: { name: "甲", okAt: 1, gacha: [], events: [] } }, { revision: 3, generatedAt: 10 });
+
+		check("schedulePath() = remindDir() 下的 schedule.json",
+			mod.schedulePath() === path.join(mod.remindDir(), "schedule.json"), mod.schedulePath());
+		check("目录不存在时自动创建并写成功", mod.writeScheduleFile(file, JSON.stringify(sample)) === true && existsSync(file));
+		check("写完不留 .tmp 残留", !existsSync(file + ".tmp"));
+		check("读回与写入逐字节一致", JSON.stringify(mod.readScheduleFile(file)) === JSON.stringify(sample));
+		check("覆盖写：第二次写入替换旧内容", (() => {
+			const next = mod.scheduleExportOf({ b: { name: "乙", okAt: 2, gacha: [], events: [] } }, { revision: 4, generatedAt: 20 });
+			mod.writeScheduleFile(file, JSON.stringify(next));
+			return mod.readScheduleFile(file).revision === 4 && mod.readScheduleFile(file).games[0].id === "b";
+		})());
+		check("超限不写盘、旧文件完好、返回 false", (() => {
+			const before = readFileSync(file, "utf8");
+			const huge = "x".repeat(4 * 1024 * 1024 + 1);
+			const ok = mod.writeScheduleFile(file, huge);
+			return ok === false && readFileSync(file, "utf8") === before && !existsSync(file + ".tmp");
+		})());
+		check("正好等于上限（4,194,304 字符）仍可写", (() => {
+			const exact = "y".repeat(4 * 1024 * 1024);
+			return mod.writeScheduleFile(file, exact) === true && readFileSync(file, "utf8").length === exact.length;
+		})());
+		check("非字符串内容 ⇒ 不写、返回 false", mod.writeScheduleFile(file, null) === false && mod.writeScheduleFile(file, 123) === false);
+		check("文件不存在 ⇒ 读回 null（不抛）", mod.readScheduleFile(path.join(dir, "nope.json")) === null);
+		check("内容不是合法 JSON ⇒ 读回 null（不抛）", (() => {
+			const bad = path.join(dir, "bad.json");
+			writeFileSync(bad, "{not json", "utf8");
+			return mod.readScheduleFile(bad) === null;
+		})());
+		check("schemaVersion 不是 1 ⇒ 读回 null", (() => {
+			const bad = path.join(dir, "v2.json");
+			writeFileSync(bad, JSON.stringify({ schemaVersion: 2, games: [] }), "utf8");
+			return mod.readScheduleFile(bad) === null;
+		})());
+		check("games 不是数组 / 顶层是数组 ⇒ 读回 null", (() => {
+			const a = path.join(dir, "a.json"), b = path.join(dir, "b.json");
+			writeFileSync(a, JSON.stringify({ schemaVersion: 1, games: {} }), "utf8");
+			writeFileSync(b, JSON.stringify([1, 2]), "utf8");
+			return mod.readScheduleFile(a) === null && mod.readScheduleFile(b) === null;
+		})());
+	}
 }
