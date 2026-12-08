@@ -1,0 +1,152 @@
+// test/cases-schedule-export.mjs —— 排期数据输出接口（schedule 出口）
+//
+// 钉住四件事：
+//   ① 映射纯函数：只输出事实字段，显示层派生与数据层内部判据一律不出现；
+//   ② revision：内容没变就不变，变了才 +1；
+//   ③ 落盘：原子写、上限、读回；
+//   ④ 进程内服务对象：getSchedule 深拷贝 / subscribe 取消与隔离 / 卸载清空。
+// 映射与 revision 是纯函数；落盘与服务走「把 src/index.js 拷进临时目录再 import」的桩跑。
+
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import os from "node:os";
+import path from "node:path";
+import { check, section } from "./harness.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, "..");
+
+// 与 cases-remind.mjs 的桩跑同一套：只把 schemastery 换成假实现，remind-core 用真实产物。
+const Z_STUB = `function chain() {
+	const o = {
+		default: () => o, min: () => o, max: () => o, volatile: () => o,
+		object: () => o, array: () => o, string: () => o, boolean: () => o, number: () => o
+	};
+	return o;
+}
+const z = { object: () => chain(), boolean: () => chain(), number: () => chain(), string: () => chain(), array: () => chain() };
+export default z;
+`;
+
+// ⚠️ 宿主侧新增的函数**一律不加 `export` 修饰**（与 notifyIdentityHandler / remindDir 同口径）：
+//    桩跑靠在文件尾部补一行 export 把它们暴露给测试；真加 `export function` 再被尾部 export 列表
+//    重复导出，Node 会直接报 `SyntaxError: Duplicate export of 'scheduleExportOf'`。
+const HOST_EXPORTS = [
+	"scheduleExportOf", "scheduleNextRevisionOf", "schedulePath",
+	"writeScheduleFile", "readScheduleFile", "scheduleService",
+	"publishSchedule", "loadScheduleFromDisk", "resetScheduleService",
+	"snapshotHandler", "remindDir"
+];
+
+/** 把 src/index.js 搬进一个全新临时目录再 import ⇒ 模块级状态（当前契约 / 订阅者 / revision）每个用例独立。 */
+async function loadHostModule(tag) {
+	const box = mkdtempSync(path.join(os.tmpdir(), "dsh-schedule-" + process.pid + "-" + tag + "-"));
+	const modDir = path.join(box, "mod");
+	mkdirSync(modDir, { recursive: true });
+	writeFileSync(path.join(modDir, "z-stub.mjs"), Z_STUB, "utf8");
+	copyFileSync(path.join(REPO, "lib", "remind-core.mjs"), path.join(modDir, "remind-core.mjs"));
+	const srcText = readFileSync(path.join(REPO, "src", "index.js"), "utf8");
+	// 只导出**这份 src/index.js 里确实声明过**的名字：ESM 的 `export { x }` 里 x 若未声明，
+	// 整个模块在链接期就报 `SyntaxError: Export 'x' is not defined` ⇒ 桩跑连模块都加载不了。
+	// HOST_EXPORTS 列的是**整个排期出口**要暴露的名字（后续任务逐个落地），
+	// 这里按源文件里的声明过滤一遍（判据同 build.mjs 的 REMIND_EXPORTS）。
+	const present = HOST_EXPORTS.filter((name) =>
+		new RegExp("(?:async\\s+)?(?:function|const|let|var|class)\\s+" + name + "\\b").test(srcText));
+	writeFileSync(path.join(modDir, "index.mjs"), srcText
+		.replace('import z from "@deepseek-ai/schemastery";', 'import z from "./z-stub.mjs";')
+		+ "\nexport { " + present.join(", ") + " };\n", "utf8");
+	return { box, mod: await import(pathToFileURL(path.join(modDir, "index.mjs")).href) };
+}
+
+// 一条「什么都带」的记录：显示层派生字段、内部判据、事实字段全在里面。
+const RICH_RECORD = {
+	name: "明日方舟",
+	okAt: 1796750000000,
+	banner: "池名", roles: "角色甲、角色乙", bannerDates: "12-01 11:00 ~ 12-15 10:59",
+	bannerDatesRaw: "12-01 11:00 ~ 12-15 10:59", bannerHover: "池名 ⏎ 档期",
+	event: "活动名", eventDates: "12-01 11:00 ~ 12-10 03:59", eventDatesRaw: "原文",
+	eventClaimDates: "12-10 03:59 ~ 12-20 03:59", eventShow: "活动名 兑换截止",
+	eventHover: "活动名   12-01 11:00 ~ 12-10 03:59", eventHoverExtra: "提示行",
+	gacha: [{
+		key: "arknights:gacha:0", title: "池名", show: "池名（显示）",
+		roles: ["角色甲", "角色乙"], startTs: 1796078400000, endTs: 1797286740000,
+		tz: "Asia/Shanghai", raw: "12-01 11:00 ~ 12-15 10:59", source: "primary",
+		category: "限定", tags: ["联动"], preview: true, longTerm: true
+	}],
+	events: [{
+		key: "arknights:event:0", title: "活动名", show: "活动名（显示）",
+		startTs: null, endTs: 1796851140000, tz: "Asia/Shanghai", raw: "版本更新后 ~ 12-10 03:59",
+		source: "hover",
+		phase: { kind: "claim", startTs: 1796851140000, endTs: 1797715140000, show: "活动名 兑换截止" }
+	}]
+};
+
+export default async function run() {
+	section("排期数据输出接口（schedule 出口）");
+
+	// ── ① 映射纯函数 ───────────────────────────────────────────────────────────
+	{
+		const { mod } = await loadHostModule("map");
+		const out = mod.scheduleExportOf({ arknights: RICH_RECORD, genshin: { name: "原神", okAt: 0, gacha: [], events: [] } },
+			{ revision: 7, generatedAt: 1796750123456, generatorVersion: "0.15.2" });
+
+		check("顶层字段齐全且顺序固定：schemaVersion / revision / generatedAt / generator / games",
+			JSON.stringify(Object.keys(out)) === JSON.stringify(["schemaVersion", "revision", "generatedAt", "generator", "games"]),
+			JSON.stringify(Object.keys(out)));
+		check("schemaVersion 恒为 1", out.schemaVersion === 1, String(out.schemaVersion));
+		check("revision / generatedAt 原样透传", out.revision === 7 && out.generatedAt === 1796750123456);
+		check("generator.name 固定、version 有就带", out.generator.name === "dsh-gacha-calendar" && out.generator.version === "0.15.2",
+			JSON.stringify(out.generator));
+		check("games 按 id 升序", JSON.stringify(out.games.map((g) => g.id)) === JSON.stringify(["arknights", "genshin"]),
+			JSON.stringify(out.games.map((g) => g.id)));
+		check("game 字段齐全且顺序固定：id / name / updatedAt / gacha / events",
+			JSON.stringify(Object.keys(out.games[0])) === JSON.stringify(["id", "name", "updatedAt", "gacha", "events"]),
+			JSON.stringify(Object.keys(out.games[0])));
+		check("updatedAt 取记录的 okAt", out.games[0].updatedAt === 1796750000000 && out.games[1].updatedAt === 0);
+
+		const item = out.games[0].gacha[0];
+		check("条目字段齐全且顺序固定：title / roles / startTs / endTs / tz / raw",
+			JSON.stringify(Object.keys(item).slice(0, 6)) === JSON.stringify(["title", "roles", "startTs", "endTs", "tz", "raw"]),
+			JSON.stringify(Object.keys(item)));
+		check("事实字段原样保留：roles / category / tags / preview / longTerm",
+			JSON.stringify(item.roles) === JSON.stringify(["角色甲", "角色乙"]) && item.category === "限定"
+			&& JSON.stringify(item.tags) === JSON.stringify(["联动"]) && item.preview === true && item.longTerm === true,
+			JSON.stringify(item));
+		check("startTs 为 null 时照实写 null（不编造开始时刻）", out.games[0].events[0].startTs === null);
+		check("phase 只带 kind / startTs / endTs（不输出 phase.show）",
+			JSON.stringify(Object.keys(out.games[0].events[0].phase)) === JSON.stringify(["kind", "startTs", "endTs"])
+			&& out.games[0].events[0].phase.kind === "claim",
+			JSON.stringify(out.games[0].events[0].phase));
+
+		const dumped = JSON.stringify(out);
+		check("输出里**一个**显示层 / 内部判据字段都没有",
+			["\"key\"", "\"show\"", "\"source\"", "bannerHover", "eventHover", "eventShow", "eventClaimDates",
+				"bannerDates", "eventDatesRaw", "\"banner\"", "\"event\""].every((k) => !dumped.includes(k)),
+			dumped.slice(0, 300));
+		check("活动侧 roles 恒为空数组", JSON.stringify(out.games[0].events[0].roles) === "[]");
+		check("记录里没有 name ⇒ 回退成 id", mod.scheduleExportOf({ foo: { okAt: 0 } }, {}).games[0].name === "foo");
+		check("generatorVersion 缺失 ⇒ 不写 version 键",
+			!Object.prototype.hasOwnProperty.call(mod.scheduleExportOf({}, {}).generator, "version"));
+		check("revision 非法（0 / 负数 / 小数 / 字符串）⇒ 归一成 1",
+			[0, -3, 1.5, "9", null].every((bad) => mod.scheduleExportOf({}, { revision: bad }).revision === 1));
+		check("generatedAt 非法 ⇒ 0", mod.scheduleExportOf({}, { generatedAt: "x" }).generatedAt === 0);
+		check("输入为 null / 数组 / 字符串 ⇒ games 为空数组，不抛",
+			[null, void 0, [], "x", 3].every((bad) => JSON.stringify(mod.scheduleExportOf(bad, {}).games) === "[]"));
+		check("记录里 gacha / events 缺失或不是数组 ⇒ 空数组，不抛",
+			JSON.stringify(mod.scheduleExportOf({ a: { gacha: "x", events: 3 } }, {}).games[0].gacha) === "[]"
+			&& JSON.stringify(mod.scheduleExportOf({ a: { gacha: "x", events: 3 } }, {}).games[0].events) === "[]");
+		check("数组里的非对象元素被丢弃", mod.scheduleExportOf({ a: { gacha: [null, 3, "x", { title: "T" }] } }, {}).games[0].gacha.length === 1);
+		check("条目 ts 非有限数字 ⇒ null（0 是合法值）",
+			mod.scheduleExportOf({ a: { gacha: [{ startTs: "1", endTs: NaN }, { startTs: 0, endTs: 0 }] } }, {}).games[0].gacha
+				.every((x, i) => (i === 0 ? x.startTs === null && x.endTs === null : x.startTs === 0 && x.endTs === 0)));
+		check("每侧条目保持入参顺序（接口不重排）",
+			JSON.stringify(mod.scheduleExportOf({ a: { gacha: [{ title: "甲" }, { title: "乙" }, { title: "丙" }] } }, {})
+				.games[0].gacha.map((x) => x.title)) === JSON.stringify(["甲", "乙", "丙"]));
+		check("映射不修改入参", (() => {
+			const input = { a: JSON.parse(JSON.stringify(RICH_RECORD)) };
+			const before = JSON.stringify(input);
+			mod.scheduleExportOf(input, {});
+			return JSON.stringify(input) === before;
+		})());
+	}
+}
