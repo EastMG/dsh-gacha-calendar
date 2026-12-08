@@ -305,4 +305,163 @@ export default async function run() {
 			}
 		}
 	}
+
+	// ── ④ 进程内服务对象 ───────────────────────────────────────────────────────
+	// ⚠️ 隔离理由同 ③ 段（Task 3 评审已就同一问题开过一条 Important）：④ 会**真实触发 logRemind**
+	//    （订阅者抛错 / 读坏文件），而 remindDir() 是**运行时**从 env 解析的（hostStateDirOf）
+	//    ⇒ 不隔离就会把测试日志写进用户真实的 %LOCALAPPDATA%\dsh-gacha-calendar\remind.log。
+	//    三个块（svc / boot / boot-empty）整体套一层隔离：四个 env 变量全指向临时目录，finally 还原。
+	{
+		const runDir = mkdtempSync(path.join(os.tmpdir(), "dsh-schedule-svc-" + process.pid + "-"));
+		const prevEnv = {
+			LOCALAPPDATA: process.env.LOCALAPPDATA,
+			HOME: process.env.HOME,
+			USERPROFILE: process.env.USERPROFILE,
+			XDG_DATA_HOME: process.env.XDG_DATA_HOME
+		};
+		// 隔离**前**先记下用户真实目录下的日志（回归断言用：测试日志不许写进去）。
+		const realLogPath = path.join((await loadHostModule("probe")).mod.remindDir(), "remind.log");
+		const realLogText = () => (existsSync(realLogPath) ? readFileSync(realLogPath, "utf8") : "");
+		const realHits = () => realLogText().split("排期出口订阅者抛错").length - 1;
+		const realBad = () => realLogText().split("不是合法 JSON").length - 1;
+		const realHitsBefore = realHits();
+		const realBadBefore = realBad();
+		try {
+			process.env.LOCALAPPDATA = path.join(runDir, "localappdata");
+			process.env.HOME = path.join(runDir, "home");
+			process.env.USERPROFILE = path.join(runDir, "home");
+			process.env.XDG_DATA_HOME = path.join(runDir, "xdg");
+			// 隔离后的宿主状态目录（remindDir 运行时解析 env）—— 下面的日志断言要用它。
+			const tempStateDir = (await loadHostModule("probe-state")).mod.remindDir();
+			const tempLogPath = path.join(tempStateDir, "remind.log");
+
+			{
+				const { box, mod } = await loadHostModule("svc");
+				const file = path.join(box, "state", "schedule.json");
+				const gamesA = { a: { name: "甲", okAt: 1, gacha: [{ title: "池", startTs: 1, endTs: 2, tz: "Asia/Shanghai", raw: "r" }], events: [] } };
+				const gamesB = { a: { name: "甲", okAt: 2, gacha: [{ title: "池", startTs: 1, endTs: 3, tz: "Asia/Shanghai", raw: "r" }], events: [] } };
+				// 排期事实与 gamesB 完全相同（endTs 仍是 3），只有 okAt（→ updatedAt）前进。
+				const gamesB2 = { a: { name: "甲", okAt: 999, gacha: [{ title: "池", startTs: 1, endTs: 3, tz: "Asia/Shanghai", raw: "r" }], events: [] } };
+
+				check("服务对象只有三个成员：schemaVersion / getSchedule / subscribe",
+					JSON.stringify(Object.keys(mod.scheduleService).sort()) === JSON.stringify(["getSchedule", "schemaVersion", "subscribe"]),
+					JSON.stringify(Object.keys(mod.scheduleService)));
+				check("schemaVersion 恒为 1", mod.scheduleService.schemaVersion === 1);
+				check("还没有任何数据 ⇒ getSchedule() 返回 null（不返回空壳）", mod.scheduleService.getSchedule() === null);
+
+				const seen = [];
+				const off1 = mod.scheduleService.subscribe((s) => seen.push(s));
+				mod.scheduleService.subscribe(() => { throw new Error("订阅者故意抛错"); });
+				let threw = null;
+				let first = null;
+				try { first = mod.publishSchedule(gamesA, 1000, file); } catch (e) { threw = e; }
+				check("publishSchedule 不抛（订阅者抛错被隔离）", threw === null, String(threw && threw.message));
+				check("首次发布 ⇒ changed=true、revision=1、wrote=true",
+					JSON.stringify(first) === JSON.stringify({ changed: true, revision: 1, wrote: true }), JSON.stringify(first));
+				check("订阅者收到回调（抛错的那个不影响它）", seen.length === 1 && seen[0].revision === 1, String(seen.length));
+				const second = mod.publishSchedule(gamesB, 2000, file);
+				check("内容再变 ⇒ changed=true、revision=2、wrote=true",
+					JSON.stringify(second) === JSON.stringify({ changed: true, revision: 2, wrote: true }), JSON.stringify(second));
+				check("订阅者收到的是新契约的**深拷贝**（改它不影响内部）", (() => {
+					const got = seen[seen.length - 1];
+					got.games[0].gacha[0].title = "被订阅者改坏";
+					return mod.scheduleService.getSchedule().games[0].gacha[0].title === "池";
+				})());
+				check("getSchedule 返回深拷贝：外部改它不影响内部", (() => {
+					const s = mod.scheduleService.getSchedule();
+					s.games[0].gacha[0].title = "被外部改坏";
+					s.games.length = 0;
+					const again = mod.scheduleService.getSchedule();
+					return again.games.length === 1 && again.games[0].gacha[0].title === "池";
+				})());
+				check("事实没变（只 nowTs 变）⇒ 不通知、revision 不动，但文件仍被重写", (() => {
+					const before = seen.length;
+					const res = mod.publishSchedule(gamesB, 3000, file);
+					return res.changed === false && res.wrote === true && seen.length === before
+						&& mod.scheduleService.getSchedule().revision === 2
+						&& mod.scheduleService.getSchedule().generatedAt === 3000
+						&& mod.readScheduleFile(file).generatedAt === 3000;
+				})());
+				check("updatedAt 前进但排期事实不变 ⇒ changed=false、不通知、revision 不动，文件里 updatedAt 刷新", (() => {
+					const before = seen.length;
+					const res = mod.publishSchedule(gamesB2, 3500, file);
+					const onDisk = mod.readScheduleFile(file);
+					return res.changed === false && res.wrote === true && seen.length === before
+						&& mod.scheduleService.getSchedule().revision === 2
+						&& onDisk.games[0].updatedAt === 999
+						&& mod.scheduleService.getSchedule().games[0].updatedAt === 999;
+				})());
+				check("取消订阅后不再收到回调", (() => {
+					off1();
+					const before = seen.length;
+					mod.publishSchedule(gamesA, 4000, file);
+					return seen.length === before;
+				})());
+				check("subscribe 传非函数 ⇒ 返回可调用的空取消函数，不抛", (() => {
+					const off = mod.scheduleService.subscribe(null);
+					return typeof off === "function" && off() === undefined;
+				})());
+				check("落盘内容与 getSchedule 一致（含 revision / generatedAt）",
+					JSON.stringify(mod.readScheduleFile(file)) === JSON.stringify(mod.scheduleService.getSchedule()));
+				check("resetScheduleService：内存清空、订阅者清空", (() => {
+					mod.resetScheduleService();
+					const seenAfter = [];
+					mod.scheduleService.subscribe((s) => seenAfter.push(s));
+					mod.publishSchedule(gamesA, 5000, file);
+					return seenAfter.length === 1;
+				})());
+				check("卸载后 revision 从盘上恢复再 +1（不回落）", (() => {
+					const onDisk = mod.readScheduleFile(file).revision;
+					const res = mod.publishSchedule(gamesB, 6000, file);
+					return res.revision === onDisk + 1;
+				})());
+			}
+
+			{
+				// 启动读盘：全新模块实例 + 盘上已有文件
+				const { box, mod } = await loadHostModule("boot");
+				const file = path.join(box, "state", "schedule.json");
+				const seed = mod.scheduleExportOf({ z: { name: "丙", okAt: 9, gacha: [], events: [] } }, { revision: 12, generatedAt: 99 });
+				// brief 原文直接 writeFileSync 到 box/state —— 那个目录还不存在（writeFileSync 不自建）⇒ 先建出来。
+				mkdirSync(path.join(box, "state"), { recursive: true });
+				writeFileSync(file, JSON.stringify(seed), "utf8");
+				check("loadScheduleFromDisk 读回盘上契约", mod.loadScheduleFromDisk(file) === true
+					&& JSON.stringify(mod.scheduleService.getSchedule()) === JSON.stringify(seed));
+				check("读盘后再发布 ⇒ revision = 盘上 revision + 1",
+					mod.publishSchedule({ y: { name: "丁", okAt: 1, gacha: [], events: [] } }, 100, file).revision === 13);
+				check("盘上内容损坏 ⇒ loadScheduleFromDisk 返回 false 且不抛", (() => {
+					const bad = path.join(box, "state", "bad.json");
+					writeFileSync(bad, "{oops", "utf8");
+					return mod.loadScheduleFromDisk(bad) === false;
+				})());
+			}
+
+			{
+				// 全新模块实例 + 盘上什么都没有：getSchedule 必须是 null（不是空壳）
+				const { box, mod } = await loadHostModule("boot-empty");
+				check("盘上没有文件 ⇒ loadScheduleFromDisk 返回 false 且 getSchedule() 为 null",
+					mod.loadScheduleFromDisk(path.join(box, "state", "none.json")) === false
+					&& mod.scheduleService.getSchedule() === null);
+			}
+
+			// 回归断言（新增）：④ 触发的两条日志必须落在**临时目录**的 remind.log 里，
+			// 而不是用户真实目录 —— 与 ③ 段同款守卫。
+			const tempLogText = existsSync(tempLogPath) ? readFileSync(tempLogPath, "utf8") : "";
+			check("④ 的宿主状态目录被隔离到临时目录（不碰真实用户目录）",
+				tempStateDir.startsWith(runDir), tempStateDir);
+			check("订阅者抛错那条日志落在临时目录的 remind.log 里（不是用户真实目录）",
+				tempLogText.includes("排期出口订阅者抛错"), tempLogText.slice(-200));
+			check("读坏文件那条日志落在临时目录的 remind.log 里（不是用户真实目录）",
+				tempLogText.includes("不是合法 JSON"), tempLogText.slice(-200));
+		} finally {
+			for (const key of Object.keys(prevEnv)) {
+				if (prevEnv[key] === void 0) delete process.env[key];
+				else process.env[key] = prevEnv[key];
+			}
+		}
+		// 隔离生效的另一半证据：用户真实目录里的日志没多出这两条测试线索。
+		check("④ 没有往用户真实目录的 remind.log 写任何测试日志",
+			realHits() === realHitsBefore && realBad() === realBadBefore, realLogText().slice(-200));
+	}
+
 }
