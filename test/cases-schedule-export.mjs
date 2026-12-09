@@ -2,7 +2,7 @@
 //
 // 钉住四件事：
 //   ① 映射纯函数：只输出事实字段，显示层派生与数据层内部判据一律不出现；
-//   ② revision：内容没变就不变，变了才 +1；
+//   ② revision：排期事实最后一次变化的毫秒时间戳（事实没变就不变，变了就取那一刻的 nowTs）；
 //   ③ 落盘：原子写、上限、读回；
 //   ④ 进程内服务对象：getSchedule 深拷贝 / subscribe 取消与隔离 / 卸载清空。
 // 映射与 revision 是纯函数；落盘与服务走「把 src/index.js 拷进临时目录再 import」的桩跑。
@@ -88,13 +88,13 @@ export default async function run() {
 	{
 		const { mod } = await loadHostModule("map");
 		const out = mod.scheduleExportOf({ arknights: RICH_RECORD, genshin: { name: "原神", okAt: 0, gacha: [], events: [] } },
-			{ revision: 7, generatedAt: 1796750123456, generatorVersion: "0.15.2" });
+			{ revision: 1796750000000, generatedAt: 1796750123456, generatorVersion: "0.15.2" });
 
 		check("顶层字段齐全且顺序固定：schemaVersion / revision / generatedAt / generator / games",
 			JSON.stringify(Object.keys(out)) === JSON.stringify(["schemaVersion", "revision", "generatedAt", "generator", "games"]),
 			JSON.stringify(Object.keys(out)));
 		check("schemaVersion 恒为 1", out.schemaVersion === 1, String(out.schemaVersion));
-		check("revision / generatedAt 原样透传", out.revision === 7 && out.generatedAt === 1796750123456);
+		check("revision / generatedAt 原样透传", out.revision === 1796750000000 && out.generatedAt === 1796750123456);
 		check("generator.name 固定、version 有就带", out.generator.name === "dsh-gacha-calendar" && out.generator.version === "0.15.2",
 			JSON.stringify(out.generator));
 		check("games 按 id 升序", JSON.stringify(out.games.map((g) => g.id)) === JSON.stringify(["arknights", "genshin"]),
@@ -150,50 +150,62 @@ export default async function run() {
 		})());
 	}
 
-	// ── ② revision：内容没变就不变 ─────────────────────────────────────────────
+	// ── ② revision：排期事实最后一次变化的毫秒时间戳 ────────────────────────────
+	// revision = **事实最后一次变化的那一刻**（毫秒时间戳），不是递增计数：
+	// 事实没变 ⇒ 沿用上一版；事实变了 ⇒ 取传入的 nowTs。
 	{
 		const { mod } = await loadHostModule("rev");
-		check("内容串相同 ⇒ changed=false 且 revision 不动",
-			JSON.stringify(mod.scheduleNextRevisionOf("A", "A", 5)) === JSON.stringify({ changed: false, revision: 5 }));
-		check("内容串不同 ⇒ changed=true 且 revision+1",
-			JSON.stringify(mod.scheduleNextRevisionOf("A", "B", 5)) === JSON.stringify({ changed: true, revision: 6 }));
-		check("首次发布（prevContent 为空串）⇒ changed=true 且 revision=1",
-			JSON.stringify(mod.scheduleNextRevisionOf("", "A", 0)) === JSON.stringify({ changed: true, revision: 1 }));
-		check("prevRevision 非法（0 / 负数 / 小数 / 字符串 / null）⇒ 从 1 起",
-			[0, -2, 1.5, "9", null, void 0].every((bad) =>
-				JSON.stringify(mod.scheduleNextRevisionOf("A", "B", bad)) === JSON.stringify({ changed: true, revision: 1 })));
+		const T0 = 1700000000000;   // 事实变化的那一刻
+		const T1 = 1700000009999;   // 之后某一刻（这一轮内容没变 / 变了）
+		check("内容串相同 ⇒ changed=false 且 revision 不动（沿用上一版）",
+			JSON.stringify(mod.scheduleNextRevisionOf("A", "A", T0, T1)) === JSON.stringify({ changed: false, revision: T0 }));
+		check("内容串不同 ⇒ changed=true 且 revision = nowTs（事实变化的那一刻）",
+			JSON.stringify(mod.scheduleNextRevisionOf("A", "B", T0, T1)) === JSON.stringify({ changed: true, revision: T1 }));
+		check("首次发布（prevContent 为空串）⇒ changed=true 且 revision = nowTs",
+			JSON.stringify(mod.scheduleNextRevisionOf("", "A", 0, T1)) === JSON.stringify({ changed: true, revision: T1 }));
 		check("prevContent / nextContent 非字符串 ⇒ 当作空串比较（不抛）",
-			JSON.stringify(mod.scheduleNextRevisionOf(null, "A", 3)) === JSON.stringify({ changed: true, revision: 4 }));
+			JSON.stringify(mod.scheduleNextRevisionOf(null, "A", T0, T1)) === JSON.stringify({ changed: true, revision: T1 }));
+		check("prevRevision 非法（0 / 负数 / NaN / Infinity / 字符串 / null）⇒ 当 0 ⇒ 没有可用的上一版",
+			[0, -2, NaN, Infinity, -Infinity, "9", null, void 0].every((bad) =>
+				JSON.stringify(mod.scheduleNextRevisionOf("A", "B", bad, T1)) === JSON.stringify({ changed: true, revision: T1 })));
+		check("事实没变但内存里没有可用的上一版 revision ⇒ 视作变化、revision = nowTs（无法证明连续性）",
+			[0, -2, NaN, Infinity, -Infinity, "9", null, void 0].every((bad) =>
+				JSON.stringify(mod.scheduleNextRevisionOf("A", "A", bad, T1)) === JSON.stringify({ changed: true, revision: T1 })));
+		check("prevRevision 是有限小数（1.5）⇒ 仍算可用的上一版（沿用它）",
+			JSON.stringify(mod.scheduleNextRevisionOf("A", "A", 1.5, T1)) === JSON.stringify({ changed: false, revision: 1.5 }));
+		check("nowTs 非法（字符串 / null / NaN / undefined）⇒ 当 0",
+			["9", null, void 0, NaN].every((bad) =>
+				JSON.stringify(mod.scheduleNextRevisionOf("A", "B", T0, bad)) === JSON.stringify({ changed: true, revision: 0 })));
 		// 2026-12-09 评审修复：内容串必须排除 updatedAt（它每轮成功刷新都会变）⇒ 事实没变就不算变化。
 		check("updatedAt 前进（okAt 变）而排期事实不变 ⇒ 内容串逐字相同",
 			(() => {
 				const gamesA = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
 				const gamesB = { a: { name: "甲", okAt: 2000, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
-				const first = mod.scheduleExportOf(gamesA, { revision: 1, generatedAt: 1000 });
-				const second = mod.scheduleExportOf(gamesB, { revision: 1, generatedAt: 2000 });
+				const first = mod.scheduleExportOf(gamesA, { revision: T0, generatedAt: T0 });
+				const second = mod.scheduleExportOf(gamesB, { revision: T0, generatedAt: T1 });
 				return mod.scheduleContentOf(first.games) === mod.scheduleContentOf(second.games);
 			})());
 		check("只有 generatedAt / updatedAt 变、games 事实不变 ⇒ 不算变化（用真实映射证明）",
 			(() => {
 				const gamesA = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
 				const gamesB = { a: { name: "甲", okAt: 2000, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
-				const first = mod.scheduleExportOf(gamesA, { revision: 1, generatedAt: 1000 });
-				const second = mod.scheduleExportOf(gamesB, { revision: 1, generatedAt: 2000 });
+				const first = mod.scheduleExportOf(gamesA, { revision: T0, generatedAt: T0 });
+				const second = mod.scheduleExportOf(gamesB, { revision: T0, generatedAt: T1 });
 				return JSON.stringify(mod.scheduleNextRevisionOf(
-					mod.scheduleContentOf(first.games), mod.scheduleContentOf(second.games), 1))
-					=== JSON.stringify({ changed: false, revision: 1 });
+					mod.scheduleContentOf(first.games), mod.scheduleContentOf(second.games), T0, T1))
+					=== JSON.stringify({ changed: false, revision: T0 });
 			})());
-		check("排期事实变（endTs 2 → 3）⇒ 内容串不同 ⇒ changed=true",
+		check("排期事实变（endTs 2 → 3）⇒ 内容串不同 ⇒ changed=true、revision = nowTs",
 			(() => {
 				const gamesA = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
 				const gamesB = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 3 }], events: [] } };
-				const first = mod.scheduleExportOf(gamesA, { revision: 1, generatedAt: 1000 });
-				const second = mod.scheduleExportOf(gamesB, { revision: 1, generatedAt: 1000 });
+				const first = mod.scheduleExportOf(gamesA, { revision: T0, generatedAt: T0 });
+				const second = mod.scheduleExportOf(gamesB, { revision: T0, generatedAt: T0 });
 				const contentA = mod.scheduleContentOf(first.games);
 				const contentB = mod.scheduleContentOf(second.games);
 				return contentA !== contentB
-					&& JSON.stringify(mod.scheduleNextRevisionOf(contentA, contentB, 1))
-						=== JSON.stringify({ changed: true, revision: 2 });
+					&& JSON.stringify(mod.scheduleNextRevisionOf(contentA, contentB, T0, T1))
+						=== JSON.stringify({ changed: true, revision: T1 });
 			})());
 		check("scheduleContentOf 不修改入参", (() => {
 			const games = { a: { name: "甲", okAt: 1, gacha: [{ title: "T", startTs: 1, endTs: 2 }], events: [] } };
@@ -204,12 +216,11 @@ export default async function run() {
 		})());
 		check("scheduleContentOf 对非数组入参（null / 字符串 / 对象）⇒ 返回 \"[]\"，不抛",
 			[null, "x", {}].every((bad) => mod.scheduleContentOf(bad) === "[]"));
-		check("unchanged 分支的 revision 恒 ≥ 1（prevRevision 非法 ⇒ 归 1）",
-			JSON.stringify(mod.scheduleNextRevisionOf("A", "A", 0)) === JSON.stringify({ changed: false, revision: 1 })
-			&& JSON.stringify(mod.scheduleNextRevisionOf("A", "A", -2)) === JSON.stringify({ changed: false, revision: 1 })
-			&& JSON.stringify(mod.scheduleNextRevisionOf("A", "A", 5)) === JSON.stringify({ changed: false, revision: 5 }));
+		check("unchanged 分支要求有可用的上一版 revision；没有 ⇒ 走 changed 分支（revision = nowTs）",
+			JSON.stringify(mod.scheduleNextRevisionOf("A", "A", T0, T1)) === JSON.stringify({ changed: false, revision: T0 })
+			&& JSON.stringify(mod.scheduleNextRevisionOf("A", "A", 0, T1)) === JSON.stringify({ changed: true, revision: T1 }));
 		check("nextContent 非字符串 ⇒ 当作空串比较（不抛）",
-			JSON.stringify(mod.scheduleNextRevisionOf("A", null, 3)) === JSON.stringify({ changed: true, revision: 4 }));
+			JSON.stringify(mod.scheduleNextRevisionOf("A", null, T0, T1)) === JSON.stringify({ changed: true, revision: T1 }));
 	}
 
 	// ── ③ 落盘：原子写 / 上限 / 读回 ───────────────────────────────────────────
@@ -356,12 +367,12 @@ export default async function run() {
 				let first = null;
 				try { first = mod.publishSchedule(gamesA, 1000, file); } catch (e) { threw = e; }
 				check("publishSchedule 不抛（订阅者抛错被隔离）", threw === null, String(threw && threw.message));
-				check("首次发布 ⇒ changed=true、revision=1、wrote=true",
-					JSON.stringify(first) === JSON.stringify({ changed: true, revision: 1, wrote: true }), JSON.stringify(first));
-				check("订阅者收到回调（抛错的那个不影响它）", seen.length === 1 && seen[0].revision === 1, String(seen.length));
+				check("首次发布 ⇒ changed=true、revision=nowTs(1000)、wrote=true",
+					JSON.stringify(first) === JSON.stringify({ changed: true, revision: 1000, wrote: true }), JSON.stringify(first));
+				check("订阅者收到回调（抛错的那个不影响它）", seen.length === 1 && seen[0].revision === 1000, String(seen.length));
 				const second = mod.publishSchedule(gamesB, 2000, file);
-				check("内容再变 ⇒ changed=true、revision=2、wrote=true",
-					JSON.stringify(second) === JSON.stringify({ changed: true, revision: 2, wrote: true }), JSON.stringify(second));
+				check("内容再变 ⇒ changed=true、revision=nowTs(2000)、wrote=true",
+					JSON.stringify(second) === JSON.stringify({ changed: true, revision: 2000, wrote: true }), JSON.stringify(second));
 				check("订阅者收到的是新契约的**深拷贝**（改它不影响内部）", (() => {
 					const got = seen[seen.length - 1];
 					got.games[0].gacha[0].title = "被订阅者改坏";
@@ -374,20 +385,20 @@ export default async function run() {
 					const again = mod.scheduleService.getSchedule();
 					return again.games.length === 1 && again.games[0].gacha[0].title === "池";
 				})());
-				check("事实没变（只 nowTs 变）⇒ 不通知、revision 不动，但文件仍被重写", (() => {
+				check("事实没变（只 nowTs 变）⇒ 不通知、revision 不动（仍是上次事实变化的那一刻 2000），但文件仍被重写", (() => {
 					const before = seen.length;
 					const res = mod.publishSchedule(gamesB, 3000, file);
 					return res.changed === false && res.wrote === true && seen.length === before
-						&& mod.scheduleService.getSchedule().revision === 2
+						&& mod.scheduleService.getSchedule().revision === 2000
 						&& mod.scheduleService.getSchedule().generatedAt === 3000
 						&& mod.readScheduleFile(file).generatedAt === 3000;
 				})());
-				check("updatedAt 前进但排期事实不变 ⇒ changed=false、不通知、revision 不动，文件里 updatedAt 刷新", (() => {
+				check("updatedAt 前进但排期事实不变 ⇒ changed=false、不通知、revision 不动（仍是 2000），文件里 updatedAt 刷新", (() => {
 					const before = seen.length;
 					const res = mod.publishSchedule(gamesB2, 3500, file);
 					const onDisk = mod.readScheduleFile(file);
 					return res.changed === false && res.wrote === true && seen.length === before
-						&& mod.scheduleService.getSchedule().revision === 2
+						&& mod.scheduleService.getSchedule().revision === 2000
 						&& onDisk.games[0].updatedAt === 999
 						&& mod.scheduleService.getSchedule().games[0].updatedAt === 999;
 				})());
@@ -410,10 +421,15 @@ export default async function run() {
 					mod.publishSchedule(gamesA, 5000, file);
 					return seenAfter.length === 1;
 				})());
-				check("卸载后 revision 从盘上恢复再 +1（不回落）", (() => {
+				// 2026-12-09 评审修复：原来这条「从盘上恢复再 +1」是**恒真**的（它从不调 loadScheduleFromDisk，
+				// 只是拿内存值和上一步刚写的文件比）⇒ 换成有判别力的：revision 是**毫秒时间戳**，
+				// reset 后再发布必须**等于传入的 nowTs**（若还按内存计数走，这里会是 1 而不是 6000）。
+				check("reset 后再发布 ⇒ revision = 传入的 nowTs（来自时间戳，不是内存计数），且不小于盘上旧 revision", (() => {
 					const onDisk = mod.readScheduleFile(file).revision;
+					mod.resetScheduleService();
 					const res = mod.publishSchedule(gamesB, 6000, file);
-					return res.revision === onDisk + 1;
+					return res.revision === 6000 && res.revision >= onDisk
+						&& mod.readScheduleFile(file).revision === 6000;
 				})());
 			}
 
@@ -421,14 +437,14 @@ export default async function run() {
 				// 启动读盘：全新模块实例 + 盘上已有文件
 				const { box, mod } = await loadHostModule("boot");
 				const file = path.join(box, "state", "schedule.json");
-				const seed = mod.scheduleExportOf({ z: { name: "丙", okAt: 9, gacha: [], events: [] } }, { revision: 12, generatedAt: 99 });
+				const seed = mod.scheduleExportOf({ z: { name: "丙", okAt: 9, gacha: [], events: [] } }, { revision: 1700000000000, generatedAt: 1700000000000 });
 				// brief 原文直接 writeFileSync 到 box/state —— 那个目录还不存在（writeFileSync 不自建）⇒ 先建出来。
 				mkdirSync(path.join(box, "state"), { recursive: true });
 				writeFileSync(file, JSON.stringify(seed), "utf8");
 				check("loadScheduleFromDisk 读回盘上契约", mod.loadScheduleFromDisk(file) === true
 					&& JSON.stringify(mod.scheduleService.getSchedule()) === JSON.stringify(seed));
-				check("读盘后再发布 ⇒ revision = 盘上 revision + 1",
-					mod.publishSchedule({ y: { name: "丁", okAt: 1, gacha: [], events: [] } }, 100, file).revision === 13);
+				check("读盘后再发布 ⇒ revision = 传入的 nowTs（不是盘上 + 1）",
+					mod.publishSchedule({ y: { name: "丁", okAt: 1, gacha: [], events: [] } }, 1700000009999, file).revision === 1700000009999);
 				check("盘上内容损坏 ⇒ loadScheduleFromDisk 返回 false 且不抛", (() => {
 					const bad = path.join(box, "state", "bad.json");
 					writeFileSync(bad, "{oops", "utf8");
@@ -442,6 +458,25 @@ export default async function run() {
 				check("盘上没有文件 ⇒ loadScheduleFromDisk 返回 false 且 getSchedule() 为 null",
 					mod.loadScheduleFromDisk(path.join(box, "state", "none.json")) === false
 					&& mod.scheduleService.getSchedule() === null);
+			}
+			{
+				// 上一版 revision 的判据是「有限数且 > 0」（**不是**「整数且 ≥ 1」）⇒ 盘上写一个**小数**
+				// revision，读回后它仍算「可用的上一版」⇒ 再发布**同样事实**时 changed=false、revision 沿用它。
+				// （若判据仍是「整数且 ≥ 1」，这里会是 changed=true、revision = nowTs。）
+				const { box, mod } = await loadHostModule("boot-frac");
+				const file = path.join(box, "state", "frac.json");
+				mkdirSync(path.join(box, "state"), { recursive: true });
+				writeFileSync(file, JSON.stringify({
+					schemaVersion: 1, revision: 1.5, generatedAt: 5,
+					generator: { name: "dsh-gacha-calendar" },
+					games: [{ id: "z", name: "丙", updatedAt: 9, gacha: [], events: [] }]
+				}), "utf8");
+				check("loadScheduleFromDisk：上一版 revision 判据是「有限数且 > 0」（小数也算可用）",
+					mod.loadScheduleFromDisk(file) === true);
+				check("读回小数 revision 后再发布同样事实 ⇒ changed=false、revision 沿用 1.5（不是内存计数）", (() => {
+					const res = mod.publishSchedule({ z: { name: "丙", okAt: 9, gacha: [], events: [] } }, 1700000009999, file);
+					return res.changed === false && res.revision === 1.5;
+				})());
 			}
 
 			// 回归断言（新增）：④ 触发的两条日志必须落在**临时目录**的 remind.log 里，
