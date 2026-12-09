@@ -576,6 +576,62 @@ export default async function run() {
 				&& mod.remindDir().startsWith(runDir)
 				&& (existsSync(realFile) ? readFileSync(realFile, "utf8") : null) === realBefore,
 				mod.remindDir() + " ← " + realDir);
+
+			// ── 运行时断言：apply() 真的调了 provide（静态正则看不见 if 守卫内部）────────────
+			// 假 ctx：effect **只记录不执行**（⇒ 提醒定时器不会起来、门禁不会被挂住）、
+			// inject 是空操作（⇒ 迁移与路由注册都不走）、provide 把调用记下来。
+			{
+				const { mod: applyMod } = await loadHostModule("wire-apply");
+				// ⚠️ identity.json：apply() 里会 void warmIdentityState(...)。隔离后的临时目录里没有
+				//    identity.json ⇒ 它会排一次后台 PowerShell 探测，而那次写回发生在**隔离还原之后**
+				//    ⇒ 会写进用户真实目录。先在临时目录放一份**新鲜**的缓存（enabled=false、
+				//    checkedAt=现在、aumid 取源码里的常量），让它判「缓存新鲜」⇒ 不排探测、不写任何文件。
+				const aumid = (hostSrc.match(/const NOTIFY_AUMID = "([^"]+)"/) || [])[1] || "";
+				const stateDir = applyMod.remindDir();
+				mkdirSync(stateDir, { recursive: true });
+				writeFileSync(path.join(stateDir, "identity.json"), JSON.stringify({
+					enabled: false,
+					aumid,
+					shortcutPath: "",
+					name: "二游日历",
+					checkedAt: Date.now()
+				}), "utf8");
+				const provideCalls = [];
+				const ctxOf = (withProvide) => ({
+					fiber: { config: {} },
+					effect: () => () => {},
+					inject: () => {},
+					...(withProvide ? { provide: (name, value) => { provideCalls.push([name, value]); } } : {})
+				});
+				let applyThrew = null;
+				try { applyMod.apply(ctxOf(true), {}); } catch (err) { applyThrew = err; }
+				check("运行时：apply() 不抛", applyThrew === null, String(applyThrew && applyThrew.message));
+				check("运行时：apply() 恰好 provide 一次，服务名是 gachaCalendarSchedule",
+					provideCalls.length === 1 && provideCalls[0][0] === "gachaCalendarSchedule",
+					JSON.stringify(provideCalls.map((c) => c[0])));
+				check("运行时：provide 的值就是契约服务对象（有 getSchedule / subscribe）",
+					provideCalls.length === 1 && provideCalls[0][1] !== null && typeof provideCalls[0][1] === "object"
+					&& typeof provideCalls[0][1].getSchedule === "function" && typeof provideCalls[0][1].subscribe === "function",
+					JSON.stringify(Object.keys((provideCalls[0] && provideCalls[0][1]) || {})));
+				// 守卫形态在生效：ctx **没有** provide 时 apply() 也不抛（跳过挂载，而不是让插件加载失败）。
+				// （守卫若被去掉或反转，上面三条会红：没有 provide ⇒ TypeError；守卫反转 ⇒ 压根不 provide。）
+				let applyThrew2 = null;
+				try { applyMod.apply(ctxOf(false), {}); } catch (err) { applyThrew2 = err; }
+				check("运行时：守卫形态在生效（ctx 没有 provide 时 apply() 也不抛）",
+					applyThrew2 === null, String(applyThrew2 && applyThrew2.message));
+			}
+
+			// ── 204 分支（还没发布过快照）：全新模块实例，**任何 POST 之前**先 GET ────────────
+			// （⑤ 段里 POST 在前 ⇒ 之后的 GET/HEAD 永远走 200 分支；204 只有全新实例才走得到。）
+			{
+				const { mod: emptyMod } = await loadHostModule("wire-empty");
+				const emptyGet = resOf();
+				await emptyMod.snapshotHandler(reqOf("GET"), emptyGet.res);
+				check("204 分支：还没发布过快照 ⇒ GET 204、响应体为空、带 Deprecation 头",
+					emptyGet.out.status === 204 && emptyGet.out.body === ""
+					&& String(emptyGet.out.headers["Deprecation"] || emptyGet.out.headers["deprecation"] || "") === "true",
+					JSON.stringify(emptyGet.out));
+			}
 		} finally {
 			for (const key of Object.keys(prevEnv)) {
 				if (prevEnv[key] === void 0) delete process.env[key];
