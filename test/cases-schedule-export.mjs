@@ -58,6 +58,18 @@ async function loadHostModule(tag) {
 	return { box, mod: await import(pathToFileURL(path.join(modDir, "index.mjs")).href) };
 }
 
+// 每种**禁出字段**（设计文档 §3.4）在**条目**上也放一份值：
+// 真实数据里它们多在记录级，但断言要能证明「条目映射一旦把它们吐出来，必红」
+// ⇒ 条目上必须真的有值可吐（否则映射吐了也看不出来 ⇒ 断言恒绿 ⇒ 漏网；
+//   2026-12-09 评审实测：条目映射加 eventDates 输出，旧断言仍全绿）。
+const FORBIDDEN_ON_ITEM = {
+	banner: "池名", event: "活动名",
+	bannerHover: "池名 ⏎ 档期", eventHover: "活动名  档期", eventHoverExtra: "提示行",
+	eventShow: "活动名 兑换截止", eventClaimDates: "12-10 03:59 ~ 12-20 03:59",
+	bannerDates: "12-01 11:00 ~ 12-15 10:59", bannerDatesRaw: "12-01 11:00 ~ 12-15 10:59",
+	eventDates: "12-01 11:00 ~ 12-10 03:59", eventDatesRaw: "原文"
+};
+
 // 一条「什么都带」的记录：显示层派生字段、内部判据、事实字段全在里面。
 const RICH_RECORD = {
 	name: "明日方舟",
@@ -71,15 +83,42 @@ const RICH_RECORD = {
 		key: "arknights:gacha:0", title: "池名", show: "池名（显示）",
 		roles: ["角色甲", "角色乙"], startTs: 1796078400000, endTs: 1797286740000,
 		tz: "Asia/Shanghai", raw: "12-01 11:00 ~ 12-15 10:59", source: "primary",
-		category: "限定", tags: ["联动"], preview: true, longTerm: true
+		category: "限定", tags: ["联动"], preview: true, longTerm: true,
+		...FORBIDDEN_ON_ITEM
 	}],
 	events: [{
 		key: "arknights:event:0", title: "活动名", show: "活动名（显示）",
 		startTs: null, endTs: 1796851140000, tz: "Asia/Shanghai", raw: "版本更新后 ~ 12-10 03:59",
 		source: "hover",
+		...FORBIDDEN_ON_ITEM,
 		phase: { kind: "claim", startTs: 1796851140000, endTs: 1797715140000, show: "活动名 兑换截止" }
 	}]
 };
+
+// 契约里**一律不出现**的键名（设计文档 §3.4：显示层派生字段 + 数据层内部判据；另含记录级展示字段）。
+// ⚠ 用**精确键名**比对（不是子串）：`eventDates` 与 `eventDatesRaw` 是两个**独立**的键，
+//   子串写法会让前者随后者一起被挡掉 ⇒ 同族字段漏网（2026-12-09 评审发现：`eventDates` 无覆盖）。
+const FORBIDDEN_KEYS = [
+	"key", "show", "source",          // 数据层内部判据
+	"banner", "event",                // 记录级展示字段（不属于契约）
+	"bannerHover", "eventHover", "eventHoverExtra", "eventShow", "eventClaimDates",
+	"bannerDates", "bannerDatesRaw", "eventDates", "eventDatesRaw"   // 显示层派生字段
+];
+
+/** 递归收集对象里出现过的**所有键名**（精确键名比对用：禁出字段清单不能用子串匹配）。 */
+function keysOf(v, out = new Set()) {
+	if (Array.isArray(v)) {
+		for (const x of v) keysOf(x, out);
+		return out;
+	}
+	if (v && typeof v === "object") {
+		for (const k of Object.keys(v)) {
+			out.add(k);
+			keysOf(v[k], out);
+		}
+	}
+	return out;
+}
 
 export default async function run() {
 	section("排期数据输出接口（schedule 出口）");
@@ -97,8 +136,17 @@ export default async function run() {
 		check("revision / generatedAt 原样透传", out.revision === 1796750000000 && out.generatedAt === 1796750123456);
 		check("generator.name 固定、version 有就带", out.generator.name === "dsh-gacha-calendar" && out.generator.version === "0.15.2",
 			JSON.stringify(out.generator));
-		check("games 按 id 升序", JSON.stringify(out.games.map((g) => g.id)) === JSON.stringify(["arknights", "genshin"]),
-			JSON.stringify(out.games.map((g) => g.id)));
+		// ⚠ 排序断言的**专属夹具**：插入序 = [zzz, aaa]（≠ 升序）⇒ 实现里的 .sort() 被删掉时它必红。
+		//    （原先借用整块夹具 { arknights, genshin }，那个插入序**本来就是升序** ⇒ 分不清
+		//     「实现排了序」与「入参恰好已是升序」：删掉 .sort() 门禁照样全绿。）
+		const SORT_FIXTURE = {
+			zzz: { name: "丙", okAt: 1, gacha: [], events: [] },
+			aaa: { name: "甲", okAt: 2, gacha: [], events: [] }
+		};
+		const sortedOut = mod.scheduleExportOf(SORT_FIXTURE, {});
+		check("games 按 id 升序（夹具插入序 ≠ 升序：zzz → aaa）",
+			JSON.stringify(sortedOut.games.map((g) => g.id)) === JSON.stringify(["aaa", "zzz"]),
+			JSON.stringify(sortedOut.games.map((g) => g.id)));
 		check("game 字段齐全且顺序固定：id / name / updatedAt / gacha / events",
 			JSON.stringify(Object.keys(out.games[0])) === JSON.stringify(["id", "name", "updatedAt", "gacha", "events"]),
 			JSON.stringify(Object.keys(out.games[0])));
@@ -118,11 +166,12 @@ export default async function run() {
 			&& out.games[0].events[0].phase.kind === "claim",
 			JSON.stringify(out.games[0].events[0].phase));
 
-		const dumped = JSON.stringify(out);
-		check("输出里**一个**显示层 / 内部判据字段都没有",
-			["\"key\"", "\"show\"", "\"source\"", "bannerHover", "eventHover", "eventShow", "eventClaimDates",
-				"bannerDates", "eventDatesRaw", "\"banner\"", "\"event\""].every((k) => !dumped.includes(k)),
-			dumped.slice(0, 300));
+		// 禁出字段断言：**精确键名**匹配（不是子串）⇒ `eventDates` 与 `eventDatesRaw` 各自独立受检，
+		// 同族字段不会互相顶替（原先的子串清单里只有 `eventDatesRaw`，`eventDates` 漏网）。
+		const outKeys = [...keysOf(out)];
+		check("输出里**一个**显示层 / 内部判据字段都没有（精确键名匹配，含 eventDates）",
+			outKeys.every((k) => !FORBIDDEN_KEYS.includes(k)),
+			outKeys.join(","));
 		check("活动侧 roles 恒为空数组", JSON.stringify(out.games[0].events[0].roles) === "[]");
 		check("记录里没有 name ⇒ 回退成 id", mod.scheduleExportOf({ foo: { okAt: 0 } }, {}).games[0].name === "foo");
 		check("generatorVersion 缺失 ⇒ 不写 version 键",
@@ -477,6 +526,74 @@ export default async function run() {
 					const res = mod.publishSchedule({ z: { name: "丙", okAt: 9, gacha: [], events: [] } }, 1700000009999, file);
 					return res.changed === false && res.revision === 1.5;
 				})());
+			}
+
+			{
+				// 2026-12-09 评审修复（Important）：**读盘路径原先没有白名单复核** ⇒
+				//   ① 盘上文件带的禁出字段（key / show / source / eventHover / eventDates / phase.show）
+				//      会被原样吐给进程内消费者（getSchedule()）；
+				//   ② 内容串基线用的是**含多余字段的原始 games** ⇒ 下一次发布**同一批事实**时被判成
+				//      「排期事实变了」⇒ revision 假跳变 + 订阅者被误唤醒（实测：脏文件场景
+				//      changed=true revision=9999，应为 changed=false 且 revision 不动）。
+				const { box, mod } = await loadHostModule("boot-dirty");
+				const file = path.join(box, "state", "dirty.json");
+				mkdirSync(path.join(box, "state"), { recursive: true });
+				// 同一批排期事实（lastData 形状）—— 下面用它再发布一次。
+				const FACTS = {
+					a: {
+						name: "甲", okAt: 1,
+						gacha: [{ title: "池", roles: ["甲"], startTs: 1, endTs: 2, tz: "Asia/Shanghai", raw: "r" }],
+						events: [{
+							title: "活动", roles: [], startTs: null, endTs: 3, tz: "Asia/Shanghai", raw: "r2",
+							phase: { kind: "claim", startTs: 4, endTs: 5 }
+						}]
+					}
+				};
+				// 盘上那份：事实与 FACTS **相同**，但带禁出字段与未知键（模拟手改过 / 未来版本 / 第三方写的文件）。
+				const DIRTY = {
+					schemaVersion: 1, revision: 9999, generatedAt: 5000,
+					generator: { name: "dsh-gacha-calendar" },
+					games: [{
+						id: "a", name: "甲", updatedAt: 1,
+						gacha: [{
+							title: "池", roles: ["甲"], startTs: 1, endTs: 2, tz: "Asia/Shanghai", raw: "r",
+							key: "a:gacha:0", show: "池（显示）", source: "primary",
+							eventHover: "池 12-01 ~ 12-02", eventDates: "12-01 11:00 ~ 12-02 10:59",
+							unknownField: "未知"
+						}],
+						events: [{
+							title: "活动", roles: [], startTs: null, endTs: 3, tz: "Asia/Shanghai", raw: "r2",
+							key: "a:event:0", show: "活动（显示）", source: "hover",
+							phase: { kind: "claim", startTs: 4, endTs: 5, show: "活动 兑换截止" }
+						}]
+					}]
+				};
+				writeFileSync(file, JSON.stringify(DIRTY), "utf8");
+
+				check("盘上文件带禁出字段 ⇒ loadScheduleFromDisk 仍读回（true）",
+					mod.loadScheduleFromDisk(file) === true);
+				const loaded = mod.scheduleService.getSchedule();
+				const loadedKeys = [...keysOf(loaded)];
+				check("读盘后 getSchedule() 里禁出字段一个都没有（key / show / source / eventHover / eventDates / phase.show）",
+					loadedKeys.every((k) => !FORBIDDEN_KEYS.includes(k)),
+					loadedKeys.join(","));
+				check("读盘后未知键（unknownField）也被丢掉（逐层按固定键集合重建）",
+					!loadedKeys.includes("unknownField"), loadedKeys.join(","));
+				check("读盘后条目只剩契约字段（title / roles / startTs / endTs / tz / raw）",
+					JSON.stringify(Object.keys(loaded.games[0].gacha[0])) === JSON.stringify(["title", "roles", "startTs", "endTs", "tz", "raw"]),
+					JSON.stringify(Object.keys(loaded.games[0].gacha[0])));
+				check("读盘后 phase 只带 kind / startTs / endTs（不输出 phase.show）",
+					JSON.stringify(Object.keys(loaded.games[0].events[0].phase)) === JSON.stringify(["kind", "startTs", "endTs"]),
+					JSON.stringify(loaded.games[0].events[0].phase));
+				// 事实没变 ⇒ 不算变化：revision 不动、订阅者不被唤醒，但文件仍然重写。
+				const seen = [];
+				mod.scheduleService.subscribe((s) => seen.push(s));
+				const res = mod.publishSchedule(FACTS, 6000, file);
+				check("脏文件读盘后发布同样事实 ⇒ changed=false、revision 与盘上那版相同（9999）、订阅者未被回调、文件仍被重写",
+					res.changed === false && res.revision === 9999 && res.wrote === true && seen.length === 0
+					&& mod.scheduleService.getSchedule().revision === 9999
+					&& mod.readScheduleFile(file).revision === 9999,
+					JSON.stringify(res) + " seen=" + seen.length);
 			}
 
 			// 回归断言（新增）：④ 触发的两条日志必须落在**临时目录**的 remind.log 里，

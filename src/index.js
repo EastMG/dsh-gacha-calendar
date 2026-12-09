@@ -748,6 +748,32 @@ function scheduleExportOf(games, meta = {}) {
 }
 
 /**
+ * 盘上契约的 games（数组）→ **出站映射后的 games**（读盘路径的白名单复核）。
+ * ⚠ 写路径由 `scheduleExportOf` / `scheduleItemOf` 保证只输出事实字段，**读路径原先没有等价复核**
+ *    ⇒ 盘上文件（手改过的 / 未来版本写的 / 第三方写的）里的 `key` / `show` / `source` /
+ *    `eventHover` / `eventDates` / `phase.show` 与任何未知键会被原样吐给进程内消费者。
+ * 这里走的是**和写路径同一套**映射（`scheduleExportOf` → `scheduleGameOf` → `scheduleItemOf`）：
+ *   - 禁出字段与未知键一律丢掉（逐层按固定键集合重建）；
+ *   - games 按 id 升序（与写路径同口径）；
+ *   - 重映射后的投影与「下一次发布产出的 games」同源 ⇒ 内容串基线同源（不会出现「假变化」：
+ *     脏文件曾让基线含多余字段 ⇒ 下一次发布同样事实时被判成「事实变了」⇒ revision 假跳变 +
+ *     订阅者被误唤醒）。
+ * @param {any} games 盘上契约里的 games（数组；非数组 ⇒ 空数组）
+ * @returns {any[]} 出站映射后的 games 数组
+ */
+function scheduleContractGamesOf(games) {
+	const table = {};
+	for (const g of Array.isArray(games) ? games : []) {
+		if (!g || typeof g !== "object" || Array.isArray(g)) continue;
+		const id = typeof g.id === "string" ? g.id : "";
+		if (!id) continue;
+		// 契约的 game 形状 → lastData 记录形状（`updatedAt` ↔ `okAt`）⇒ 复用同一套映射。
+		table[id] = { name: g.name, okAt: g.updatedAt, gacha: g.gacha, events: g.events };
+	}
+	return scheduleExportOf(table, {}).games;
+}
+
+/**
  * 契约的 games → 用于判断「排期事实有没有变」的内容串。
  * ⚠️ **必须排除 `updatedAt`**：它是记录级 `okAt` 映射来的，每一轮成功刷新都会变，
  *    拿它参与比对会让「事实没变」永远判成「变了」（revision 每次被刷成新的时间戳、每次写盘、每次唤醒订阅者）。
@@ -896,8 +922,12 @@ function publishSchedule(data, nowTs = Date.now(), file = schedulePath()) {
 function loadScheduleFromDisk(file = schedulePath()) {
 	const loaded = readScheduleFile(file);
 	if (loaded === null) return false;
-	scheduleCurrent = loaded;
-	scheduleContent = scheduleContentOf(loaded.games);
+	// ⚠ 读回的 games **重新过一遍出站映射**（与写路径同一套白名单）：盘上文件不可信 ⇒ 禁出字段与
+	//    未知键一律不进内存契约；内容串也用**重映射后的投影**算 ⇒ 基线与下一次发布产出的内容串同源
+	//    （否则脏文件 ⇒ 「事实没变」被判成「变了」⇒ revision 假跳变 + 订阅者被误唤醒）。
+	const games = scheduleContractGamesOf(loaded.games);
+	scheduleCurrent = Object.assign({}, loaded, { games });
+	scheduleContent = scheduleContentOf(games);
 	scheduleRevision = typeof loaded.revision === "number" && Number.isFinite(loaded.revision) && loaded.revision > 0 ? loaded.revision : 0;
 	return true;
 }
