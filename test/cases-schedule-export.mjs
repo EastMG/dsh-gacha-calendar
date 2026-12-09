@@ -499,4 +499,89 @@ export default async function run() {
 			realHits() === realHitsBefore && realBad() === realBadBefore, realLogText().slice(-200));
 	}
 
+	// ── ⑤ 接线：POST 发布 / GET 废弃头 / apply 里 provide ─────────────────────────
+	// ⚠️ 隔离理由同 ③ / ④ 段（Task 3 / Task 4 评审都就同一问题开过 Important）：
+	//    ⑤ 的 POST 会**真的**调 publishSchedule(data)，而它用**默认参数** file = schedulePath()
+	//    → remindDir() 是**运行时**从 env 解析的 ⇒ 不隔离的话 schedule.json 会被写进
+	//    用户真实的 %LOCALAPPDATA%\dsh-gacha-calendar\。
+	//    四个 env 变量（LOCALAPPDATA / HOME / USERPROFILE / XDG_DATA_HOME）全指向临时目录，
+	//    finally 还原（照抄 ③ 段的形状，不另创一套）。
+	{
+		const runDir = mkdtempSync(path.join(os.tmpdir(), "dsh-schedule-wire-" + process.pid + "-"));
+		const prevEnv = {
+			LOCALAPPDATA: process.env.LOCALAPPDATA,
+			HOME: process.env.HOME,
+			USERPROFILE: process.env.USERPROFILE,
+			XDG_DATA_HOME: process.env.XDG_DATA_HOME
+		};
+		// 隔离**前**先记下用户真实目录下的 schedule.json（回归断言用：文件不许写进去）。
+		const realDir = (await loadHostModule("wire-probe")).mod.remindDir();
+		const realFile = path.join(realDir, "schedule.json");
+		const realBefore = existsSync(realFile) ? readFileSync(realFile, "utf8") : null;
+		try {
+			process.env.LOCALAPPDATA = path.join(runDir, "localappdata");
+			process.env.HOME = path.join(runDir, "home");
+			process.env.USERPROFILE = path.join(runDir, "home");
+			process.env.XDG_DATA_HOME = path.join(runDir, "xdg");
+			const { box, mod } = await loadHostModule("wire");
+			const hostSrc = readFileSync(path.join(REPO, "src", "index.js"), "utf8");
+			const hostCode = hostSrc.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+
+			check("静态：宿主在 apply 里 provide 了 gachaCalendarSchedule",
+				/ctx\.provide\(\s*"gachaCalendarSchedule"\s*,\s*scheduleService\s*\)/.test(hostCode));
+			check("静态：启动时读回盘上契约", /loadScheduleFromDisk\(\)/.test(hostCode));
+			check("静态：卸载清理挂在 ctx.effect 的 disposer 上",
+				/ctx\.effect\(\(\) => \(\) => resetScheduleService\(\)\)/.test(hostCode));
+			check("静态：POST 分支调用 publishSchedule", /publishSchedule\(data\)/.test(hostCode));
+			check("静态：**没有新增 webServer 路由**（register 调用仍是 4 次）",
+				(hostCode.match(/webServer\.register\(/g) || []).length === 4,
+				String((hostCode.match(/webServer\.register\(/g) || []).length));
+
+			// 真跑：POST 一份数据 → 文件落地 + 服务可读；GET 带 Deprecation 头
+			const file = path.join(box, "state", "schedule.json");
+			const { EventEmitter } = await import("node:events");
+			const reqOf = (method, body) => {
+				const req = new EventEmitter();
+				req.method = method;
+				req.url = "/";
+				req.headers = {};
+				req.socket = { remoteAddress: "127.0.0.1" };
+				if (body !== void 0) setTimeout(() => { req.emit("data", body); req.emit("end"); }, 0);
+				return req;
+			};
+			const resOf = () => {
+				const out = { status: 0, headers: {}, body: "" };
+				return { out, res: { writeHead(status, headers) { out.status = status; out.headers = headers || {}; }, end(payload) { out.body = payload || ""; } } };
+			};
+			const data = { a: { name: "甲", okAt: 5, gacha: [{ title: "池", startTs: 1, endTs: 2, tz: "Asia/Shanghai", raw: "r" }], events: [] } };
+			const post = resOf();
+			await mod.snapshotHandler(reqOf("POST", JSON.stringify({ at: 1, data })), post.res);
+			check("POST 快照 ⇒ 200 且 ok:true（响应体逐字不变）", post.out.status === 200 && JSON.parse(post.out.body).ok === true);
+			check("POST 之后排期契约进内存", mod.scheduleService.getSchedule() !== null && mod.scheduleService.getSchedule().games[0].id === "a");
+
+			const get = resOf();
+			await mod.snapshotHandler(reqOf("GET"), get.res);
+			check("GET 快照 ⇒ 200，响应体仍是 { at, data }", get.out.status === 200 && JSON.parse(get.out.body).data.a.name === "甲");
+			check("GET 快照带 Deprecation: true 头", String(get.out.headers["Deprecation"] || get.out.headers["deprecation"] || "") === "true",
+				JSON.stringify(get.out.headers));
+
+			const head = resOf();
+			await mod.snapshotHandler(reqOf("HEAD"), head.res);
+			check("HEAD 快照同样带 Deprecation 头", String(head.out.headers["Deprecation"] || head.out.headers["deprecation"] || "") === "true");
+
+			// 回归断言（新增）：⑤ 真实落盘的 schedule.json 必须落在**临时目录**里，
+			// 用户真实目录下那份**逐字未变**（不新建、不覆盖）。
+			check("⑤ 的 schedule.json 落在临时目录里（不是用户真实目录）",
+				existsSync(path.join(mod.remindDir(), "schedule.json"))
+				&& mod.remindDir().startsWith(runDir)
+				&& (existsSync(realFile) ? readFileSync(realFile, "utf8") : null) === realBefore,
+				mod.remindDir() + " ← " + realDir);
+		} finally {
+			for (const key of Object.keys(prevEnv)) {
+				if (prevEnv[key] === void 0) delete process.env[key];
+				else process.env[key] = prevEnv[key];
+			}
+		}
+	}
+
 }

@@ -404,12 +404,21 @@ async function snapshotHandler(req, res) {
 			return;
 		}
 		snapshot = { at: Date.now(), data };
+		// 排期出口：同一份数据顺手生成规范化契约（写盘 + 通知订阅者）。失败不影响快照本身。
+		try { publishSchedule(data); } catch (e) { logRemind("排期出口发布失败：" + (e && e.message)); }
 		sendJson(res, 200, { ok: true, at: snapshot.at });
 		return;
 	}
 	if (req.method !== "GET" && req.method !== "HEAD") { sendJson(res, 405, { error: "method-not-allowed" }); return; }
-	if (snapshot === null) { res.writeHead(204); res.end(); return; }
-	sendJson(res, 200, snapshot);
+	if (snapshot === null) { res.writeHead(204, { "Deprecation": "true" }); res.end(); return; }
+	// ⛔ 待废弃：整份 lastData 镜像（字段含显示层派生）已被 schedule.json / gachaCalendarSchedule 取代。
+	//    响应体与状态码保持逐字不变，只多一个废弃头；何时删除另定。
+	res.writeHead(200, {
+		"content-type": "application/json; charset=utf-8",
+		"cache-control": "no-store",
+		"Deprecation": "true"
+	});
+	res.end(JSON.stringify(snapshot));
 }
 
 /**
@@ -2377,6 +2386,14 @@ async function migrateOrderOnce(ctx, config, settings) {
 const inject = ["webServer"];
 
 export function apply(ctx, config = {}) {
+	// 排期出口：先把盘上那份契约读回内存（宿主重启后进程内消费者立刻可读），
+	// 再把服务对象提供给其它插件；卸载 / 重载时清空订阅者与内存契约。
+	loadScheduleFromDisk();
+	// ⚠️ provide 的存在性守卫：真实宿主（cordis）一定有 ctx.provide ⇒ 正常路径**照旧挂载**；
+	//    离线桩跑用的假 ctx 没有这个方法 ⇒ 这里跳过而不是让 apply() 抛错（那会让插件加载失败）。
+	//    刻意**不记日志**：桩跑也会走这条路径，记日志会往用户真实的 remind.log 里塞测试噪音。
+	if (typeof ctx.provide === "function") ctx.provide("gachaCalendarSchedule", scheduleService);
+	ctx.effect(() => () => resetScheduleService());
 	// 「到期提醒（送达）」的定时器：**不依赖任何注入服务**（拿不到 webServer / settings 也要能提醒），
 	// 清理交给 ctx.effect 的 disposer（插件卸载、改设置触发的重载都会走到）。
 	registerRemindTimer(ctx, config);
