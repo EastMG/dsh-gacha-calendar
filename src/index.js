@@ -667,7 +667,7 @@ function logRemind(text) {
 // ── 排期数据输出（schedule 出口）──────────────────────────────────────────────
 // 给其它 DSH 插件与外部程序一份**只读、带版本**的排期数据：状态目录下的 schedule.json
 // （外部程序读）+ ctx.provide("gachaCalendarSchedule", service)（其它插件进程内读）。
-// 契约见 docs/superpowers/specs/2026-12-09-schedule-export-design.md。
+// 契约见 README_Dev.md 的「排期数据输出接口（schedule 出口，2026-12-09）」一节。
 // 原则：只输出**事实**（名称 / 绝对时刻 / 源站时区 / 源站原文 / 类别标签 / 阶段），
 // 显示层派生字段与数据层内部判据一律不进契约。
 
