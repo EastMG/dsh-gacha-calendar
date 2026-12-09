@@ -1325,7 +1325,8 @@
 		}
 
 		// 解析面板展示的时间段（mm-dd hh:mm ~ mm-dd hh:mm，无年份，如 "08-12 06:00 ~ 09-01 17:59"）
-		// → { startTs, endTs }；无法解析返回 null。年份按当前年补全，跨年（end 月份 < start 月份）自动 +1 年。
+		// → { startTs, endTs }；无法解析返回 null。年份按当前年补全；跨年（end 月日早于 start 月日）时终点记次年，
+		// 起点月比 now 月晚 6 个月以上则起点记上一年（与 `inferYear` 同一条界，ics 导出走的就是它）。
 		//
 		// ⚠️ 口径：本函数把文本当作**本机时区**的墙钟来读（`new Date(y, mo-1, d, h, mi)`）。
 		//    数据层数组条目的 ts 要的是"按**源站**墙钟读"的绝对时刻 —— 那一步在 `50-refresh.js` 的
@@ -1349,7 +1350,7 @@
 			const a = parsePart(parts[0]);
 			const b = parsePart(parts[1]);
 			if (!a || !b) return null;
-			const startTs = a.base;
+			let startTs = a.base;
 			let endTs = b.base;
 			// 跨年：结束月份小于开始月份（如 12-20 ~ 01-05）→ 结束端按"下一年的同月同日同时刻"重算。
 			// 注意不能用 +365 天近似：闰年会差 1 天（实测 2028-12-31 看 "12-30 ~ 01-05" 会少 1 天）。
@@ -1361,7 +1362,13 @@
 			//   嵌套层不同（core 顶层 / lib 在 createEngine 内）⇒ 真机报 `endsNextYear is not defined`。
 			//   这里用数值键比较（月*100+日），不写明面的月/日两段条件。
 			const mdKey = (x) => x.mo * 100 + x.d;
-			if (mdKey(b) < mdKey(a)) endTs = new Date(now.getFullYear() + 1, b.mo - 1, b.d, b.h, b.mi).getTime();
+			if (mdKey(b) < mdKey(a)) {
+				// 起点年份：起点月比 now 月晚 6 个月以上 ⇒ 起点是上一年（与 `inferYear` 同一条界；
+				// 不这样锚的话，now 已进入次年 1 月时跨年窗口两端各晚一年）；终点恒为起点次年。
+				const sy = a.mo > now.getMonth() + 1 + 6 ? now.getFullYear() - 1 : now.getFullYear();
+				startTs = new Date(sy, a.mo - 1, a.d, a.h, a.mi).getTime();
+				endTs = new Date(sy + 1, b.mo - 1, b.d, b.h, b.mi).getTime();
+			}
 			return { startTs, endTs };
 		}
 
@@ -2977,7 +2984,8 @@
 		}
 
 		// 档期文本 `MM-DD HH:MM ~ MM-DD HH:MM`（两端也可带 4 位年份，跨年档期就是这种）→ 绝对窗口。
-		// 年份补全规则与面板一致：不带年份时按 now 的**本机年**补，结束月 < 开始月 ⇒ 次年。
+		// 年份补全规则与面板一致：不带年份时按 now 的**本机年**补，结束月 < 开始月 ⇒ 次年；
+		// 跨年窗口的起点月比 now 月晚 6 个月以上 ⇒ 起点是上一年（与 parseDisplayRange / inferYear 同一条界）。
 		// 读不出来（"版本更新后 ~ …" / 长期 / 全角波浪号 / 只写了半截）⇒ null，**绝不硬凑一个猜的时刻**。
 		function remindWindowOf(raw, now, tz) {
 			const text = typeof raw === "string" ? raw.trim() : "";
@@ -2989,8 +2997,13 @@
 			const a = remindWallPartsOf(parts[0]);
 			const b = remindWallPartsOf(parts[1]);
 			if (!a || !b) return null;
-			const y = new Date(nowTs).getFullYear();
-			const ay = a.y === null ? y : a.y;
+			const nowDate = new Date(nowTs);
+			const y = nowDate.getFullYear();
+			// 跨年窗口（两端都没写年份、结束月 < 开始月）的起点月比 now 月晚 6 个月以上 ⇒ 起点是上一年，
+			// 终点随之落在起点次年；不这样锚的话 now 已进入次年 1 月时两端各晚一年。
+			const ay = a.y === null
+				? (b.y === null && b.mo < a.mo && a.mo > nowDate.getMonth() + 1 + 6 ? y - 1 : y)
+				: a.y;
 			const by = b.y === null ? (b.mo < a.mo ? ay + 1 : ay) : b.y;
 			const startTs = remindWallTs(ay, a.mo, a.d, a.h, a.mi, tz);
 			const endTs = remindWallTs(by, b.mo, b.d, b.h, b.mi, tz);
@@ -33939,7 +33952,26 @@ async function ns_biligame_announce_eventsDdlezjTopic(url, signal, tz = ns_bilig
 				//      · 悬停展示 = `hoverWindowTextOf`（26-parser-hover.js，原文优先）；
 				//      · 数组派生 = `dataArrayWindowTextOf`（这里，保持 P3 等价性逐字不变）。
 				const win = dataArrayWindowTextOf(x, o.tz);
-				const w = dataArrayWindowOf(scheduleNoYear(win), now, o.tz);
+				let w = dataArrayWindowOf(scheduleNoYear(win), now, o.tz);
+				// 剥掉年份后年份按 now 补：now 已进入次年 1 月时，跨年窗口两端各晚一年。
+				// 两端与条目事实的墙钟只差一年（其余字段全等）时以事实为准；差得更远的（长期 / 哨兵窗口）
+				// 沿用既有派生口径，不在这里改。
+				if (x.startTs != null && x.endTs != null) {
+					const srcTz = o.tz == null || o.tz === "" ? "" : String(o.tz).trim();
+					const wallFieldsOf = (ts) => {
+						if (srcTz) return sourceWallParts(ts, srcTz);
+						const d = new Date(ts);
+						return { y: d.getFullYear(), mo: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), mi: d.getMinutes() };
+					};
+					const oneYearLater = (derived, fact) => {
+						if (derived == null) return false;
+						const a = wallFieldsOf(derived), b = wallFieldsOf(fact);
+						return a.y === b.y + 1 && a.mo === b.mo && a.d === b.d && a.h === b.h && a.mi === b.mi;
+					};
+					if (oneYearLater(w.startTs, x.startTs) && oneYearLater(w.endTs, x.endTs)) {
+						w = { startTs: x.startTs, endTs: x.endTs };
+					}
+				}
 				const identity = dataArrayIdentityOf(title, w.startTs, w.endTs);
 				if (seen.has(identity)) continue;
 				seen.add(identity);

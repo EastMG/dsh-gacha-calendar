@@ -246,6 +246,23 @@ export default async function run() {
 			check("跨年档期的结果与本机时区无关（同一段文本在任何 TZ 下都算出同一个绝对窗口）",
 				JSON.stringify(remindWindowOf(crossText, NOW, "Asia/Shanghai")) === JSON.stringify(w));
 		}
+		// now 已进入次年 1 月：跨年档期的起点不得被补成当年（起点月比 now 月晚 6 个月以上 ⇒ 起点是上一年，
+		// 与 parseDisplayRange / inferYear 同一条界）。
+		{
+			const tzCn = "Asia/Shanghai";
+			const textX = "12-30 11:00 ~ 01-05 10:59";
+			const wantStart = sourceInstant(2026, 12, 30, 11, 0, tzCn);
+			const wantEnd = sourceInstant(2027, 1, 5, 10, 59, tzCn);
+			for (const [label, nowMs] of [
+				["12 月", sourceInstant(2026, 12, 20, 12, 0, tzCn)],
+				["次年 1 月", sourceInstant(2027, 1, 3, 12, 0, tzCn)]
+			]) {
+				const wx = remindWindowOf(textX, nowMs, tzCn);
+				check("跨年档期（now = " + label + "）：2026-12-30 11:00 ~ 2027-01-05 10:59",
+					!!wx && wx.startTs === wantStart && wx.endTs === wantEnd,
+					JSON.stringify([wx && new Date(wx.startTs).toISOString(), wx && new Date(wx.endTs).toISOString()]));
+			}
+		}
 		// 跨年档期在抓取契约里是**两端带年份**的（test/README 的契约）；面板那边读不出（会退化成原文），
 		// 提醒这一侧按契约读得出来 —— 这是**有意的差异**，两条都钉住，免得哪天被"对齐"掉：
 		const yearText = "2026-10-26 15:00 ~ 2027-01-31 23:59";

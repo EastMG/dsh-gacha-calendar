@@ -619,7 +619,8 @@
 		}
 
 		// 档期文本 `MM-DD HH:MM ~ MM-DD HH:MM`（两端也可带 4 位年份，跨年档期就是这种）→ 绝对窗口。
-		// 年份补全规则与面板一致：不带年份时按 now 的**本机年**补，结束月 < 开始月 ⇒ 次年。
+		// 年份补全规则与面板一致：不带年份时按 now 的**本机年**补，结束月 < 开始月 ⇒ 次年；
+		// 跨年窗口的起点月比 now 月晚 6 个月以上 ⇒ 起点是上一年（与 parseDisplayRange / inferYear 同一条界）。
 		// 读不出来（"版本更新后 ~ …" / 长期 / 全角波浪号 / 只写了半截）⇒ null，**绝不硬凑一个猜的时刻**。
 		function remindWindowOf(raw, now, tz) {
 			const text = typeof raw === "string" ? raw.trim() : "";
@@ -631,8 +632,13 @@
 			const a = remindWallPartsOf(parts[0]);
 			const b = remindWallPartsOf(parts[1]);
 			if (!a || !b) return null;
-			const y = new Date(nowTs).getFullYear();
-			const ay = a.y === null ? y : a.y;
+			const nowDate = new Date(nowTs);
+			const y = nowDate.getFullYear();
+			// 跨年窗口（两端都没写年份、结束月 < 开始月）的起点月比 now 月晚 6 个月以上 ⇒ 起点是上一年，
+			// 终点随之落在起点次年；不这样锚的话 now 已进入次年 1 月时两端各晚一年。
+			const ay = a.y === null
+				? (b.y === null && b.mo < a.mo && a.mo > nowDate.getMonth() + 1 + 6 ? y - 1 : y)
+				: a.y;
 			const by = b.y === null ? (b.mo < a.mo ? ay + 1 : ay) : b.y;
 			const startTs = remindWallTs(ay, a.mo, a.d, a.h, a.mi, tz);
 			const endTs = remindWallTs(by, b.mo, b.d, b.h, b.mi, tz);

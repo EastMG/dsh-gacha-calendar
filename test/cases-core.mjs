@@ -575,6 +575,51 @@ export default async function runCore() {
 				(openStartRec.gacha || []).length === 2,
 				JSON.stringify((openStartRec.gacha || []).map((x) => [x.title, x.startTs, x.endTs, x.raw])));
 
+			// ③-ter 并列条目跨年档期：派生文本（fmtWindow）跨年时两端都带年份，ts 必须按那两年读。
+			// 剥掉年份再按 now 补年的话，now 已进入次年 1 月时起点会被补成当年、终点补成后年。
+			{
+				const TZ_X = "Asia/Shanghai";
+				const srcTs = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - 8 * 3600e3;
+				const crossEntries = [
+					{ title: "跨年池", startTs: srcTs(2026, 12, 30, 11, 0), endTs: srcTs(2027, 1, 5, 10, 59), raw: "12/30 11:00 ~ 1/5 10:59" },
+					{ title: "同期池", startTs: srcTs(2026, 12, 20, 11, 0), endTs: srcTs(2027, 1, 2, 10, 59), raw: "12/20 11:00 ~ 1/2 10:59" }
+				];
+				const crossMain = { title: "主条", show: "主条", startTs: srcTs(2026, 12, 20, 11, 0), endTs: srcTs(2027, 1, 5, 10, 59) };
+				for (const [label, nowMs] of [["12 月", srcTs(2026, 12, 20, 12, 0)], ["次年 1 月", srcTs(2027, 1, 3, 12, 0)]]) {
+					const out = T.dataArrayExtrasFromEntriesOf(crossEntries, crossMain, nowMs, { tz: TZ_X });
+					const ok = out.length === 2 && crossEntries.every((e) => {
+						const hit = out.find((x) => x.title === e.title);
+						return !!hit && hit.startTs === e.startTs && hit.endTs === e.endTs;
+					});
+					check(`并列条目跨年档期（now = ${label}）：ts 与条目事实逐毫秒相同`,
+						ok, JSON.stringify(out.map((x) => [x.title, x.raw, x.startTs, x.endTs])));
+				}
+			}
+
+			// ③-quater 主条（source:"primary"）跨年档期：记录文本不带年份时，次年 1 月同样不得晚一年。
+			{
+				const TZ_M = "Asia/Shanghai";
+				const srcTsM = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - 8 * 3600e3;
+				const recX = { banner: "跨年主池", roles: "", bannerDates: "12-30 11:00 ~ 01-05 10:59", bannerDatesRaw: "12/30 11:00 ~ 1/5 10:59" };
+				for (const [label, nowMs] of [["12 月", srcTsM(2026, 12, 20, 12, 0)], ["次年 1 月", srcTsM(2027, 1, 3, 12, 0)]]) {
+					const m = T.dataArrayGachaMainOf(recX, "x", TZ_M, nowMs);
+					check(`主条跨年档期（now = ${label}）：ts = 2026-12-30 11:00 ~ 2027-01-05 10:59`,
+						!!m && m.startTs === srcTsM(2026, 12, 30, 11, 0) && m.endTs === srcTsM(2027, 1, 5, 10, 59),
+						JSON.stringify(m && [m.startTs, m.endTs]));
+				}
+				// 同月跨年（终点比起点早一天）：now 在起点前一天 ⇒ 起点仍是 now 年，不因跨年规则回退一年。
+				const recY = { banner: "同月跨年主池", roles: "", bannerDates: "11-08 16:00 ~ 11-07 03:59", bannerDatesRaw: "11-08 16:00 ~ 11-07 03:59" };
+				const my = T.dataArrayGachaMainOf(recY, "x", TZ_M, srcTsM(2026, 11, 7, 12, 0));
+				check("主条同月跨年档期（now = 2026-11-07）：起点 2026-11-08、终点 2027-11-07",
+					!!my && my.startTs === srcTsM(2026, 11, 8, 16, 0) && my.endTs === srcTsM(2027, 11, 7, 3, 59),
+					JSON.stringify(my && [my.startTs, my.endTs]));
+				const recE = { event: "跨年活动", eventShow: "", eventDates: "12-30 11:00 ~ 01-05 10:59", eventDatesRaw: "12/30 11:00 ~ 1/5 10:59" };
+				const me = T.dataArrayEventMainOf(recE, "x", TZ_M, srcTsM(2027, 1, 3, 12, 0));
+				check("活动主条跨年档期（now = 次年 1 月）：ts = 2026-12-30 11:00 ~ 2027-01-05 10:59",
+					!!me && me.startTs === srcTsM(2026, 12, 30, 11, 0) && me.endTs === srcTsM(2027, 1, 5, 10, 59),
+					JSON.stringify(me && [me.startTs, me.endTs]));
+			}
+
 			// ④ 事件标题被拼上档期：`「巡星之礼」第二十七期   4.6版本更新后 ~ 11-11 03:59`
 			const SCHEDULE_TAIL_RE = [/版本更新后/, /~ \d{2}-\d{2}/, /\d{2}-\d{2} \d{2}:\d{2}/];
 			check("星铁④：事件标题不含档期文本（无『版本更新后』/『~ MM-DD』/『MM-DD HH:MM』）",

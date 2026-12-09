@@ -545,7 +545,26 @@
 				//      · 悬停展示 = `hoverWindowTextOf`（26-parser-hover.js，原文优先）；
 				//      · 数组派生 = `dataArrayWindowTextOf`（这里，保持 P3 等价性逐字不变）。
 				const win = dataArrayWindowTextOf(x, o.tz);
-				const w = dataArrayWindowOf(scheduleNoYear(win), now, o.tz);
+				let w = dataArrayWindowOf(scheduleNoYear(win), now, o.tz);
+				// 剥掉年份后年份按 now 补：now 已进入次年 1 月时，跨年窗口两端各晚一年。
+				// 两端与条目事实的墙钟只差一年（其余字段全等）时以事实为准；差得更远的（长期 / 哨兵窗口）
+				// 沿用既有派生口径，不在这里改。
+				if (x.startTs != null && x.endTs != null) {
+					const srcTz = o.tz == null || o.tz === "" ? "" : String(o.tz).trim();
+					const wallFieldsOf = (ts) => {
+						if (srcTz) return sourceWallParts(ts, srcTz);
+						const d = new Date(ts);
+						return { y: d.getFullYear(), mo: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), mi: d.getMinutes() };
+					};
+					const oneYearLater = (derived, fact) => {
+						if (derived == null) return false;
+						const a = wallFieldsOf(derived), b = wallFieldsOf(fact);
+						return a.y === b.y + 1 && a.mo === b.mo && a.d === b.d && a.h === b.h && a.mi === b.mi;
+					};
+					if (oneYearLater(w.startTs, x.startTs) && oneYearLater(w.endTs, x.endTs)) {
+						w = { startTs: x.startTs, endTs: x.endTs };
+					}
+				}
 				const identity = dataArrayIdentityOf(title, w.startTs, w.endTs);
 				if (seen.has(identity)) continue;
 				seen.add(identity);
