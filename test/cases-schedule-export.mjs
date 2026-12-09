@@ -1,4 +1,4 @@
-// test/cases-schedule-export.mjs —— 排期数据输出接口（schedule 出口）
+// test/cases-schedule-export.mjs —— 排期数据共享
 //
 // 钉住四件事：
 //   ① 映射纯函数：只输出事实字段，显示层派生与数据层内部判据一律不出现；
@@ -48,7 +48,7 @@ async function loadHostModule(tag) {
 	const srcText = readFileSync(path.join(REPO, "src", "index.js"), "utf8");
 	// 只导出**这份 src/index.js 里确实声明过**的名字：ESM 的 `export { x }` 里 x 若未声明，
 	// 整个模块在链接期就报 `SyntaxError: Export 'x' is not defined` ⇒ 桩跑连模块都加载不了。
-	// HOST_EXPORTS 列的是**整个排期出口**要暴露的名字（后续任务逐个落地），
+	// HOST_EXPORTS 列的是**整个排期数据共享**要暴露的名字（后续任务逐个落地），
 	// 这里按源文件里的声明过滤一遍（判据同 build.mjs 的 REMIND_EXPORTS）。
 	const present = HOST_EXPORTS.filter((name) =>
 		new RegExp("(?:async\\s+)?(?:function|const|let|var|class)\\s+" + name + "\\b").test(srcText));
@@ -121,7 +121,7 @@ function keysOf(v, out = new Set()) {
 }
 
 export default async function run() {
-	section("排期数据输出接口（schedule 出口）");
+	section("排期数据共享");
 
 	// ── ① 映射纯函数 ───────────────────────────────────────────────────────────
 	{
@@ -347,13 +347,13 @@ export default async function run() {
 			})());
 			// 异常路径：writeFileSync 抛错 ⇒ 返回 false、旧文件字节未变、临时日志恰好新增一行写盘失败。
 			// （.tmp 落点是一个**已存在的目录** ⇒ 写它必抛 EISDIR；renameSync 没跑到 ⇒ 目标文件原样不动。）
-			check("写盘抛错 ⇒ 返回 false、旧文件字节未变、临时日志恰好新增一行「排期出口写盘失败」", (() => {
+			check("写盘抛错 ⇒ 返回 false、旧文件字节未变、临时日志恰好新增一行「排期数据共享写盘失败」", (() => {
 				const boom = path.join(dir, "boom.json");
 				writeFileSync(boom, "OLD", "utf8");
 				mkdirSync(boom + ".tmp", { recursive: true });
-				const before = logHits("排期出口写盘失败");
+				const before = logHits("排期数据共享写盘失败");
 				const ok = mod.writeScheduleFile(boom, "NEW");
-				const after = logHits("排期出口写盘失败");
+				const after = logHits("排期数据共享写盘失败");
 				return ok === false
 					&& readFileSync(boom, "utf8") === "OLD"
 					&& after === before + 1;
@@ -382,7 +382,7 @@ export default async function run() {
 		// 隔离**前**先记下用户真实目录下的日志（回归断言用：测试日志不许写进去）。
 		const realLogPath = path.join((await loadHostModule("probe")).mod.remindDir(), "remind.log");
 		const realLogText = () => (existsSync(realLogPath) ? readFileSync(realLogPath, "utf8") : "");
-		const realHits = () => realLogText().split("排期出口订阅者抛错").length - 1;
+		const realHits = () => realLogText().split("排期数据共享订阅者抛错").length - 1;
 		const realBad = () => realLogText().split("不是合法 JSON").length - 1;
 		const realHitsBefore = realHits();
 		const realBadBefore = realBad();
@@ -602,7 +602,7 @@ export default async function run() {
 			check("④ 的宿主状态目录被隔离到临时目录（不碰真实用户目录）",
 				tempStateDir.startsWith(runDir), tempStateDir);
 			check("订阅者抛错那条日志落在临时目录的 remind.log 里（不是用户真实目录）",
-				tempLogText.includes("排期出口订阅者抛错"), tempLogText.slice(-200));
+				tempLogText.includes("排期数据共享订阅者抛错"), tempLogText.slice(-200));
 			check("读坏文件那条日志落在临时目录的 remind.log 里（不是用户真实目录）",
 				tempLogText.includes("不是合法 JSON"), tempLogText.slice(-200));
 		} finally {

@@ -404,8 +404,8 @@ async function snapshotHandler(req, res) {
 			return;
 		}
 		snapshot = { at: Date.now(), data };
-		// 排期出口：同一份数据顺手生成规范化契约（写盘 + 通知订阅者）。失败不影响快照本身。
-		try { publishSchedule(data); } catch (e) { logRemind("排期出口发布失败：" + (e && e.message)); }
+		// 排期数据共享：同一份数据顺手生成规范化契约（写盘 + 通知订阅者）。失败不影响快照本身。
+		try { publishSchedule(data); } catch (e) { logRemind("排期数据共享发布失败：" + (e && e.message)); }
 		sendJson(res, 200, { ok: true, at: snapshot.at });
 		return;
 	}
@@ -664,10 +664,10 @@ function logRemind(text) {
 	} catch { /* 日志写不进去也不能让提醒崩 */ }
 }
 
-// ── 排期数据输出（schedule 出口）──────────────────────────────────────────────
+// ── 排期数据共享 ─────────────────────────────────────────────────────────────
 // 给其它 DSH 插件与外部程序一份**只读、带版本**的排期数据：状态目录下的 schedule.json
 // （外部程序读）+ ctx.provide("gachaCalendarSchedule", service)（其它插件进程内读）。
-// 契约见 README_Dev.md 的「排期数据输出接口（schedule 出口，2026-12-09）」一节。
+// 契约见 README_Dev.md 的「排期数据共享（2026-12-09）」一节。
 // 原则：只输出**事实**（名称 / 绝对时刻 / 源站时区 / 源站原文 / 类别标签 / 阶段），
 // 显示层派生字段与数据层内部判据一律不进契约。
 
@@ -829,7 +829,7 @@ function writeScheduleFile(file, text) {
 		renameSync(tmp, file);
 		return true;
 	} catch (e) {
-		logRemind("排期出口写盘失败：" + (e && e.message));
+		logRemind("排期数据共享写盘失败：" + (e && e.message));
 		return false;
 	}
 }
@@ -841,14 +841,14 @@ function readScheduleFile(file) {
 		if (!existsSync(file)) return null;
 		raw = readFileSync(file, "utf8");
 	} catch (e) {
-		logRemind("排期出口读盘失败：" + (e && e.message));
+		logRemind("排期数据共享读盘失败：" + (e && e.message));
 		return null;
 	}
 	let parsed;
 	try {
 		parsed = JSON.parse(raw);
 	} catch {
-		logRemind("排期出口读盘失败：不是合法 JSON");
+		logRemind("排期数据共享读盘失败：不是合法 JSON");
 		return null;
 	}
 	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
@@ -903,7 +903,7 @@ function publishSchedule(data, nowTs = Date.now(), file = schedulePath()) {
 	const { changed, revision } = scheduleNextRevisionOf(scheduleContent, content, scheduleRevision, nowTs);
 	const next = Object.assign({}, draft, { revision, generatedAt: nowTs });
 	const wrote = writeScheduleFile(file, JSON.stringify(next) + "\n");
-	if (!wrote) logRemind("排期出口未落盘（超限或写盘失败），旧文件保持不动");
+	if (!wrote) logRemind("排期数据共享未落盘（超限或写盘失败），旧文件保持不动");
 	scheduleCurrent = next;
 	if (!changed) return { changed: false, revision, wrote };
 	scheduleContent = content;
@@ -912,7 +912,7 @@ function publishSchedule(data, nowTs = Date.now(), file = schedulePath()) {
 		try {
 			fn(JSON.parse(JSON.stringify(next)));
 		} catch (e) {
-			logRemind("排期出口订阅者抛错：" + (e && e.message));
+			logRemind("排期数据共享订阅者抛错：" + (e && e.message));
 		}
 	}
 	return { changed: true, revision, wrote };
@@ -2416,7 +2416,7 @@ async function migrateOrderOnce(ctx, config, settings) {
 const inject = ["webServer"];
 
 export function apply(ctx, config = {}) {
-	// 排期出口：先把盘上那份契约读回内存（宿主重启后进程内消费者立刻可读），
+	// 排期数据共享：先把盘上那份契约读回内存（宿主重启后进程内消费者立刻可读），
 	// 再把服务对象提供给其它插件；卸载 / 重载时清空订阅者与内存契约。
 	loadScheduleFromDisk();
 	// ⚠️ provide 的存在性守卫：真实宿主（cordis）一定有 ctx.provide ⇒ 正常路径**照旧挂载**；
