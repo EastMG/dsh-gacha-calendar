@@ -1748,6 +1748,8 @@ null，活动侧 2026-11-10 已换 TapTap tab（能出「新风同行」11-05~11
 
 ## 本机只读快照接口（给自动化脚本用）
 
+⛔ **已废弃（2026-12-09）**：本接口透传整份 `lastData`（含显示层派生字段），且宿主重启即清空，响应带 `Deprecation: true` 头。新消费者请改用下一节的「排期数据输出接口（schedule 出口）」；旧接口的响应体与状态码保持不变，何时删除另定。
+
 浏览器半每次把合并好的数据写入 `lastData` 设置后，会顺手 POST 一份镜像给**宿主内存**里的只读路由
 `/api/gacha-calendar-snapshot.json`（实现在 `src/index.js` 的 `snapshotHandler` / 客户端在 `src/client/92-dsh-env.js` 的 `publishSnapshot`）。
 这样本机脚本（定时任务、其它面板）直接用 HTTP 读合并后的排期数据，不必去解析 DSH 的设置库。
@@ -1763,6 +1765,19 @@ curl http://127.0.0.1:<DSH端口>/api/gacha-calendar-snapshot.json
 - 只读：没有任何写设置的接口；`POST` 只接收浏览器半回传的 `{ at, data }` 镜像。
 - 快照**只在宿主内存**里：DSH 重启或插件卸载即清空（卸载时会显式置空，避免重载后先读到旧数据）。
 - ⚠️ 客户端那一跳**不能用 `keepalive`**：keepalive 的请求体上限是 64KB，而 `lastData` 约 200KB，用了会被浏览器直接丢弃且静默失败。
+
+### 排期数据输出接口（schedule 出口，2026-12-09）
+
+给其它 DSH 插件与外部程序用的**只读、带版本**排期数据。两个出口，同一份契约（`schemaVersion: 1`）：
+
+- **文件**：状态目录下的 `schedule.json`（与 `host-state.json` / `remind.log` 同目录）。临时文件 + rename 原子写；上限 4,194,304 字符，超限不写盘、保留旧文件、记一行 `remind.log`；触发时机与快照发布相同（浏览器半每次写完 `lastData` 回传宿主）；**排期事实没变时仍会重写文件**（刷新 `generatedAt` 与各游戏 `updatedAt`），但 `revision` 不变、也不通知订阅者。外部程序 watch 文件，或轮询 `mtime` + `revision`。
+- **进程内**：`ctx.inject(["gachaCalendarSchedule"], …)` 拿到的服务对象只有三个成员：`schemaVersion`、`getSchedule()`（深拷贝，没有数据时 `null`）、`subscribe(fn)`（内容变化时回调深拷贝，返回取消函数）。插件卸载 / 重载时订阅者自动清空。
+
+顶层 `{ schemaVersion, revision, generatedAt, generator: { name, version? }, games[] }`；`games` 按 `id` 升序，每项 `{ id, name, updatedAt, gacha[], events[] }`；条目只放事实：`title / roles / startTs / endTs / tz / raw` + 可选 `category / tags / preview / longTerm / phase`（`phase` 只有 `kind / startTs / endTs`）。显示层派生字段与数据层内部判据（`key / show / source / bannerHover / eventHover / eventShow / eventClaimDates / bannerDates* / eventDates*`）一律不输出。
+
+`revision` = **排期事实最后一次变化的毫秒时间戳**（不是递增计数器）：只在排期事实变化时更新，事实没变就保持原值；没有时钟回拨保护，所以**不要比大小**。判断「有没有更新」只比较 `revision` **是否不等于**上次看到的值。v1 之内只增字段不改语义，破坏性变更升 `schemaVersion`。
+
+⛔ `/api/gacha-calendar-snapshot.json` **已标记废弃**（响应带 `Deprecation: true` 头）：它透传整份 `lastData`，含显示层派生字段，且宿主重启即清空。新消费者请用上面的两个出口。旧接口的响应体与状态码保持不变，何时删除另定。
 
 ## 到期提醒（送达）—— 一份判定，三条装载路径
 
