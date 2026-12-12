@@ -1236,7 +1236,7 @@
 			// 2026-11-15 第五批：4 款 bwiki 游戏（langrisser / crashfever / bfzy / gwdz）。
 			// 导出纯解析步与条目事实入口，回归可以分别钉住：SMW `_dat` 的 `1/2026/9/10` 形态 /
 			// 历史卡池 wikitext 表格（裸日期与 `[[公告|日期]]` 两种写法）/ `Data:GachaConfig.json`
-			// （**JSON 直读**，含 9999 哨兵）/ 活动日历 `CALENDAR_DATA`（JS 字面量按括号切，**不 eval**）/
+			// （**JSON 直读**，含 9999 哨兵）/ 活动数据页 `Widget:活动数据`（**JSON 直读**，先剥 `<!-- -->` 注释）/
 			// `{}` ⇒ 抛结构错 / 抹掉时间锚点 ⇒ 该条目不进外显。
 			"batch5": {
 				ns_b5_pointOfText,
@@ -1258,7 +1258,6 @@
 				gwdzEventObjectsOf: ns_gwdz_eventObjectsOf,
 				gwdzEventPayloadOf: ns_gwdz_eventPayloadOf,
 				gwdzEvents: ns_gwdz_events,
-				gwdzFieldOf: ns_gwdz_fieldOf,
 				gwdzGacha: ns_gwdz_gacha,
 				gwdzGachaPayloadOf: ns_gwdz_gachaPayloadOf,
 				gwdzIsSentinel: ns_gwdz_isSentinel,

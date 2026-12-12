@@ -1,13 +1,13 @@
 // test/cases-batch6.mjs —— 第五批来源（2026-11-15 接入；2026-11-16 精简为 2 款 bwiki 游戏）
 //
 //   · `crashfever` 粉碎狂热（CrashFever）—— SMW `action=ask` 查 `类别::卡池`（标题/时间/结束时间/类别）
-//   · `gwdz` 怪物弹珠 —— 卡池 `Data:GachaConfig.json`（**JSON 直读**）+ 活动 `Widget:游戏活动日历`
-//     的 `CALENDAR_DATA.events`（JS 对象字面量，按括号切、**不 eval**）
+//   · `gwdz` 怪物弹珠 —— 卡池 `Data:GachaConfig.json`（**JSON 直读**）+ 活动 `Widget:活动数据`
+//     的 `events`（**JSON 直读**，先剥源站夹在正文里的 `<!-- … -->` 注释）
 //
 // ── 这一段守什么 ──
 //   ① **注册项**：id / 名称 / tz / 来源标签（逐字）/ 出厂展示 / 配色 / URL 逐字；
 //   ② **真夹具驱动**：SMW `_dat` 的 `1/2026/9/10` 形态
-//      / `Data:GachaConfig.json`（含 `9999` 哨兵与 `启用:false` 模板条目）/ `CALENDAR_DATA`
+//      / `Data:GachaConfig.json`（含 `9999` 哨兵与 `启用:false` 模板条目）/ `Widget:活动数据`
 //      （`recur` 每月轮换必须跳过）→ 「名 + 起止」都对得上绝对毫秒；
 //   ③ **引擎整轮 + 请求数**（bwiki 一律走宿主代理：1 / 2）；
 //   ④ **反证**：`{}` ⇒ **抛错**（结构损坏，不是 nomatch：引擎记 `*Fail`、面板不会静默"未公布"）；
@@ -204,19 +204,22 @@ export default async function run() {
 			JSON.stringify([items2.length, B5.gwdzGachaPayloadOf(items2, TZ_CN, GW_NOW) && "有外显"]));
 	}
 
-	// ═════════ ⑥ gwdz 活动侧：CALENDAR_DATA（不 eval）+ 引擎整轮 2 次请求 ═════════
-	section("第五批 ⑥：怪物弹珠（gwdz）活动 —— `CALENDAR_DATA.events` / recur 跳过 / 反证 / 引擎整轮");
+	// ═════════ ⑥ gwdz 活动侧：Widget:活动数据（JSON 直读）+ 引擎整轮 2 次请求 ═════════
+	section("第五批 ⑥：怪物弹珠（gwdz）活动 —— `Widget:活动数据` JSON 直读 / recur 跳过 / 反证 / 引擎整轮");
 	{
 		const GW_NOW = Date.parse("2026-11-15T12:00:00+08:00");
 		const outer = JSON.parse(fixtureBody(GW_CAL_URL));
-		const wikitext = outer.parse.wikitext;
-		check("`CALENDAR_DATA` 对象能被括号切出来（长度 > events 数组；不 eval）",
-			typeof wikitext === "string" && B5.gwdzCalendarObjectOf(wikitext).length > 1000);
-		check("`events:` 认的是**属性名**（注释里也出现「events 数组」字样，按裸 indexOf 会切到 meta.notices）",
-			B5.gwdzEventObjectsOf(B5.gwdzCalendarObjectOf(wikitext)).length > 0);
-		const items = B5.gwdzParseCalendar(wikitext, TZ_CN);
-		check("⇒ 5 条固定窗口（2 条 `recur` 每月轮换跳过；单日解禁 `endTime:\"\"` 没有窗口 ⇒ 跳过）",
-			items.length === 5, JSON.stringify(items.map((x) => x.event)));
+		const content = outer.query.pages[0].revisions[0].slots.main.content;
+		check("外层是 revisions 查询，正文是数据页原文（中间夹着 `<!-- … -->` 注释块）",
+			typeof content === "string" && /<!--[\s\S]*?-->/.test(content));
+		const calendar = B5.gwdzCalendarObjectOf(content);
+		check("剥掉注释后是 `{ meta, categories, events }`（JSON 直读，不 eval）",
+			!!calendar.meta && Array.isArray(calendar.categories) && Array.isArray(calendar.events));
+		check("`events` ⇒ 31 条事件对象", B5.gwdzEventObjectsOf(calendar).length === 31,
+			String(B5.gwdzEventObjectsOf(calendar).length));
+		const items = B5.gwdzParseCalendar(outer, TZ_CN);
+		check("⇒ 15 条固定窗口（7 条 `recur` 轮换 / 7 条单日解禁 / 1 条无终点 / 1 条只有 `rule` 的周常 ⇒ 跳过）",
+			items.length === 15, JSON.stringify(items.map((x) => x.event)));
 		const collab = items.find((x) => x.event === "新联动-无职转生Ⅲ联动");
 		check("在期活动：2026-11-15 11:00 ~ 12-02 10:59 +08（与卡池同窗口）",
 			!!collab && collab.startTs === Date.UTC(2026, 10, 15, 3, 0) && collab.endTs === Date.UTC(2026, 11, 2, 2, 59),
@@ -229,29 +232,44 @@ export default async function run() {
 			})(),
 			JSON.stringify(items.find((y) => y.event === "「弹珠高手记录」")));
 		const payload = B5.gwdzEventPayloadOf(items, TZ_CN, GW_NOW);
-		check("活动外显 = 结束最早的联动「新联动-无职转生Ⅲ联动」/ 悬停 2 行",
+		check("跨天维护窗口「Ver.33.1版本更新」⇒ 2026-11-11 23:00 ~ 11-12 05:00（`endTime` 跨天；kind = 源站 type）",
+			(() => {
+				const x = items.find((y) => y.event === "Ver.33.1版本更新");
+				return !!x && x.startTs === Date.UTC(2026, 10, 11, 15, 0) && x.endTs === Date.UTC(2026, 10, 11, 21, 0)
+					&& x.kind === "maint" && x.category === "maint" && x.display === "11-11 23:00 ~ 11-12 05:00";
+			})(),
+			JSON.stringify(items.find((y) => y.event === "Ver.33.1版本更新")));
+		check("活动外显 = 结束最早的联动「新联动-无职转生Ⅲ联动」/ 悬停 4 行",
 			!!payload && payload.event === "新联动-无职转生Ⅲ联动"
 			&& payload.eventDates === "11-15 11:00 ~ 12-02 10:59"
 			&& payload.eventDatesRaw === "2026-11-15 11:00 ~ 2026-12-02 10:59"
-			&& payload.events.length === 2 && payload.events[0].key === "gwdz:event:0",
+			&& payload.events.length === 4 && payload.events[0].key === "gwdz:event:0",
 			JSON.stringify(payload && [payload.event, payload.eventDates, payload.events.length]));
 		if (payload && payload.eventHover) assertHoverConvention("gwdz 活动悬停", payload.eventHover, { requireSet: true });
 
 		check("反证：`{}` ⇒ 抛错 `gwdz-calendar:bad-json`", throws(() => B5.gwdzParseCalendar({}), /gwdz-calendar:bad-json/));
-		// 反证：抹掉 2 条在期活动的 start ⇒ 只剩已结束的 ⇒ 外显 null
-		const noAnchor = wikitext.split('start: "2026-11-15"').join('startMissing: "2026-11-15"')
-			.split('start: "2026-10-02"').join('startMissing: "2026-10-02"');
-		check("反证：抹掉在期活动的 start ⇒ 条目 5→3、外显 null（不抛）",
+		check("反证：数据页不存在（`missing`）⇒ 抛错 `gwdz-calendar:bad-json`",
+			throws(() => B5.gwdzParseCalendar({ query: { pages: [{ missing: true }] } }), /gwdz-calendar:bad-json/));
+		check("反证：`events` 不是数组 ⇒ 抛错 `gwdz-calendar:bad-events`",
+			throws(() => B5.gwdzEventObjectsOf({ meta: {}, events: "nope" }), /gwdz-calendar:bad-events/));
+		check("反证：`events` 空数组 ⇒ 抛错 `gwdz-calendar:no-events`",
+			throws(() => B5.gwdzEventObjectsOf({ events: [] }), /gwdz-calendar:no-events/));
+		// 反证：抹掉 4 条在期活动的 start ⇒ 只剩已结束 / 未开始 ⇒ 外显 null
+		const noAnchor = JSON.parse(JSON.stringify(outer));
+		const inPeriod = new Set(["新联动-无职转生Ⅲ联动", "「弹珠高手记录」", "超究极·兵-米萨莉初降临", "超究极·杰-拉拉拜初降临"]);
+		for (const e of calendar.events) if (inPeriod.has(e.title)) delete e.start;
+		noAnchor.query.pages[0].revisions[0].slots.main.content = JSON.stringify(calendar);
+		check("反证：抹掉在期活动的 start ⇒ 条目 15→11、外显 null（不抛）",
 			(() => {
 				const it = B5.gwdzParseCalendar(noAnchor, TZ_CN);
-				return it.length === 3 && B5.gwdzEventPayloadOf(it, TZ_CN, GW_NOW) === null;
+				return it.length === 11 && B5.gwdzEventPayloadOf(it, TZ_CN, GW_NOW) === null;
 			})(),
 			JSON.stringify(B5.gwdzParseCalendar(noAnchor, TZ_CN).map((x) => x.event)));
 
 		// 引擎整轮：卡池 1 + 活动 1 = **2 次**请求（两侧 URL 不同）
 		const calls = [];
 		const rec = await refreshAt(GW_NOW, "gwdz", calls, null);
-		check("引擎：整轮 **2 次**请求（卡池 JSON 1 + 活动日历 1，两侧 URL 不同）",
+		check("引擎：整轮 **2 次**请求（卡池 JSON 1 + 活动数据页 1，两侧 URL 不同）",
 			calls.length === 2 && calls.includes(withOrigin(GW_JSON_URL)) && calls.includes(withOrigin(GW_CAL_URL)),
 			"requests=" + calls.length + " " + JSON.stringify(calls));
 		check("引擎外显：卡池 = 无职转生Ⅲ联动-6星3体up / 活动 = 新联动-无职转生Ⅲ联动（两侧都成功）",

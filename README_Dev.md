@@ -79,7 +79,7 @@ dsh-gacha-calendar/
 │       ├── 30-game-manjuu.js       # 蛮啾：蓝色星原：旅谣（国服官方公告 API / 星原档案室 promilia.wiki / TapTap；国际服官方公告）
 │       ├── 30-game-hl.js          # 碧蓝航线：国服（只接活动）/ 日服
 │       ├── 30-game-wonderplanet.js # WonderPlanet：粉碎狂热·日服（bwiki SMW ask）
-│       ├── 30-game-mixi.js        # MIXI：怪物弹珠·日服（Data:GachaConfig.json + 活动日历 CALENDAR_DATA）
+│       ├── 30-game-mixi.js        # MIXI：怪物弹珠·日服（Data:GachaConfig.json + 活动数据页 Widget:活动数据）
 │       ├── 30-game-dmm.js         # DMM：舰队Collection·日服（wikiwiki 期間限定出撃）
 │       ├── 30-game-smilegate.js   # Smilegate：卡厄斯梦境（TapTap topic SSR 默认 + bwiki 停更备选）
 │       ├── 30-game-longyuan.js    # 龙渊：物华弥新（bwiki 卡池 + biligame 官方公告活动侧）
