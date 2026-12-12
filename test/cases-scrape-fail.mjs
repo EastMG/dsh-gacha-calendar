@@ -89,4 +89,70 @@ export default function run() {
 		check("未配置行逐字不变（卡池未配置有效来源）",
 			half.lines.length === 1 && half.lines[0] === "赛马娘·日服 卡池未配置有效来源", JSON.stringify(half.lines));
 	}
+
+	section("失败原因归一 ③：normErr 分类（风控 / 未知错误码 / 来源改版 / 暂无当期 / 响应格式异常）");
+	{
+		const N = (m) => T.normErr(new Error(m));
+		const all = (list, want) => list.every((s) => N(s) === want);
+
+		// ── 米游社 retcode：有简称的用简称，查不到的只报号码 ──
+		check("`miyoushe-retcode-1034` / `wd-retcode-1034` ⇒ 风控拦截",
+			N("miyoushe-retcode-1034") === "风控拦截" && N("wd-retcode-1034") === "风控拦截",
+			JSON.stringify([N("miyoushe-retcode-1034"), N("wd-retcode-1034")]));
+		check("已知简称：1101/1102 ⇒ 帖子不存在、-100 ⇒ 登录失效、10001 ⇒ 需要登录、1001 ⇒ 未指定类型",
+			N("miyoushe-retcode-1101") === "帖子不存在" && N("wd-retcode-1102") === "帖子不存在"
+			&& N("wd-retcode--100") === "登录失效" && N("miyoushe-retcode-10001") === "需要登录"
+			&& N("miyoushe-retcode-1001") === "未指定类型",
+			JSON.stringify([N("miyoushe-retcode-1101"), N("wd-retcode--100"), N("miyoushe-retcode-10001"), N("miyoushe-retcode-1001")]));
+		check("查不到的米游社错误码 ⇒ 未知错误 N（不猜；负数也照原样带出）",
+			N("miyoushe-retcode-9999") === "未知错误 9999" && N("wd-retcode--123") === "未知错误 -123",
+			JSON.stringify([N("miyoushe-retcode-9999"), N("wd-retcode--123")]));
+		check("其它来源的错误码也只报号码（不套米游社的简称）",
+			N("planet-cms-retcode-10001") === "未知错误 10001" && N("bandori-code-1") === "未知错误 1"
+			&& N("komoe-tw-bad-code:2") === "未知错误 2" && N("uma-bad-response:500") === "未知错误 500"
+			&& N("hl-jp-list-changed:meta-7") === "未知错误 7" && N("nikki4-news-list-changed:ret-1") === "未知错误 1"
+			&& N("hl-cn-list-changed:code-3") === "未知错误 3",
+			JSON.stringify([N("planet-cms-retcode-10001"), N("bandori-code-1"), N("komoe-tw-bad-code:2"), N("uma-bad-response:500"),
+				N("hl-jp-list-changed:meta-7"), N("nikki4-news-list-changed:ret-1"), N("hl-cn-list-changed:code-3")]));
+
+		// ── 响应格式 / 无档期 / 结构 ──
+		check("bad-json 家族（带前缀也认）⇒ 响应格式异常",
+			all(["bad-json", "gwdz-calendar:bad-json", "uma-kr-proxy-bad-json", "hl-cn-list-changed:bad-json"], "响应格式异常"),
+			JSON.stringify(["bad-json", "gwdz-calendar:bad-json", "uma-kr-proxy-bad-json", "hl-cn-list-changed:bad-json"].map(N)));
+		check("读到了但没有档期（`-no-window` / `-no-events`）⇒ 暂无当期",
+			all(["gwdz-calendar:no-window", "gwdz-calendar:no-events", "bh2:no-window", "browndust2-payload-changed:no-window"], "暂无当期"),
+			JSON.stringify(["gwdz-calendar:no-window", "gwdz-calendar:no-events", "bh2:no-window", "browndust2-payload-changed:no-window"].map(N)));
+		check("结构读不出来（`-changed` / `-bad-*` / `-no-*` / parse-empty）⇒ 来源改版",
+			all(["gwdz-calendar:bad-events", "gwdz-config:bad-list", "uma-kr-no-blocks", "crashfever-ask:no-rows",
+				"bjhl-events-changed:no-rows", "canmoe-layout-changed", "nte-list-shape-changed", "imas-gakumas-rows-changed",
+				"parse-empty", "yys-detail-changed:artText", "reso-rev-changed:bad-timestamp", "browndust2-payload-changed:zone",
+				"nikki4-news-detail-changed:not-object"], "来源改版"),
+			JSON.stringify(["gwdz-calendar:bad-events", "uma-kr-no-blocks", "canmoe-layout-changed", "parse-empty", "yys-detail-changed:artText"].map(N)));
+
+		// ── 原有口径一个字不变 ──
+		check("HTTP 状态码（带来源前缀也认）⇒ HTTP nnn",
+			N("http-403") === "HTTP 403" && N("proxy-http-502") === "HTTP 502" && N("uma-kr-http-502") === "HTTP 502"
+			&& N("proxy-bad:403") === "HTTP 403" && N("proxy-bad:host not allowed: umamusume.com") === "代理响应异常",
+			JSON.stringify([N("http-403"), N("proxy-http-502"), N("uma-kr-http-502"), N("proxy-bad:403"), N("proxy-bad:host not allowed: umamusume.com")]));
+		check("超时 / 网络不通 / 无可用来源 不变",
+			T.normErr(Object.assign(new Error("aborted"), { name: "AbortError" })) === "超时"
+			&& N("fetch failed") === "网络不通" && N("TypeError: Failed to fetch") === "网络不通" && N("no-source") === "无可用来源",
+			JSON.stringify([N("fetch failed"), N("no-source")]));
+		check("GameKee / GameTora 自带环节名仍原样透出（不被 HTTP / 结构规则改写）",
+			N("GameKee 内容接口失败（content CDN：proxy-http-404）") === "GameKee 内容接口失败（content CDN：proxy-http-404）"
+			&& N("GameTora 数据文件失败（x）") === "GameTora 数据文件失败（x）",
+			JSON.stringify([N("GameKee 内容接口失败（content CDN：proxy-http-404）"), N("GameTora 数据文件失败（x）")]));
+		check("反向守卫：不含结构特征的原文不误判成改版 / 错误码",
+			all(["core transport 未注入", "settings-write-rejected:hidden", "返回格式不对",
+				"range2 需要源站 tz（源站墙钟原文不能按本机时区渲染）", "promilia-api-风控"], "抓取异常"),
+			JSON.stringify(["core transport 未注入", "settings-write-rejected:hidden", "返回格式不对", "promilia-api-风控"].map(N)));
+
+		// ── 面板明细：风控 / 暂无当期 逐字进悬停 ──
+		const risk = runOf({ name: "赛马娘·日服", gacha: [], events: [], gachaFail: { kind: "down", reason: "风控拦截" }, eventFail: null });
+		check("面板明细逐字 = `赛马娘·日服 卡池失败：风控拦截`",
+			risk.lines.length === 1 && risk.lines[0] === "赛马娘·日服 卡池失败：风控拦截", JSON.stringify(risk.lines));
+		const none = runOf({ name: "赛马娘·日服", gacha: [], events: [], gachaFail: { kind: "down", reason: "暂无当期" }, eventFail: null });
+		check("面板明细逐字 = `赛马娘·日服 卡池失败：暂无当期`",
+			none.lines.length === 1 && none.lines[0] === "赛马娘·日服 卡池失败：暂无当期", JSON.stringify(none.lines));
+	}
 }

@@ -598,6 +598,24 @@
 				return "";
 			}
 		}
+		// 米游社接口错误码 → 简称。只收有据可查的（米游社接口错误码汇编 + 本仓实测），
+		// 查不到的一律「未知错误 N」，不猜。`1034` = 请求遇到验证码（人机验证）。
+		const MIYOUSHE_RETCODE_NAMES = {
+			"1034": "风控拦截",
+			"1101": "帖子不存在",
+			"1102": "帖子不存在",
+			"1001": "未指定类型",
+			"-1": "参数错误",
+			"-101": "参数错误",
+			"1000": "参数错误",
+			"1002": "系统异常",
+			"-502": "服务异常",
+			"-100": "登录失效",
+			"-111": "登录失效",
+			"10001": "需要登录",
+			"1008": "用户信息不匹配",
+			"-10001": "请求头无效"
+		};
 		function normErr(err) {
 			const name = String((err && err.name) || "");
 			const msg = String((err && err.message) || err || "");
@@ -611,22 +629,28 @@
 				const bad = msg.match(/^proxy-bad:(\d{3})$/);
 				return bad ? "HTTP " + bad[1] : "代理响应异常";
 			}
-			const m = msg.match(/^(?:proxy-http|http)-(\d{3})$/);
-			if (m) return "HTTP " + m[1];
-			if (/^bad-json$/.test(msg)) return "响应格式异常";
-			if (/fetch failed|Failed to fetch|NetworkError|net::|Load failed|network error/i.test(msg)) return "网络不通";
-			if (/^no-source$/.test(msg)) return "无可用来源";
-			// 解析器用 throw 表达"页面结构变了/一条都没解析出来"（哨兵错误名见各解析器，统一带
-			// shape-changed / layout-changed / no-table / no-timer / no-chunk / no-section 这类后缀）：
-			// 给一句比"抓取异常"更有信息量的归因 —— 让"源站改版"在面板上**看得见**，
-			// 而不是伪装成"新卡池未公布"（终末地上次长期静默失灵就是这么来的）
-			if (/shape-changed|layout-changed|no-table|no-timer|no-chunk|no-section|no-banner|no-dates|no-activities|parse-empty/.test(msg)) {
-				return "源站改版（0 条）";
-			}
 			// 结构化内容接口（GameKee 编辑器 block / GameTora 数据文件）自带环节名，原样透出 ——
 			// 用户 2026-10-21 明确要求"错误文案要能看出是内容接口失败"，而不是被压成"抓取异常"。
-			// 只放行这两个前缀（其余仍是上面的归类），并限长，避免把整段 HTML 塞进面板。
+			// 只放行这两个前缀（其余仍是下面的归类），并限长，避免把整段 HTML 塞进面板。
 			if (/^(?:GameKee|GameTora) /.test(msg)) return msg.length > 80 ? msg.slice(0, 80) + "…" : msg;
+			// HTTP 状态码：直连 `http-403` / 代理 `proxy-http-502` / 带来源前缀的 `uma-kr-http-502` 一律同格式。
+			const m = msg.match(/(?:^|[-:])http-(\d{3})$/);
+			if (m) return "HTTP " + m[1];
+			// 源站接口自己回的错误码（不是 HTTP 状态码）：米游社的有简称，其余只报号码。
+			const mh = msg.match(/^(?:miyoushe|wd)-retcode-(-?\d+)$/);
+			if (mh) return MIYOUSHE_RETCODE_NAMES[mh[1]] || "未知错误 " + mh[1];
+			const code = msg.match(/(?:^|[-:])(?:retcode|code|ret|response|response_code|meta|api)[-:](-?\d+)$/);
+			if (code) return "未知错误 " + code[1];
+			if (/(?:^|[-:])bad-json$/.test(msg)) return "响应格式异常";
+			if (/fetch failed|Failed to fetch|NetworkError|net::|Load failed|network error/i.test(msg)) return "网络不通";
+			if (/^no-source$/.test(msg)) return "无可用来源";
+			// 页面读到了、但一条有起止的档期都没有 ⇒ 不是结构坏了，也没有当期内容。
+			if (/(?:^|[-:])no-(?:window|events)$/.test(msg)) return "暂无当期";
+			// 解析器用 throw 表达"页面结构变了/一条都没解析出来"（哨兵错误名见各解析器：
+			// `*-changed:*` / `shape-changed` / `layout-changed` / `bad-*` / `no-*` / `parse-empty`）：
+			// 给一句比"抓取异常"更有信息量的归因 —— 让"来源改版"在面板上**看得见**，
+			// 而不是伪装成"新卡池未公布"（终末地上次长期静默失灵就是这么来的）
+			if (/changed|parse-empty/.test(msg) || /(?:^|[-:])(?:bad|no)-[a-z-]+$/.test(msg)) return "来源改版";
 			return "抓取异常";
 		}
 		const isDown = (f) => !!f && f.kind === "down";
