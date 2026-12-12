@@ -40,7 +40,8 @@
 //      （纯函数 `tickerFlipLinesOf`）；动画播完只渲染 cur 一行（`tickerFlipRenderLinesOf`）。
 //   ⑩ 侧栏槽位布局（2026-10-30）：`styles/sidebar-footer.css` 把宿主的 `sidebar.footer.action`
 //      从"一行"改成"上下两行"，但**每条规则都必须带** `html:not([data-dsh-sidebar-footer-balanced])`
-//      `:not([data-dsh-sidebar-footer-compat])` 门槛（桌面壳自己接管这套布局，不能被我们盖掉）；
+//      `:not([data-dsh-sidebar-footer-compat])` 门槛（桌面壳自己接管这套布局，不能被我们盖掉），
+//      以及 `:not(:has(#dsh-desktop-sidebar-footer-styles))`（桌面壳装了自己的底部样式表时整段让路）；
 //      几何照桌面壳（槽位 100% + 8px / margin-inline: -4px / padding: 0 4px），且横向必须
 //      **显式 overflow-x: hidden** —— 只写 overflow-y 会把另一方向自动带成 auto，真机冒横向滚动条；
 //      同时守 90-plugin.js 的注册项用 `order` / `label`（宿主契约里没有 `priority`）。
@@ -1112,7 +1113,9 @@ export default async function run() {
 		check("styles/sidebar-footer.css 存在，且进了 build.mjs 的 CSS_ORDER（样式不会只躺着）",
 			footerCss.length > 0 && orderNames2.includes("sidebar-footer.css"));
 
-		const GATE = 'html:not([data-dsh-sidebar-footer-balanced]):not([data-dsh-sidebar-footer-compat]) body ';
+		const ATTR_GATE = 'html:not([data-dsh-sidebar-footer-balanced]):not([data-dsh-sidebar-footer-compat])';
+		const SHELL_GATE = ':not(:has(#dsh-desktop-sidebar-footer-styles))';
+		const GATE = ATTR_GATE + SHELL_GATE + ' body ';
 		const SLOT_SEL = '[data-slot="sidebar.footer.action"]';
 		const HAS2 = ":has(> * + *)";
 		const cssNoComments = footerCss.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -1126,7 +1129,16 @@ export default async function run() {
 		// 少一个 ⇒ 桌面壳某一档（默认 balanced / 兼容开关）下我们的 column 会盖掉它的 grid/column。
 		check("每条覆盖规则都带「桌面壳未接管」门槛（balanced + compat 两个 :not 都在，且逐条完整）",
 			footerRules.length === 3 && footerRules.every((r) => r.sel.startsWith(GATE))
+			&& footerRules.every((r) => r.sel.includes(ATTR_GATE) && r.sel.includes(SHELL_GATE))
 			&& (footerCss.match(/html:not\(\[data-dsh-sidebar-footer-balanced\]\):not\(\[data-dsh-sidebar-footer-compat\]\)/g) || []).length === 3,
+			footerRules.map((r) => r.sel).join(" | "));
+		// 🔑 2026-12-11：桌面壳装上自己的底部样式表（style#dsh-desktop-sidebar-footer-styles）后整段让路。
+		//   它的入口规则是按自己的 grid / 横向换行写的，我们一旦把槽位改回 flex-direction: column，
+		//   每个入口就变成「占满槽位高度且不许收缩」，底部变成滚动盒、后面的入口被挤出可见区。
+		//   判定必须挂在 html 上（样式表在 head 里，body 下面找不到它）。
+		check("每条覆盖规则都带「桌面壳未装自己的底部样式表」门槛 :not(:has(#dsh-desktop-sidebar-footer-styles))",
+			footerRules.length === 3 && footerRules.every((r) => r.sel.includes(SHELL_GATE))
+			&& (footerCss.match(/:not\(:has\(#dsh-desktop-sidebar-footer-styles\)\)/g) || []).length === 3,
 			footerRules.map((r) => r.sel).join(" | "));
 		check("门槛选择器里没有裸的 `html body` 变体（少了 :not 那两条就等于没门槛）",
 			!/html\s+body\s+\[data-slot/.test(cssNoComments));
@@ -1136,11 +1148,11 @@ export default async function run() {
 		check("三条规则都追加了「至少两个入口」门槛 :has(> * + *)（漏一条 ⇒ 单入口环境里照样改宿主布局）",
 			footerRules.length === 3 && footerRules.every((r) => r.sel.includes(SLOT_SEL + HAS2)),
 			footerRules.map((r) => r.sel).join(" | "));
-		check(":has() 门槛是**追加**的：双 :not() 在每条规则里仍各自完整（balanced + compat 都没被挤掉）",
+		check("「至少两个入口」门槛 :has(> * + *) 是**追加**的：双 :not() 在每条规则里仍各自完整（balanced + compat 都没被挤掉）",
 			footerRules.length === 3
 			&& footerRules.every((r) => r.sel.includes(":not([data-dsh-sidebar-footer-balanced])")
 				&& r.sel.includes(":not([data-dsh-sidebar-footer-compat])"))
-			&& footerRules.every((r) => r.sel.indexOf(":has(") > r.sel.indexOf(":not([data-dsh-sidebar-footer-compat])")),
+			&& footerRules.every((r) => r.sel.indexOf(HAS2) > r.sel.indexOf(":not([data-dsh-sidebar-footer-compat])")),
 			footerRules.map((r) => r.sel).join(" | "));
 		check(":has() 里写的就是 `> * + *`（至少两个直系子项），不是 `:has(*)` —— 后者一个入口也命中，门槛等于没有",
 			footerRules.length === 3 && footerRules.every((r) => /:has\(>\s*\*\s*\+\s*\*\)/.test(r.sel)),

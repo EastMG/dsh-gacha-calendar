@@ -1,4 +1,8 @@
-/* 只在桌面壳没有接管时才改：桌面壳会给自己加 data-dsh-sidebar-footer-* 属性 */
+/* 只在桌面壳没有接管底部排布时才改。桌面壳装上自己的样式表（head 里的 style#dsh-desktop-sidebar-footer-styles）后，
+   整段必须让路：它的入口规则 flex: 0 0 100% 是按它自己的 grid / 横向换行写的，
+   一旦我们把槽位改回 flex-direction: column，每个入口就变成「占满槽位高度且不许收缩」，
+   底部会变成一个滚动盒、后面的入口被挤出可见区。
+   （data-dsh-sidebar-footer-* 属性只在用户关掉对应偏好时才写 ="off"，默认是整个移除，不能用它判断外壳是否接管。） */
 /* 几何照 DSH Desktop 自己的写法：槽位按 100% + 8px / margin-inline: -4px 外溢，再用 4px 内边距收回。
    宿主入口自带同样的外溢几何（子项按 100% + 8px 落位），我们若写 width: 100% + padding: 0，
    子项就会比内容盒宽 4~8px ⇒ 横向溢出。 */
@@ -8,7 +12,7 @@
    不碰宿主的 flex 方向、不碰几何，把影响面压到最小。
    注意 :has() 是**额外**加的一层，原来的双 :not() 门槛必须同时保留。
    （本文件会被拼进 JS 模板字符串，注释里不许出现反引号与美元花括号） */
-html:not([data-dsh-sidebar-footer-balanced]):not([data-dsh-sidebar-footer-compat]) body [data-slot="sidebar.footer.action"]:has(> * + *) {
+html:not([data-dsh-sidebar-footer-balanced]):not([data-dsh-sidebar-footer-compat]):not(:has(#dsh-desktop-sidebar-footer-styles)) body [data-slot="sidebar.footer.action"]:has(> * + *) {
   display: flex !important;
   box-sizing: border-box;
   flex-direction: column;
@@ -28,13 +32,13 @@ html:not([data-dsh-sidebar-footer-balanced]):not([data-dsh-sidebar-footer-compat
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-html:not([data-dsh-sidebar-footer-balanced]):not([data-dsh-sidebar-footer-compat]) body [data-slot="sidebar.footer.action"]:has(> * + *) > * {
+html:not([data-dsh-sidebar-footer-balanced]):not([data-dsh-sidebar-footer-compat]):not(:has(#dsh-desktop-sidebar-footer-styles)) body [data-slot="sidebar.footer.action"]:has(> * + *) > * {
   flex: none;
   min-width: 0;
   max-width: 100%;
 }
 /* 侧栏收起成图标栏时居中，保持原有视觉；同样只在至少两个入口时生效 */
-html:not([data-dsh-sidebar-footer-balanced]):not([data-dsh-sidebar-footer-compat]) body [class*="collapsed"] [data-slot="sidebar.footer.action"]:has(> * + *) {
+html:not([data-dsh-sidebar-footer-balanced]):not([data-dsh-sidebar-footer-compat]):not(:has(#dsh-desktop-sidebar-footer-styles)) body [class*="collapsed"] [data-slot="sidebar.footer.action"]:has(> * + *) {
   align-items: center;
   overflow-x: hidden;
 }
