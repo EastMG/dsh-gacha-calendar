@@ -142,6 +142,12 @@ export default function run() {
 			N("GameKee 内容接口失败（content CDN：proxy-http-404）") === "GameKee 内容接口失败（content CDN：proxy-http-404）"
 			&& N("GameTora 数据文件失败（x）") === "GameTora 数据文件失败（x）",
 			JSON.stringify([N("GameKee 内容接口失败（content CDN：proxy-http-404）"), N("GameTora 数据文件失败（x）")]));
+		check("spica 列表页抽不出条目 ⇒ 来源改版；其余 empty 家族仍是抓取异常",
+			N("spica-list-empty") === "来源改版" && N("spica-event-list-empty") === "来源改版"
+			&& all(["p5x-list-empty", "bh2:empty-list", "zspms-cdn:empty-menu",
+				"ournotes-global-empty-events", "ournotes-global-empty-gachapages"], "抓取异常"),
+			JSON.stringify(["spica-list-empty", "spica-event-list-empty", "p5x-list-empty", "bh2:empty-list",
+				"zspms-cdn:empty-menu", "ournotes-global-empty-events", "ournotes-global-empty-gachapages"].map(N)));
 		check("反向守卫：不含结构特征的原文不误判成改版 / 错误码",
 			all(["core transport 未注入", "settings-write-rejected:hidden", "返回格式不对",
 				"range2 需要源站 tz（源站墙钟原文不能按本机时区渲染）", "promilia-api-风控"], "抓取异常"),
