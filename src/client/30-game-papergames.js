@@ -380,12 +380,10 @@ EVENT_FETCHERS["yslz"] = Object.assign(EVENT_FETCHERS["yslz"] || {}, {
 // ─────────────────────────────────────────────────────────────────────────────
 
 //
-// ── 源（两次链路：列表 1 次 + 详情按 id 缓存）────────────────────────────────────
-//   ① GET https://infinitynikki.nuanpaper.com/api/news
-//        200 / application/json; charset=utf-8 / 6,607 B（实测 2026-11-15）+ **无需任何 header**。
-//        结构 `{ data: { allNews: [5], notices: [5], news: [5] } }`，三桶**互相重叠**（同一篇会同时出现在
-//        allNews 与 notices/news 里）⇒ 按 `id` 去重后实测 **10 篇唯一**。
-//        ⚠️ **没有分页**：`page` / `limit` / `section` / `offset` 全被忽略（实测四种参数回的还是同一份 6,607 B）。
+// ── 源（两次链路：列表分页 + 详情按 id 缓存）────────────────────────────────────
+//   ① GET https://infinitynikki.nuanpaper.com/api/news?limit=100&offset=0
+//        200 / application/json；结构 `{ data: { total, data: [N] } }`（每页最多 100 条，按 offset 翻页，最多 4 页）。
+//        旧结构 `{ data: { allNews, notices, news, activity } }` 也兼容，按 id 去重。
 //        字段：`id` / `title` / `section`(0=资讯 1=公告) / `publish_time`(ISO UTC) / `cover` / `abstract`。
 //   ② GET https://infinitynikki.nuanpaper.com/news/{id}
 //        200 / text/html；正文与元数据都在 `__NEXT_DATA__` 的
@@ -418,8 +416,8 @@ EVENT_FETCHERS["yslz"] = Object.assign(EVENT_FETCHERS["yslz"] || {}, {
 //   · `raw` = 源站原文（连接号统一成 `~`，时间后缀剥掉）；`bannerDates` / `eventDates` = 补全后的绝对窗口。
 //
 // ── 取数（请求数）────────────────────────────────────────────────────────────
-//   列表 **1 次** + 只对**没缓存的 id** 取详情。详情按 id 缓存（24h TTL）+ **已结束的封存永不重取**
-//   ⇒ 稳态每轮只有列表那 1 个请求（实测首轮 1 + 10 = 11）。缓存是**引擎实例级**（本文件在 core 里位于
+//   列表最多 4 页（每页 100 条）+ 只对近 30 天内标题命中「限定共鸣复刻开启 / 奇想衣橱 | / 活动开启提醒 / 更新预告」的未缓存 id 取详情。详情按 id 缓存（24h TTL）+ **已结束的封存永不重取**
+//   ⇒ 稳态每轮只有列表那 1 个请求。缓存是**引擎实例级**（本文件在 core 里位于
 //   `createEngine` 内部）。轮内复用：卡池/活动两侧靠 `fetchRoundSeqOf()` 记住那一轮的结果，整轮仍 1 次列表请求。
 //
 // ── 失败语义 ────────────────────────────────────────────────────────────────
@@ -428,7 +426,7 @@ EVENT_FETCHERS["yslz"] = Object.assign(EVENT_FETCHERS["yslz"] || {}, {
 
 		// ── 常量 ──
 		const WXNN_TZ = "Asia/Shanghai";
-		const WXNN_LIST_URL = "https://infinitynikki.nuanpaper.com/api/news";
+		const WXNN_LIST_URL = "https://infinitynikki.nuanpaper.com/api/news?limit=100&offset=0";
 		const WXNN_NEWS_BASE = "https://infinitynikki.nuanpaper.com/news/";
 		const WXNN_SOURCE_LABEL = "官网公告";
 		const WXNN_DETAIL_TTL_MS = 24 * 60 * 60 * 1000;
@@ -445,17 +443,21 @@ EVENT_FETCHERS["yslz"] = Object.assign(EVENT_FETCHERS["yslz"] || {}, {
 		const WXNN_EVENT_ANCHOR_RE = /^(?:[※*·●▸➤〓■□☆◆◇>＞▶]\s*)*活动时间\s*[】\]]?\s*[：:]?\s*(.*)$/;
 		const WXNN_WINDOW_RE = new RegExp(
 			String.raw`^(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*`
-			+ String.raw`(?:版本更新后|版本更新完成后|更新维护后|(\d{1,2})\s*[:：]\s*(\d{2}))\s*`
+			+ String.raw`(?:(?:\d+(?:\.\d+)?\s*)?版本更新后|版本更新完成后|更新维护后|(\d{1,2})\s*[:：]\s*(\d{2}))\s*`
 			+ String.raw`[-~～—–－至到]\s*(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(\d{1,2})\s*[:：]\s*(\d{2})$`
 		);
 		const WXNN_MAINT_RE = new RegExp(
-			String.raw`(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*`
+			String.raw`(?:将于|将于\s*)?(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*`
 			+ String.raw`(\d{1,2})\s*[:：]\s*(\d{2})\s*[-~～—–－至到]\s*(\d{1,2})\s*[:：]\s*(\d{2})`
 		);
 		const WXNN_POOL_NAME_RE = /前往\s*「([^」]+)」\s*进行共鸣/;
 		const WXNN_BARE_NAME_RE = /^「([^」]+)」$/;
 		const WXNN_LEAD_NAME_RE = /^「[^」]+」/;
 		const WXNN_MAINT_LINE_RE = /维护/;
+		const WXNN_DETAIL_CANDIDATE_RE = /限定共鸣复刻开启|奇想衣橱\s*\||活动开启提醒|更新预告/;
+		const WXNN_LIST_LIMIT = 100;
+		const WXNN_LIST_MAX_PAGES = 4;
+		const WXNN_SCAN_DAYS = 30;
 
 		let wxnnCache = new Map();
 		let wxnnRoundCache = { seq: -1, promise: null };
@@ -478,16 +480,17 @@ EVENT_FETCHERS["yslz"] = Object.assign(EVENT_FETCHERS["yslz"] || {}, {
 		function wxnnListOf(raw) {
 			let j;
 			try { j = JSON.parse(String(raw == null ? "" : raw)); } catch { throw new Error("wxnn-list-changed:bad-json"); }
-			const data = j && j.data;
-			if (!data || typeof data !== "object") throw new Error("wxnn-list-changed:no-data");
-			// 取 `data` 下**所有数组**的并集：实测有 4 个栏目
-			//（allNews / notices / news / **activity**），写死三个会漏掉 activity 里的在期活动
-			//（2026-11-15 实测：1034「致独一无二的奇旅」在 activity 里，正在期）。
-			const buckets = Object.keys(data).filter((k) => Array.isArray(data[k]));
+			const root = j && j.data;
+			if (!root || typeof root !== "object") throw new Error("wxnn-list-changed:no-data");
+			// 当前接口返回 `{ data: { total, data: [...] } }`；旧接口返回多个栏目数组。
+			// 两种都收，列表页最多 100 条，后续分页由抓取器按需要拉取。
+			const page = Array.isArray(root.data) ? root.data : null;
+			const bucketKeys = Object.keys(root).filter((k) => Array.isArray(root[k]));
+			const buckets = page ? [page] : bucketKeys.map((k) => root[k]);
 			if (buckets.length === 0) throw new Error("wxnn-list-changed:no-buckets");
 			const out = [], seen = new Set();
-			for (const k of buckets) {
-				for (const it of data[k]) {
+			for (const bucket of buckets) {
+				for (const it of bucket) {
 					const id = wxnnNewsIdOf(it && it.id);
 					if (id == null || seen.has(id)) continue;
 					seen.add(id);
@@ -647,10 +650,21 @@ EVENT_FETCHERS["yslz"] = Object.assign(EVENT_FETCHERS["yslz"] || {}, {
 
 		async function wxnnCollect(signal, tz) {
 			const now = nowMs();
-			const list = wxnnListOf(await proxyFetchText(WXNN_LIST_URL));
+			const list = [];
+			const seen = new Set();
+			const cutoff = now - WXNN_SCAN_DAYS * 864e5;
+			for (let page = 0; page < WXNN_LIST_MAX_PAGES; page++) {
+				const url = WXNN_LIST_URL.replace(/([?&])offset=\d+/, "$1offset=" + page * WXNN_LIST_LIMIT);
+				const rows = wxnnListOf(await proxyFetchText(url));
+				for (const row of rows) if (!seen.has(row.id)) { seen.add(row.id); list.push(row); }
+				const oldest = rows.reduce((min, row) => row.publishTs > 0 && (min === 0 || row.publishTs < min) ? row.publishTs : min, 0);
+				if (rows.length < WXNN_LIST_LIMIT || (oldest > 0 && oldest < cutoff)) break;
+			}
 			let tried = 0, ok = 0;
 			let firstErr = null;
 			for (const it of list) {
+				if (!WXNN_DETAIL_CANDIDATE_RE.test(it.title)) continue;
+				if (it.publishTs > 0 && it.publishTs < cutoff) continue;
 				if (wxnnCachedOf(it.id, now)) continue;
 				tried++;
 				let fact = null;

@@ -1915,6 +1915,7 @@ export default async function runBatch2() {
 		const X = T.parsers.wxnn;
 		const raw = (name) => fixtureBody("fixture:" + name, { ["fixture:" + name]: name + "/response.txt" });
 		const LIST_RAW = raw("wxnn-list");
+		const LIST_1214_RAW = raw("wxnn-list-20261214");
 		const D92 = raw("wxnn-detail-1092");
 		const D93 = raw("wxnn-detail-1093");
 		const D94 = raw("wxnn-detail-1094");
@@ -1936,7 +1937,7 @@ export default async function runBatch2() {
 			return JSON.stringify({ data: { allNews: rows, notices: [], news: [] } });
 		};
 		const withList = (ids, fallback) => (u) => {
-			if (/\/api\/news$/.test(String(u))) return listOf(ids);
+			if (/\/api\/news(?:\?.*)?$/.test(String(u))) return listOf(ids);
 			return fallback ? fallback(String(u)) : null;
 		};
 		const urlsOf = (sink) => sink.filter((c) => c.via === "proxy").map((c) => String(c.url));
@@ -1963,7 +1964,8 @@ export default async function runBatch2() {
 				notices: [{ id: 12, title: "b" }],
 				news: [{ id: 12, title: "b" }],
 				activity: [{ id: 13, title: "c" }]
-			} })).length === 3,
+			} })).length === 3
+			&& X.wxnnListOf(JSON.stringify({ data: { total: 1, data: [{ id: 14, title: "paged", section: 0 }] } })).length === 1,
 			"并集应为 3（11/12/13，12 重复只算一次）");
 		check("条目已存在（id = wxnn）", !!s, s ? s.id : "缺失");
 			check("名称 = 无限暖暖", !!s && s.name === "无限暖暖", s && s.name);
@@ -1971,8 +1973,8 @@ export default async function runBatch2() {
 				!!s && s.tz === "Asia/Shanghai", s && String(s.tz));
 			check("defaultHidden = false（出厂展示）", !!s && s.defaultHidden === false, s && String(s.defaultHidden));
 			check("有游戏主题色（#rrggbb）", !!s && /^#[0-9A-Fa-f]{6}$/.test(String(s.color)), s && String(s.color));
-			check("卡池 url = 列表接口 `/api/news`（不分页：page/limit/section/offset 全被忽略）",
-				!!s && s.url === X.WXNN_LIST_URL && /\/api\/news$/.test(s.url), s && String(s.url));
+			check("卡池 url = 列表接口 `/api/news?limit=100&offset=0`（最多 4 页分页）",
+				!!s && s.url === X.WXNN_LIST_URL && /\/api\/news\?limit=100&offset=0$/.test(s.url), s && String(s.url));
 			check("活动 eventUrl = 同一条列表（两侧同一份载荷 ⇒ `fetchEntry` 只取一次）",
 				!!s && s.eventUrl === X.WXNN_LIST_URL, s && String(s.eventUrl));
 			check("两侧来源标签逐字 = 「官网公告」/「官网公告」（**提议**，等用户复核）",
@@ -2018,7 +2020,7 @@ export default async function runBatch2() {
 				throwsWith(() => X.wxnnListOf("{}"), /no-data/));
 			check("列表空串 ⇒ 抛错（`bad-json`）", throwsWith(() => X.wxnnListOf(""), /bad-json/));
 			check("三个桶都是空数组 ⇒ 抛错（`no-news`）",
-				throwsWith(() => X.wxnnListOf(JSON.stringify({ data: { allNews: [], notices: [], news: [] } })), /no-news/));
+				throwsWith(() => X.wxnnListOf(JSON.stringify({ data: { allNews: [], notices: [], news: [], activity: [] } })), /no-news/));
 
 			const p94 = X.wxnnPageOf(D94);
 			check("详情页 `__NEXT_DATA__.pageData` 能取到 title / publishTs / content_html",
@@ -2167,7 +2169,7 @@ export default async function runBatch2() {
 		// ── 反证 ④：列表 `{}` ⇒ 抛错（不是 nomatch）──
 		{
 			const sink = [];
-			const e = engineX(sink, { override: (u) => (/\/api\/news$/.test(u) ? "{}" : null) });
+			const e = engineX(sink, { override: (u) => (/\/api\/news(?:\?.*)?$/.test(u) ? "{}" : null) });
 			const s = e.__test.SOURCES.find((x) => x.id === "wxnn");
 			const r = await e.__test.fetchEntry(s);
 			check("反证：列表 `{}` ⇒ 该侧记 down，不是「未公布」",
@@ -2195,11 +2197,50 @@ export default async function runBatch2() {
 
 		// ── 反证 ⑥：全部详情都拿不到（缓存也空）⇒ down（别把封禁静默成「未公布」）──
 		{
-			const e = engineX([], { override: (u) => (/\/api\/news$/.test(u) ? listOf([1094, 1095, 1092]) : "") });
+			const e = engineX([], { override: (u) => (/\/api\/news(?:\?.*)?$/.test(u) ? listOf([1094, 1095, 1092]) : "") });
 			const s = e.__test.SOURCES.find((x) => x.id === "wxnn");
 			const r = await e.__test.fetchEntry(s);
 			check("反证：全部详情失败 + 缓存为空 ⇒ 该侧 down",
 				!!r.gachaFail && r.gachaFail.kind === "down", JSON.stringify(r.gachaFail));
+		}
+
+		// ── 真实分页快照（2026-12-14）：新数据结构 + 候选详情 + 3.0版本更新后 ──
+		{
+			const LIST_1214_URL = "https://infinitynikki.nuanpaper.com/api/news?limit=100&offset=0";
+			const LIST_1214 = LIST_1214_RAW;
+			const ids = X.wxnnListOf(LIST_1214);
+			check("新列表响应 `data.data` 的 100 条分页数组能解析，包含 12 月卡池/更新/活动提醒 id",
+				ids.length === 100 && [1199, 1198, 1196, 1195, 1194].every((id) => ids.some((x) => x.id === id)),
+				JSON.stringify({ count: ids.length, ids: ids.filter((x) => [1199,1198,1196,1195,1194].includes(x.id)).map((x) => x.id) }));
+			const calls = [];
+			clock.now = Date.parse("2026-12-20T12:00:00+08:00");
+			const e = engineX(calls, { override: (u) => {
+				const url = String(u);
+				if (url === LIST_1214_URL) return LIST_1214;
+				const m = /\/news\/(\d+)$/.exec(url);
+				if (!m) return null;
+				const id = Number(m[1]);
+				const dirs = {1199:"wxnn-detail-1199",1198:"wxnn-detail-1198",1196:"wxnn-detail-1196",1195:"wxnn-detail-1195",1194:"wxnn-detail-1194"};
+				return dirs[id] ? fixtureBody("fixture:" + dirs[id], { ["fixture:" + dirs[id]]: dirs[id] + "/response.txt" }) : null;
+			} });
+			const s = e.__test.SOURCES.find((x) => x.id === "wxnn");
+			const r = await e.__test.fetchEntry(s);
+			check("列表只请求 1 页，近 30 天只抓 12 个卡池/活动/更新公告详情（不抓生日资讯）",
+				calls.filter((x) => x.via === "proxy").length === 13
+				&& JSON.stringify(newsIdsOf(calls).sort((a,b)=>a-b)) === JSON.stringify([1128,1129,1130,1131,1132,1147,1183,1194,1195,1196,1198,1199]),
+				JSON.stringify(calls.filter((x) => x.via === "proxy").map((x) => x.url)));
+			check("12 月卡池命中：外显 = 最新公布的「梦尽于无终幕处」，起点由 12/16 维护结束 11:00 补出",
+				r.data.banner === "梦尽于无终幕处"
+				&& r.data.bannerDates === "2026-12-16 11:00 ~ 2027-01-06 03:49"
+				&& r.data.gacha.some((x) => x.title === "梦尽于无终幕处" && x.startTs === Date.UTC(2026, 11, 16, 3, 0)
+					&& x.endTs === Date.UTC(2027, 0, 5, 19, 49)),
+				JSON.stringify([r.data.banner,r.data.bannerDates,r.data.gacha&&r.data.gacha.map(x=>[x.title,x.startTs,x.endTs])]));
+			check("12 月活动命中：3 条版本更新后活动共用 12/16 维护结束 11:00；未来的梦织新岁不冒充当期",
+				r.data.event === "超级激化" && (r.data.events || []).length === 4
+				&& r.data.events.filter((x) => x.startTs === Date.UTC(2026,11,16,3,0)).length === 3
+				&& !r.data.events.some((x) => x.title === "梦织新岁"),
+				JSON.stringify((r.data.events||[]).map(x=>[x.title,x.startTs,x.endTs])));
+			assertHoverConvention("无限暖暖 12 月活动悬停", r.data.eventHover);
 		}
 	}
 

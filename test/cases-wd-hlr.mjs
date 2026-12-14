@@ -854,5 +854,37 @@ export default async function runWdHlr() {
 		check("⑬ 反向守卫：同一份外壳响应 ⇒ 活动侧也抛 `hlr-list-shell`，不是 null",
 			/^hlr-list-shell/.test(String(shellRun.evErr)) && shellRun.ev === void 0,
 			JSON.stringify([shellRun.evErr, shellRun.ev]));
+	// ─────────────────────⑭ 2026-12-14 活动「更新后」起点锚到同篇维护结束 ────────────────────
+	section("时空中的绘旅人 ⑭：同篇维护结束时刻锚定「更新后」活动起点");
+	{
+		const DETAIL_URL = "https://hlr.163.com/news/official/20261207/30882_1322168.html";
+		const body = fixtureBody(DETAIL_URL);
+		const detail = HLR.hlrParseDetail(body);
+		const year = HLR.hlrYearOf(detail, DETAIL_URL);
+		const blocks = HLR.hlrBlocksOf(detail.contentHtml);
+		const event = blocks.find((b) => b.includes("缱绻假日·旋影逐心"));
+		const at = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - 8 * 3600 * 1000;
+		const maintenance = HLR.hlrMaintenanceTextOf(detail.contentHtml);
+		const windowsWith = (line, anchorLine) => HLR.hlrWindowsWithMaintenanceOf(line, anchorLine, year, TZ_CN);
+		const after = blocks[blocks.indexOf(event) + 1];
+		check("⑭ 真实公告含独立维护窗 + 缱绻假日活动段，标题/年份可读", !!event && year === 2026 && maintenance === "2026年11月26日09:30 - 10:30", JSON.stringify([detail.title,year,maintenance]));
+		check("⑭ 「更新后」窗口可由 11-26 10:30 维护结束时刻补起点", HLR.hlrWindowsOf(event,year,TZ_CN).length===0 && windowsWith(event,maintenance).some(w=>w.startTs===at(2026,11,26,10,30)&&w.endTs===at(2027,1,7,5,0)), JSON.stringify(windowsWith(event,maintenance)));
+		check("⑭ 相对窗口日期与维护日期不一致时不锚定", windowsWith("2026年12月10日更新后 - 2026年12月24日05:00",maintenance).length===0, JSON.stringify(windowsWith("2026年12月10日更新后 - 2026年12月24日05:00",maintenance)));
+		check("⑭ 后续活动段不继承紧邻活动已消费的维护锚点", !!after && windowsWith(after,event).length===0, JSON.stringify(after&&windowsWith(after,event)));
+		{
+			const LIST_URL = "https://hlr.163.com/news/official/?maintenance-anchor-test=1";
+			const listHtml = `<a title="学院公告 | 11月26日不停服更新公告" href="${DETAIL_URL}"><span class="comment">2026年11月26日09:30 - 10:30</span></a>`;
+			const calls = [];
+			const transport = {
+				async fetchRaw(u) { throw new Error("must proxy " + u); },
+				async fetchViaProxy(u) { calls.push(String(u)); if (String(u)===LIST_URL) return listHtml; if (String(u)===HLR.HLR_LIST_URL) return B.hlrList; if (String(u)===DETAIL_URL) return body; throw new Error("unexpected HLR URL " + u); }
+			};
+			const engine = createEngine({ transport, storage: makeStore(), now: () => Date.parse("2026-12-20T12:00:00+08:00"), timer: { setTimeout, clearTimeout } });
+			const entry = engine.__test.SOURCES.find((x) => x.id === "hlr");
+			const fetched = await engine.__test.EVENT_FETCHERS.hlr.default(LIST_URL, undefined, entry.tz);
+			check("⑭-端到端 活动抓取器把维护结束时刻接入外显窗口", !!fetched && fetched.event === "缱绻假日·旋影逐心" && fetched.eventDates === "2026-11-26 10:30 ~ 2027-01-07 05:00", JSON.stringify(fetched && [fetched.event,fetched.eventDates]));
+			check("⑭-端到端 请求列表后只抓真实公告详情一次", calls.length === 2 && calls[0]===LIST_URL && calls[1]===DETAIL_URL, JSON.stringify(calls));
+		}
 	}
 }
+	}

@@ -150,6 +150,10 @@
 				hlrPointsOf,
 				hlrRolesOf,
 				hlrWindowsOf,
+				hlrMaintenanceTextOf,
+				hlrWindowsWithMaintenanceOf,
+				hlrMaintenanceAnchorOf,
+				hlrMaintenanceTextOf,
 				hlrYearOf,
 			},
 			// 2026-11-15：阴阳师（国服）官网公告 `/news/update/` 列表 + 详情。

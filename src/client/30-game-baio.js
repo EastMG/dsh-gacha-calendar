@@ -511,12 +511,13 @@
 		// 支持：`2026年11月5日 05:00 - 2026年11月19日 04:59`（两端绝对）
 		//       `2026年10月22日版本更新后 - 2026年12月3日 04:59`（起点相对 ⇒ startTs=null）
 		//       `2026年11月5日 - 2026年11月19日`（只有日期 ⇒ 00:00 / 23:59）
-		// ⚠️ 两端都必须**自带年份**：源站写 `10月29日 5:00 - 11月12日 04:59`（【家族遗藏】）时没有年份来源
-		//    ⇒ 整条不解（不猜当前年，与 hlr 同口径）。raw 保留源站原文（分隔符统一成 `~`）。
-		const PENGPENG_TAPTAP_POINT_RE = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(?:(\d{1,2})\s*[:：]\s*(\d{2})|(版本更新后|维护结束后|维护后|更新后))?/g;
+		//       `12月10日 5:00 - 12月24日 04:59`（两端省年份 ⇒ 借帖子发布时刻的墙钟补年）
+		// ⚠️ 省年份时**必须有年份线索**（`hint` = 帖子发布时刻的墙钟）：拿不到线索整条不解
+		//    （不猜当前年）。raw 保留源站原文（分隔符统一成 `~`）。
+		const PENGPENG_TAPTAP_POINT_RE = /(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(?:(\d{1,2})\s*[:：]\s*(\d{2})|(版本更新后|维护结束后|维护后|更新后))?/g;
 		const PENGPENG_TAPTAP_CONNECTOR_RE = /^\s*[-~～〜—–－至到]\s*$/;
 
-		function pengpengTaptapWindowsOf(text, tz = PENGPENG_TZ) {
+		function pengpengTaptapWindowsOf(text, tz = PENGPENG_TZ, hint = null) {
 			const s = String(text == null ? "" : text);
 			const toks = [];
 			PENGPENG_TAPTAP_POINT_RE.lastIndex = 0;
@@ -525,7 +526,7 @@
 				if (m[0] === "") { PENGPENG_TAPTAP_POINT_RE.lastIndex++; continue; }
 				toks.push({
 					start: m.index, end: m.index + m[0].length,
-					y: +m[1], mo: +m[2], d: +m[3],
+					y: m[1] != null ? +m[1] : null, mo: +m[2], d: +m[3],
 					h: m[4] != null ? +m[4] : null,
 					mi: m[5] != null ? +m[5] : null,
 					rel: m[6] || ""
@@ -537,10 +538,13 @@
 				const a = toks[i], b = toks[i + 1];
 				if (!PENGPENG_TAPTAP_CONNECTOR_RE.test(s.slice(a.end, b.start))) continue;
 				// 端点：起点 = 显式时刻 / 相对（未知）/ 只有日期（00:00）；终点 = 显式时刻 / 只有日期（23:59）
-				const startTs = a.rel ? null : sourceInstant(a.y, a.mo, a.d, a.h == null ? 0 : a.h, a.mi == null ? 0 : a.mi, tz);
+				const ay = inferYear(a.y, a.mo, hint);
+				if (ay == null) continue;                                    // 没有年份线索 ⇒ 整条不解（不猜当前年）
+				const by = b.y != null ? b.y : ay + (endsNextYear(a.mo, a.d, b.mo, b.d) ? 1 : 0);
+				const startTs = a.rel ? null : sourceInstant(ay, a.mo, a.d, a.h == null ? 0 : a.h, a.mi == null ? 0 : a.mi, tz);
 				const endTs = b.rel
 					? null
-					: sourceInstant(b.y, b.mo, b.d, b.h == null ? 23 : b.h, b.mi == null ? 59 : b.mi, tz);
+					: sourceInstant(by, b.mo, b.d, b.h == null ? 23 : b.h, b.mi == null ? 59 : b.mi, tz);
 				if (endTs == null) continue;                                    // 终点是相对表述 ⇒ 没有绝对时刻，丢掉
 				if (startTs != null && !(endTs > startTs)) continue;
 				const key = (startTs == null ? "open" : startTs) + "|" + endTs;
@@ -549,9 +553,9 @@
 				const aRaw = s.slice(a.start, a.end).replace(/\s+/g, " ").trim();
 				const bRaw = s.slice(b.start, b.end).replace(/\s+/g, " ").trim();
 				const endWall = sourceWallParts(endTs, tz);
-				const sameYear = a.y === endWall.y;
+				const sameYear = ay === endWall.y;
 				const startText = startTs == null
-					? (sameYear ? `${pad2(a.mo)}-${pad2(a.d)} ${a.rel}` : `${a.y}-${pad2(a.mo)}-${pad2(a.d)} ${a.rel}`)
+					? (sameYear ? `${pad2(a.mo)}-${pad2(a.d)} ${a.rel}` : `${ay}-${pad2(a.mo)}-${pad2(a.d)} ${a.rel}`)
 					: (sameYear ? fmtMdHm(startTs, tz) : fmtYmdHm(startTs, tz));
 				const endText = sameYear ? fmtMdHm(endTs, tz) : fmtYmdHm(endTs, tz);
 				out.push({ startTs, endTs, raw: `${aRaw} ~ ${bRaw}`, display: `${startText} ~ ${endText}` });
@@ -565,9 +569,12 @@
 			const seen = new Set();
 			for (const post of Array.isArray(posts) ? posts : []) {
 				const name = pengpengTaptapNameOf(post.title);
+				// TapTap 的 `publish_time` 是**秒**时间戳（实测 1794391200 = 2026-11-11），换算成毫秒再拆墙钟。
+				const pubTs = Number(post.publishTime) || 0;
+				const hint = pubTs > 0 ? sourceWallParts(pubTs < 1e12 ? pubTs * 1000 : pubTs, tz) : null;
 				for (const line of String(post.text == null ? "" : post.text).split("\n")) {
 					if (!/活动时间\s*[:：]/.test(line)) continue;               // 更新时间/折扣时间不算活动
-					for (const w of pengpengTaptapWindowsOf(line, tz)) {
+					for (const w of pengpengTaptapWindowsOf(line, tz, hint)) {
 						const key = name + "|" + (w.startTs == null ? "open" : w.startTs) + "|" + w.endTs;
 						if (seen.has(key)) continue;
 						seen.add(key);

@@ -254,6 +254,63 @@
 			return out;
 		}
 
+		// 维护时间段只用于紧邻的下一段「更新后」窗口；日期必须与活动起点相同。
+		const HLR_MAINTENANCE_POINT_RE = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(\d{1,2})\s*[:：]\s*(\d{2})\s*[-~～—–－至到]\s*(?:(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*)?(\d{1,2})\s*[:：]\s*(\d{2})/;
+		const HLR_UPDATE_AFTER_RANGE_RE = /(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*更新后\s*[-~～〜—–－至到]\s*(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(\d{1,2})\s*[:：]\s*(\d{2})/;
+		function hlrMaintenanceAnchorOf(text, refYear, tz = HLR_TZ) {
+			const m = HLR_MAINTENANCE_POINT_RE.exec(String(text == null ? "" : text));
+			if (!m) return null;
+			const y = m[1] != null ? +m[1] : (Number.isFinite(refYear) ? refYear : null);
+			if (y == null) return null;
+			const mo = +m[2], d = +m[3];
+			const endY = m[6] != null ? +m[6] : y;
+			const endMo = m[7] != null ? +m[7] : mo;
+			const endD = m[8] != null ? +m[8] : d;
+			return { y, mo, d, endTs: sourceInstant(endY, endMo, endD, +m[9], +m[10], tz) };
+		}
+		function hlrWindowsWithMaintenanceOf(text, maintenanceText, refYear, tz = HLR_TZ) {
+			const s = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+			const m = HLR_UPDATE_AFTER_RANGE_RE.exec(s);
+			const anchor = hlrMaintenanceAnchorOf(maintenanceText, refYear, tz);
+			if (!m || !anchor) return [];
+			const startY = m[1] != null ? +m[1] : (Number.isFinite(refYear) ? refYear : null);
+			if (startY == null || startY !== anchor.y || +m[2] !== anchor.mo || +m[3] !== anchor.d) return [];
+			const endY = m[4] != null ? +m[4] : startY + (endsNextYear(+m[2], +m[3], +m[5], +m[6]) ? 1 : 0);
+			const startTs = anchor.endTs;
+			const endTs = sourceInstant(endY, +m[5], +m[6], +m[7], +m[8], tz);
+			if (!(endTs > startTs)) return [];
+			const aRaw = s.slice(m.index, m.index + m[0].length).replace(/\s+/g, " ").trim();
+			return [{ startTs, endTs, raw: aRaw.replace(/\s*[-~～〜—–－至到]\s*/, " ~ "), display: fmtWindow(startTs, endTs, tz) }];
+		}
+		function hlrMaintenanceTextOf(contentHtml) {
+			const s = String(contentHtml == null ? "" : contentHtml);
+			const headings = /<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi;
+			let h;
+			while ((h = headings.exec(s))) {
+				const heading = textOf(h[1]).replace(/\s+/g, " ").trim();
+				if (!/^【(?:更新时间|维护时间)】$/.test(heading)) continue;
+				const tail = s.slice(headings.lastIndex);
+				const paragraphs = tail.match(/<p\b[^>]*>[\s\S]*?<\/p>/gi) || [];
+				let text = "";
+				for (const paragraph of paragraphs) {
+					const inner = /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(paragraph);
+					const value = inner ? textOf(inner[1]).replace(/\s+/g, " ").trim() : "";
+					if (!value) continue;                       // 图片/空白段不算正文内容
+					text = value;
+					break;                                      // 只允许跳过无文本段，不越过其他正文
+				}
+				if (!text) return "";
+				const m = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(\d{1,2})\s*[:：]\s*(\d{2})\s*[-~～—–－至到]\s*(?:(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*)?(\d{1,2})\s*[:：]\s*(\d{2})/.exec(text);
+				if (!m) return "";
+				const endY = m[6] != null ? +m[6] : +m[1];
+				const endMo = m[7] != null ? +m[7] : +m[2];
+				const endD = m[8] != null ? +m[8] : +m[3];
+				if (endY !== +m[1] || endMo !== +m[2] || endD !== +m[3]) return "";
+				return text;
+			}
+			return "";
+		}
+
 		// 正文段落（`<p>`）→ 纯文本；画廊/卡池名与画灵名都在同一段里
 		function hlrBlocksOf(contentHtml) {
 			const s = String(contentHtml == null ? "" : contentHtml);
@@ -360,8 +417,8 @@
 		//    只要段落里出现「画廊 / 卡池」且**恰有一个**窗口，就按该窗口记（源站把活动与该活动的
 		//    画廊写在同一段；多窗口 ⇒ 归属不明，不产出）。名字依次尝试：「…」/ [..]【..】贴近
 		//    画廊/卡池 的短语；摘不到名字 ⇒ 新路径不产出（不造无名卡池）。
-		//    ⚠️ 已知限制：`10月22日更新后-…` 这种「更新后」起点没有可锚的维护结束时刻
-		//    （不停服更新公告里不写钟点）⇒ 该段仍解析不出窗口（见回归 ⑨ 的反证）。
+		//    ⚠️ 卡池段仍只走 hlrWindowsOf（不消费维护锚点）：「10月22日更新后-…」起点解析不出窗口；
+		//    维护锚点仅用于学院公告的活动段（见 hlrWindowsWithMaintenanceOf）。
 		function hlrGalleryRowsOf(block, refYear, tz = HLR_TZ) {
 			const t = String(block == null ? "" : block);
 			if (!t) return [];
@@ -472,12 +529,20 @@
 					// 2026-11-26 修（审计 A / hlr）：公告/维护/更新公告类标题**只能当窗口来源**，
 					// 不能当外显名 ⇒ 逐段按**子标题**成条；摘不到子标题的段不产出（不拿公告标题顶）。
 					if (hlrIsNoticeTitle(title)) {
+						const maintenanceText = hlrMaintenanceTextOf(detail.contentHtml);
+						let pendingMaintenance = "";
 						for (const block of hlrBlocksOf(detail.contentHtml)) {
 							const wins = hlrWindowsOf(block, refYear, tz);
-							if (wins.length === 0) continue;
-							const name = hlrNoticeSubNameOf(block);
-							if (!name) continue;
-							for (const w of wins) rows.push({ ...w, title, name });
+							const anchored = pendingMaintenance ? hlrWindowsWithMaintenanceOf(block, pendingMaintenance, refYear, tz) : [];
+							const allWins = wins.concat(anchored);
+							if (allWins.length > 0) {
+								const name = hlrNoticeSubNameOf(block);
+								if (name) for (const w of allWins) rows.push({ ...w, title, name });
+							}
+							// 维护锚点只对紧邻的下一段有效；消费或跳过后都清空，避免同篇其他“更新后”误用。
+							const isMaintenance = (!!maintenanceText && block === maintenanceText)
+								|| /^(?:【更新时间】|【维护时间】|维护时间[:：]?)/.test(block);
+							pendingMaintenance = isMaintenance ? block : "";
 						}
 						continue;
 					}

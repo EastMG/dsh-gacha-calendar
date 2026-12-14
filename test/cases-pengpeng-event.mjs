@@ -7,10 +7,11 @@
 //      卡池侧本批**默认置空**（2026-11-13 用户拍板）+ 两个 bwiki 备选（SMW ask / /pengpeng 表格，
 //      解析逐字断言在 cases-new5 ④）；
 //   ② 解析：两页真夹具（`?page=1` / `?page=2`）各 10 帖；标题 + `topic.summary` 的纯文本行；
-//      活动名取标题里的【…】，窗口取 `▸活动时间：…` 那一行；**只有日期没有年份的不解**（【家族遗藏】）；
+//      活动名取标题里的【…】，窗口取 `▸活动时间：…` 那一行；**省年份的借该帖发布时刻补年**（【家族遗藏】），
+//      拿不到发布时刻仍不解（不猜当前年）；
 //   ③ 当期（2026-11-11 00:00 +08）：两页都含在期活动 ⇒ **2 个请求，保留两条活动**；
 //      外显 = 新风同行 11-05 05:00 ~ 11-19 04:59；
-//   ④ 反向证明：删掉「活动时间：」⇒ 解析空、抓取 null；无年份 ⇒ 不是窗口；`__NUXT_DATA__` 缺失 /
+//   ④ 反向证明：删掉「活动时间：」⇒ 解析空、抓取 null；无年份且无线索 ⇒ 不是窗口；`__NUXT_DATA__` 缺失 /
 //      SSR 里没有帖子列表 ⇒ 抛错（抓取失败 ≠ 未公布）；
 //   ⑤ 第 2 页抓挂不影响第 1 页（如实 null，不抛错）；
 //   ⑥ 旧 bwiki 源（altSources）仍能手动用：期内 now（09-15）照样出「彷徨往昔」；
@@ -164,7 +165,7 @@ export default async function runPengpengEvent() {
 	}
 
 	// ─────────────────────② SSR → 帖子 / 活动事实 ─────────────────────
-	section("夜幕之下 ②：tab 页 SSR 解析（10 帖 / 标题 + 摘要行 / 活动名取【…】/ 无年份不解）");
+	section("夜幕之下 ②：tab 页 SSR 解析（10 帖 / 标题 + 摘要行 / 活动名取【…】/ 省年份借发布时刻补年）");
 	{
 		const posts1 = TT.ns_taptap_topicPostsOf(B.t1);
 		const posts2 = TT.ns_taptap_topicPostsOf(B.t2);
@@ -192,13 +193,20 @@ export default async function runPengpengEvent() {
 			&& a1[0].raw === "2026年11月5日 05:00 ~ 2026年11月19日 04:59"
 			&& a1[0].display === "11-05 05:00 ~ 11-19 04:59",
 			JSON.stringify(a1));
-		check("第 2 页只解出画廊夜游：同页的【家族遗藏】`10月29日 5:00 - 11月12日 04:59` **没有年份 ⇒ 不解**",
-			a2.length === 1 && a2[0].name === "画廊夜游"
-			&& a2[0].raw === "2026年10月29日 05:00 ~ 2026年11月12日 04:59"
-			&& !a2.some((x) => /家族遗藏/.test(x.name)),
-			JSON.stringify(a2.map((x) => [x.name, x.raw])));
-		check("活动事实带该帖的 moment 链接（画廊夜游 866… 之外的 863395943943245309）",
-			(a2[0] || {}).url === "https://www.taptap.cn/moment/863395943943245309", JSON.stringify((a2[0] || {}).url));
+		check("第 2 页解出两条：画廊夜游（自带年份）+【家族遗藏】（省年份 ⇒ 借该帖发布时刻补到 2026 年）",
+			a2.length === 2
+			&& a2[0].name === "家族遗藏" && a2[0].raw === "10月29日 5:00 ~ 11月12日 04:59"
+			&& a2[0].startTs === Date.UTC(2026, 9, 28, 21, 0) && a2[0].endTs === Date.UTC(2026, 10, 11, 20, 59)
+			&& a2[1].name === "画廊夜游" && a2[1].raw === "2026年10月29日 05:00 ~ 2026年11月12日 04:59"
+			&& a2[1].startTs === a2[0].startTs && a2[1].endTs === a2[0].endTs,
+			JSON.stringify(a2.map((x) => [x.name, x.raw, x.startTs, x.endTs])));
+		check("补年只补时刻、不改原文：家族遗藏的 raw 仍是源站那串（没有年份）",
+			a2[0].raw.indexOf("年") < 0 && a2[0].display === "10-29 05:00 ~ 11-12 04:59",
+			JSON.stringify([a2[0].raw, a2[0].display]));
+		check("活动事实带该帖的 moment 链接（家族遗藏 863861179183793643 / 画廊夜游 863395943943245309）",
+			(a2.find((x) => x.name === "家族遗藏") || {}).url === "https://www.taptap.cn/moment/863861179183793643"
+			&& (a2.find((x) => x.name === "画廊夜游") || {}).url === "https://www.taptap.cn/moment/863395943943245309",
+			JSON.stringify(a2.map((x) => [x.name, x.url])));
 		check("活动名取标题里的【…】；没有【】⇒ 整条标题（不改写、不补字）",
 			PP.pengpengTaptapNameOf("🍃【新风同行】限时活动 即将开启") === "新风同行"
 			&& PP.pengpengTaptapNameOf("《夜幕之下》活动版本PV：羊群安息处") === "《夜幕之下》活动版本PV：羊群安息处",
@@ -234,18 +242,20 @@ export default async function runPengpengEvent() {
 		check("endTs = 2026-11-19 04:59 +08（UTC 11-18 20:59）",
 			!!event && (event.events.find((x) => x.title === "新风同行") || {}).endTs === Date.UTC(2026, 10, 18, 20, 59),
 			JSON.stringify(event && event.events && event.events.map((x) => [x.title, x.endTs])));
-		check("两页仍在期的活动都保留在悬停，按结束时间排列",
-			!!event && event.eventHover === "画廊夜游   10-29 05:00 ~ 11-12 04:59\n新风同行   11-05 05:00 ~ 11-19 04:59", JSON.stringify(event && event.eventHover));
-		check("`eventHoverItems` 保留第二页仍在期的画廊夜游与第一页的新风同行",
-			!!event && Array.isArray(event.eventHoverItems) && event.eventHoverItems.length === 2
-			&& event.eventHoverItems[0].title === "画廊夜游" && event.eventHoverItems[1].title === "新风同行",
+		check("两页仍在期的活动都保留在悬停，省年份活动按发布时刻补年",
+			!!event && event.eventHover === "家族遗藏   10-29 05:00 ~ 11-12 04:59\n画廊夜游   10-29 05:00 ~ 11-12 04:59\n新风同行   11-05 05:00 ~ 11-19 04:59", JSON.stringify(event && event.eventHover));
+		check("`eventHoverItems` 保留两页的两条同窗活动 + 第 1 页的新风同行",
+			!!event && Array.isArray(event.eventHoverItems) && event.eventHoverItems.length === 3
+			&& event.eventHoverItems[0].title === "家族遗藏" && event.eventHoverItems[1].title === "画廊夜游"
+			&& event.eventHoverItems[2].title === "新风同行",
 			JSON.stringify(event && event.eventHoverItems));
-		check("`events[]` 两条档期完整保留，primary 仍是新风同行",
-			!!event && Array.isArray(event.events) && event.events.length === 2
-			&& event.events[0].title === "画廊夜游"
-			&& event.events[0].startTs === Date.UTC(2026, 9, 28, 21, 0)
-			&& event.events[0].endTs === Date.UTC(2026, 10, 11, 20, 59)
-			&& event.events[1].source === "primary" && event.events[1].title === "新风同行",
+		check("`events[]` 三条档期完整保留，primary 仍是新风同行",
+			!!event && Array.isArray(event.events) && event.events.length === 3
+			&& event.events[0].title === "家族遗藏" && event.events[0].source === "hover"
+			&& event.events[1].title === "画廊夜游" && event.events[1].source === "hover"
+			&& event.events[1].startTs === Date.UTC(2026, 9, 28, 21, 0)
+			&& event.events[1].endTs === Date.UTC(2026, 10, 11, 20, 59)
+			&& event.events[2].source === "primary" && event.events[2].title === "新风同行",
 			JSON.stringify(event && event.events.map((x) => [x.title, x.source])));
 		if (event && event.eventHover) assertHoverConvention("pengpeng 活动", event.eventHover, { requireSet: true });
 		check("第 1 页有当期活动仍读完两页预算，旧公告可以晚于新公告结束",
@@ -295,9 +305,22 @@ export default async function runPengpengEvent() {
 		check("反证：上面那一次翻满了 2 页（没有覆盖当前窗口的活动 ≠ 提前停）", tr.calls.length === 2, String(tr.calls.length));
 
 		// (c) 无年份 / 相对起点 —— 直接打区间解析函数
-		check("反证：窗口两端缺年份（`10月29日 5:00 - 11月12日 04:59`）⇒ 不是窗口（不猜当前年）",
+		check("反证：窗口两端缺年份且**没有年份线索**（`10月29日 5:00 - 11月12日 04:59`）⇒ 不是窗口（不猜当前年）",
 			PP.pengpengTaptapWindowsOf("▸活动时间：10月29日 5:00 - 11月12日 04:59", TZ_CN).length === 0,
 			JSON.stringify(PP.pengpengTaptapWindowsOf("▸活动时间：10月29日 5:00 - 11月12日 04:59", TZ_CN)));
+		check("反证的反证：给了线索（帖子发布时刻）就解得出来，raw 仍是源站原文",
+			(() => {
+				const w = PP.pengpengTaptapWindowsOf("▸活动时间：10月29日 5:00 - 11月12日 04:59", TZ_CN, { y: 2026, mo: 10 });
+				return w.length === 1 && w[0].startTs === Date.UTC(2026, 9, 28, 21, 0)
+					&& w[0].endTs === Date.UTC(2026, 10, 11, 20, 59) && w[0].raw === "10月29日 5:00 ~ 11月12日 04:59";
+			})(),
+			JSON.stringify(PP.pengpengTaptapWindowsOf("▸活动时间：10月29日 5:00 - 11月12日 04:59", TZ_CN, { y: 2026, mo: 10 })));
+		check("跨年：起点 12 月、终点 1 月（两端都省年份）⇒ 终点记次年",
+			(() => {
+				const w = PP.pengpengTaptapWindowsOf("▸活动时间：12月28日 5:00 - 1月5日 04:59", TZ_CN, { y: 2026, mo: 12 });
+				return w.length === 1 && w[0].startTs === Date.UTC(2026, 11, 27, 21, 0) && w[0].endTs === Date.UTC(2027, 0, 4, 20, 59);
+			})(),
+			JSON.stringify(PP.pengpengTaptapWindowsOf("▸活动时间：12月28日 5:00 - 1月5日 04:59", TZ_CN, { y: 2026, mo: 12 })));
 		check("反证：起点「版本更新后」⇒ startTs 必须是 null（不许猜钟点）",
 			(() => {
 				const w = PP.pengpengTaptapWindowsOf("▸活动时间：2026年10月22日版本更新后 - 2026年12月3日 04:59", TZ_CN);
@@ -354,22 +377,23 @@ export default async function runPengpengEvent() {
 	}
 
 	// ─────────────────────⑦ 翻页策略（两页预算） ─────────────────────
-	section("夜幕之下 ⑦：第 1 页覆盖不到当前窗口（10-30）⇒ 翻第 2 页拿到画廊夜游（2 个请求）");
+	section("夜幕之下 ⑦：第 1 页覆盖不到当前窗口（10-30）⇒ 翻第 2 页拿到省年份的家族遗藏（2 个请求）");
 	{
 		const tr = makeTransport();
 		const e = engineAt(NOW_OLS, tr);
 		const s = e.__test.SOURCES.find((x) => x.id === "pengpeng");
 		const got = await e.__test.EVENT_FETCHERS["pengpeng"].default(s.eventUrl, undefined, s.tz);
-		check("第 2 页活动 = 画廊夜游 10-29 05:00 ~ 11-12 04:59（第 1 页无在期活动 ⇒ 翻页）",
-			got && got.event === "画廊夜游" && got.eventDates === "10-29 05:00 ~ 11-12 04:59",
-			JSON.stringify(got && [got.event, got.eventDates]));
+		check("第 2 页活动 = 家族遗藏 10-29 05:00 ~ 11-12 04:59（省年份由发布时刻补齐；第 1 页无在期活动 ⇒ 翻页）",
+			got && got.event === "家族遗藏" && got.eventDates === "10-29 05:00 ~ 11-12 04:59"
+			&& got.eventDatesRaw === "10月29日 5:00 ~ 11月12日 04:59",
+			JSON.stringify(got && [got.event, got.eventDates, got.eventDatesRaw]));
 		check("请求顺序 = page1 → page2（各 1 次，最多 2 页）",
 			tr.calls.length === 2 && urlsOf(tr)[0] === TOPIC1 && urlsOf(tr)[1] === TOPIC2,
 			JSON.stringify(urlsOf(tr)));
 	}
 
 	// ─────────────────────⑧ 空档期的「下一期预告」（2026-11-26 活网审计 A）─────────────────────
-	section("夜幕之下 ⑧：空档期只有「下一期预告」（11-26 05:00 开）⇒ 外显 null / 数组+悬停收待开");
+	section("夜幕之下 ⑧：审计快照含已开活动与下一期预告 ⇒ 外显已开活动 / 数组保留待开");
 	{
 		// 审计时刻：2026-11-26 02:52:37 +08（距开服 2 小时 7 分）
 		const NOW_PRE = Date.parse("2026-11-26T02:52:37+08:00");
@@ -377,36 +401,36 @@ export default async function runPengpengEvent() {
 		const e = engineAt(NOW_PRE, tr);
 		const s = e.__test.SOURCES.find((x) => x.id === "pengpeng");
 		const got = await e.__test.EVENT_FETCHERS["pengpeng"].default(s.eventUrl, undefined, s.tz);
+		const posts1 = TT.ns_taptap_topicPostsOf(B.p1_1125);
+		const posts2 = TT.ns_taptap_topicPostsOf(B.p2_1125);
+		const rowsNow = PP.pengpengTaptapActivitiesOf(posts1, TZ_CN).concat(PP.pengpengTaptapActivitiesOf(posts2, TZ_CN));
 
 		check("空档期：抓取器仍返回对象（不再整条 nomatch）", !!got && typeof got === "object", JSON.stringify(got));
-		check("**外显不取未来期**：`event` / `eventDates` / `eventDatesRaw` 都不设（如实「未公布」）",
-			!!got && got.event === void 0 && got.eventDates === void 0 && got.eventDatesRaw === void 0,
+		check("已开活动外显：家族遗藏 / 11-19 05:00 ~ 12-03 04:59（原文省年份，由发布时刻补齐）",
+			!!got && got.event === "家族遗藏" && got.eventDates === "11-19 05:00 ~ 12-03 04:59"
+			&& got.eventDatesRaw === "11月19日 5:00 ~ 12月3日 04:59",
 			JSON.stringify(got && [got.event, got.eventDates, got.eventDatesRaw]));
-		check("`events[]` 收到待开的那期：秘密弹道 / 11-26 05:00 ~ 12-10 04:59（源站原文逐字）",
+		check("外显活动进入 `events[]`；已有在期活动时不混入尚未开始的预告",
 			!!got && Array.isArray(got.events) && got.events.length === 1
-			&& got.events[0].title === "秘密弹道"
-			&& got.events[0].raw === "2026年11月26日 05:00 ~ 2026年12月10日 04:59",
-			JSON.stringify(got && got.events && got.events.map((x) => [x.title, x.raw])));
-		check("绝对时刻：startTs = 2026-11-26 05:00 +08（UTC 11-25 21:00）/ endTs = 12-10 04:59 +08（UTC 12-09 20:59）",
-			!!got && got.events[0].startTs === Date.UTC(2026, 10, 25, 21, 0) && got.events[0].endTs === Date.UTC(2026, 11, 9, 20, 59),
+			&& got.events[0].title === "家族遗藏" && got.events[0].source === "primary"
+			&& got.events[0].raw === "11月19日 5:00 ~ 12月3日 04:59",
+			JSON.stringify(got && got.events && got.events.map((x) => [x.title, x.raw, x.source])));
+		check("绝对时刻：家族遗藏 startTs = 11-19 05:00 +08 / endTs = 12-03 04:59 +08",
+			!!got && got.events[0].startTs === Date.UTC(2026, 10, 18, 21, 0)
+			&& got.events[0].endTs === Date.UTC(2026, 11, 2, 20, 59),
 			JSON.stringify(got && got.events && got.events.map((x) => [x.startTs, x.endTs])));
-		check("数组条目 tz = Asia/Shanghai + source 事实齐全（显示层据此画 state=wait）",
-			!!got && got.events[0].tz === "Asia/Shanghai" && got.events[0].source === "hover",
-			JSON.stringify(got && got.events && got.events.map((x) => [x.tz, x.source])));
-		check("只有 1 条预告 ⇒ 不设 eventHover（交回 UI 默认两行式），但条目事实留给显示层",
-			!!got && got.eventHover === void 0 && Array.isArray(got.eventHoverItems) && got.eventHoverItems.length === 1,
-			JSON.stringify(got && [got.eventHover, got.eventHoverItems]));
+		check("外显活动 source = primary、tz = Asia/Shanghai；页面里仍有未开始预告，但不抢外显",
+			!!got && got.events[0].tz === "Asia/Shanghai" && got.events[0].source === "primary"
+			&& rowsNow.some((x) => x.name === "秘密弹道" && x.startTs > NOW_PRE),
+			JSON.stringify(got && got.events && got.events.map((x) => [x.title, x.tz, x.source])));
 		check("空档期照样翻到第 2 页再判（第 1 页没有在期活动 ⇒ 2 个请求）",
 			tr.calls.length === 2 && urlsOf(tr)[0] === TOPIC1 && urlsOf(tr)[1] === TOPIC2, JSON.stringify(urlsOf(tr)));
 
 		// 反向证明①：同一份原始响应，按旧判据（只收 coversNow）确实一条都收不到
-		const posts1 = TT.ns_taptap_topicPostsOf(B.p1_1125);
-		const posts2 = TT.ns_taptap_topicPostsOf(B.p2_1125);
-		const rowsNow = PP.pengpengTaptapActivitiesOf(posts1, TZ_CN).concat(PP.pengpengTaptapActivitiesOf(posts2, TZ_CN));
 		const liveNow = rowsNow.filter((r) => r.startTs != null && r.endTs != null && r.startTs <= NOW_PRE && r.endTs >= NOW_PRE);
 		const futureNow = rowsNow.filter((r) => r.startTs != null && r.endTs != null && r.startTs > NOW_PRE && r.endTs >= NOW_PRE);
-		check("反向证明①：审计时刻**没有**任何在期活动（旧判据 coversNow = 0 条 ⇒ 旧实现必然 null）",
-			liveNow.length === 0 && futureNow.length === 1, JSON.stringify([liveNow.length, futureNow.length]));
+		check("反向证明①：审计时刻有 1 条在期活动 + 1 条未来预告（外显只取在期项，不把未来项抢成当期）",
+			liveNow.length === 1 && liveNow[0].name === "家族遗藏" && futureNow.length === 1, JSON.stringify([liveNow.map((x) => x.name), futureNow.map((x) => x.name)]));
 
 		// 反向证明②：换成过了 05:00 的时刻（同一份夹具）⇒ 同一条目就是当期外显
 		// ⇒ 「之前 nomatch」不是解析不出来，只是"未来期不算当期"这条口径。

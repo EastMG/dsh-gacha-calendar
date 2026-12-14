@@ -2561,10 +2561,17 @@ function ns_batch2_bh3GachaPayloadOf(json, tz, now) {
 	return out;
 }
 
-/** 活动条目事实 → 载荷（当期 = 覆盖 now 且开始最晚的那条）。 */
+/**
+ * 活动条目事实 → 载荷（当期 = 覆盖 now 且开始最晚的那条）。
+ * ⚠️ 这一家外显认「起点未知、终点未过」：源站把当期活动起点写成「9.2版本更新后」，
+ *    `startTs` 解不出绝对时刻 ⇒ 严格口径下整侧恒为未公布（当期活动明明在开）。
+ *    两端明确的仍在期时优先用它们；一条都没有才取文档顺序里第一条起点未知的
+ *    （列表从新到旧 ⇒ 最新公布的那一期）。外显日期 = 源站原文，不编起点时刻。
+ */
 function ns_batch2_bh3EventPayloadOf(items, tz, now) {
 	const listed = (items || []).filter((x) => coveredOrOpen(x, now));
-	const primary = listed.filter((x) => coversNow(x, now)).sort((a, b) => b.startTs - a.startTs)[0] || null;
+	const strict = listed.filter((x) => coversNow(x, now)).sort((a, b) => b.startTs - a.startTs);
+	const primary = strict[0] || listed.find((x) => !coversNow(x, now)) || null;
 	if (!primary) return null;
 	const entries = sortEventItems(listed.map((x) => Object.assign({}, x, { name: x.title })));
 	const out = { event: primary.title, eventDates: primary.display, eventDatesRaw: primary.raw };
