@@ -36,7 +36,7 @@
       "inject": [
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-settings-plugins",
+        "@deepseek-ai/dsh-client-ui-settings-general",
         "@deepseek-ai/dsh-client-locale"
       ],
       "platform": "web"
@@ -64,13 +64,13 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh": ">=0.1.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-client-locale": ">=0.1.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-client-ui-settings": ">=0.1.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-client-ui-settings-plugins": ">=0.1.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-client-ui-sidebar": ">=0.1.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-host-webserver": ">=0.1.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-settings": ">=0.1.1-rc.2 <0.3.0",
+    "@deepseek-ai/dsh": ">=0.1.1-rc.2 <0.4.0",
+    "@deepseek-ai/dsh-client-locale": ">=0.1.1-rc.2 <0.4.0",
+    "@deepseek-ai/dsh-client-ui-settings": ">=0.1.1-rc.2 <0.4.0",
+    "@deepseek-ai/dsh-client-ui-settings-general": ">=0.1.1-rc.2 <0.4.0",
+    "@deepseek-ai/dsh-client-ui-sidebar": ">=0.1.1-rc.2 <0.4.0",
+    "@deepseek-ai/dsh-host-webserver": ">=0.1.1-rc.2 <0.4.0",
+    "@deepseek-ai/dsh-settings": ">=0.1.1-rc.2 <0.4.0",
     "@deepseek-ai/schemastery": ">=3.18.0 <4"
   },
   "keywords": [
