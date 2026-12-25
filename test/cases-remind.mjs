@@ -1917,11 +1917,13 @@ export default z;
 				"副本=" + got.join(",") + " ／ SOURCES=" + want.join(","));
 			check("⑨ 那份副本非空（否则「出厂隐藏 ⇒ 不提醒」整条规则会静默失效）", got.length > 0, String(got.length));
 			// 2026-11-19 用户口径：出厂隐藏 = **至少一侧（url / eventUrl）未配置**的条目
-			// ⇒ 隐藏集合必须**恰好**是这 12 个（按字母序；2026-11-19 的 10 条 = 至少一侧未配置，
+			// ⇒ 隐藏集合必须**恰好**是这 9 个（按字母序；2026-11-19 的口径 = 至少一侧未配置，
 			//    2026-12-03 用户再指定 hna / planet 默认不展示 —— 两侧都有源，属用户指定，不是未配置）。
+			// 2026-12-26：browndust2（活动侧接入官方公告 event 分类）、tof（两侧都接官网 gamebroad）、
+			//    hl（卡池侧接 bwiki 存档区）都补齐了缺的那一侧 ⇒ 恢复出厂展示，从本集合里去掉。
 			// 这条钉的是口径本身：以后谁改了 defaultHidden 或忘了改，这里先红。
-			const WANT_HIDDEN_IDS = ["bnb", "browndust2", "crashfever", "ddlezj", "gbf", "hl", "hna", "kancolle", "pengpeng", "planet", "reso", "tof"];
-			check('⑨ SOURCES 里 defaultHidden === true 的 id 集合恰为「至少一侧未配置」+「用户指定默认不展示」的 12 条',
+			const WANT_HIDDEN_IDS = ["bnb", "crashfever", "ddlezj", "gbf", "hna", "kancolle", "pengpeng", "planet", "reso"];
+			check('⑨ SOURCES 里 defaultHidden === true 的 id 集合恰为「至少一侧未配置」+「用户指定默认不展示」的 9 条',
 				JSON.stringify(want) === JSON.stringify(WANT_HIDDEN_IDS), want.join(","));
 			// 新增守卫：把用户口径本身钉死 —— 出厂隐藏集合 = 「至少一侧未配置」∪「用户指定默认不展示」。
 			// 2026-12-03 起多了一个来源：hna / planet 两侧都有源，但用户点名默认不展示（面板顺序放未定事件簿之后）。

@@ -1,20 +1,22 @@
 // test/cases-batch5.mjs —— 第五批：第三方来源 1 条（2026-11-15；2026-12-03 换源）
 //
-// 落点：`src/client/30-game-neowiz.js` —— 棕色尘埃2（Brown Dust 2），**只接卡池侧**（活动侧不注册）。
+// 落点：`src/client/30-game-neowiz.js` —— 棕色尘埃2（Brown Dust 2）**卡池侧**（活动侧 2026-12-26 起也已接入，
+//   细则与回归单独放在 `test/cases-bd2-event.mjs`，这里只守「两侧互不牵连」）。
 //   · 默认源（2026-12-03 起）：官方公告 API `webapi.browndust2.com/api`（维护/更新公告里的
 //     `Costume Pickup Schedule` 表）；旧第三方站点 bannerhistory.app 降为 `altSources` 手动备选。
 //   · 换源原因：bannerhistory.app 2026-12-03 复测被 Cloudflare 按 TLS 指纹拦 Node（403 + challenge），
 //     判据见源文件头；官方 API 同日 Node 直连 200 / JSON。
 //
 // ── 这一段守什么 ──
-//   ① **注册项**：默认源 = 官方公告 API / 标签逐字「官方公告（英文）」（用户 2026-12-03 定）/ 只有卡池侧 / 备选源
+//   ① **注册项**：默认源 = 官方公告 API / 标签逐字「官方公告（英文）」（用户 2026-12-03 定）/ 活动侧也已配置 / 备选源
 //     = 旧标签「bannerhistory.app（英文）」+ 旧地址 + 旧抓取器键；
 //   ② **旧源纯解析（保留）**：bannerhistory 的 RSC flight 负载 → data → 窗口（池名 + 角色 + 绝对毫秒），
 //     76 口池 / 当期 2 口 / 下一批 3 口 / 多语言名；它仍要能被抓取器认得（备选源不能只是摆设）；
 //   ③ **新源纯解析**：公告列表（只收 `Routine Maintenance and Update` 结尾那版、排除 "… Complete"）→
 //     维护时刻表（开池绝对时刻）→ `Costume Pickup Schedule` 表 14 行 → 13 个窗口（"After the
 //     November 4 maintenance" 那行因拿不到开池时刻被丢弃）/ 三种档期写法 / 名称剥 `[NEW][RERUN][LIMITED]`；
-//   ④ **引擎整轮**：首轮 **3 次**请求（列表 1 + 详情 2，走宿主代理，URL 逐字）/ 6h 内再刷 **0 次** /
+//   ④ **引擎整轮**：卡池侧首轮 **3 次**请求（列表 1 + 详情 2，走宿主代理，URL 逐字；活动侧另发 19 次 ⇒ 整轮 22 次）
+//     / 6h 内再刷 **0 次** /
 //     外显与悬停逐字 / `gacha` 10 条 / 2027 年 ⇒ null（nomatch）；
 //   ⑤ **反证**：列表/详情结构坏 ⇒ 抛错；引擎坏数据 ⇒ gachaFail（不是静默「未公布」）；
 //     反向守卫：改夹具里的窗口字面 ⇒ 解析结果跟着变（证明断言钉的是夹具内容）。
@@ -93,7 +95,7 @@ export default async function run() {
 		+ "])</script></body></html>";
 
 	// ═════════ ① 注册项 ═════════
-	section("第五批 ①：注册项（默认源 = 官方公告 API / 旧源降为备选 / 只有卡池侧 / 颜色）");
+	section("第五批 ①：注册项（默认源 = 官方公告 API / 旧源降为备选 / 两侧都已配置 / 颜色）");
 	{
 		const s = srcOf("browndust2");
 		check("browndust2 已注册（name / tz / 标签逐字 = 官方站名）",
@@ -102,9 +104,11 @@ export default async function run() {
 		check("默认源地址逐字 = 官方公告列表（inspection 分类，只取维护/更新公告）",
 			!!s && s.url === NEW_URL && NEW_URL === "https://webapi.browndust2.com/api/notices?locale=en-us&page=0&limit=10&category=inspection",
 			s && s.url);
-		check("**只有卡池侧**（活动侧不注册 ⇒ 设置页显示未配置、不请求、不抛错）",
-			!!s && !s.eventUrl && !s.eventSource, s ? JSON.stringify([s.eventUrl, s.eventSource]) : "缺失");
-		check("出厂不展示（defaultHidden = true，缺活动侧；用户 2026-11-19 口径）", !!s && s.defaultHidden === true, s && String(s.defaultHidden));
+		check("活动侧也已配置（2026-12-26 接入官方公告 event 分类；标签与卡池侧同一口径）",
+			!!s && s.eventUrl === "https://webapi.browndust2.com/api/notices?locale=en-us&page=0&limit=20&category=event"
+			&& s.eventSource === "官方公告（英文）", s ? JSON.stringify([s.eventUrl, s.eventSource]) : "缺失");
+		check("两侧都配置 ⇒ 不再出厂隐藏（defaultHidden = false；活动侧细则见 cases-bd2-event.mjs）",
+			!!s && s.defaultHidden === false, s && String(s.defaultHidden));
 		check("有配色（面板「颜色 = 游戏」）", !!s && /^#[0-9A-F]{6}$/i.test(String(s.color)), s && String(s.color));
 		check("图标取自官方站（/img/seo/favicon.png）",
 			!!s && s.icon === "https://www.browndust2.com/img/seo/favicon.png", s && s.icon);
@@ -213,10 +217,12 @@ export default async function run() {
 	section("第五批 ③：新源（官方公告 API）—— 列表 → 维护时刻 → 档期表 → 窗口");
 	{
 		const notices = B.browndust2OfficialPatchNoticesOf(LIST_TEXT);
-		check("列表：inspection 分类 10 条里只收 2 条维护/更新公告（`… Complete` 那条被排除）",
-			notices.length === 2
+		check("列表：inspection 分类 10 条里收 3 条维护/更新公告（含源站改名成 `… (Edited)` 的 11-04；`… Complete` 仍被排除）",
+			notices.length === 3
 			&& notices[0].id === PATCH_ID_12 && notices[0].subject === "📢December 2 (UTC) Routine Maintenance and Update"
 			&& notices[1].id === PATCH_ID_11 && notices[1].subject === "📢November 18 (UTC) Routine Maintenance and Update"
+			&& notices[2].id === "01M6FHJ6KJDQR6GCCPN5R1DD9Y"
+			&& notices[2].subject === "📢November 4 (UTC) Routine Maintenance and Update (Edited)"
 			&& !notices.some((n) => /Complete/.test(n.subject)),
 			JSON.stringify(notices.map((n) => n.subject)));
 
@@ -286,25 +292,30 @@ export default async function run() {
 	// ═════════ ④ 引擎整轮（新默认源）═════════
 	section("第五批 ④：引擎整轮 —— 首轮 3 次请求 / 6h 内 0 次 / 外显与悬停逐字 / gacha 数组");
 	{
-		B.browndust2OfficialResetCache();
+		B.browndust2OfficialResetCache(); B.browndust2EventResetCache();
 		const calls = [];
 		const e = engineAt(NOW, "browndust2", calls);
 		const rec = (await e.refresh()).games.browndust2 || {};
-		check("首轮请求数 = 3（列表 1 + 最近两版公告详情各 1，走宿主代理，URL 逐字）",
-			calls.length === 3
-			&& calls[0] === NEW_URL
+		check("卡池侧首轮 3 次请求（列表 1 + 最近两版公告详情各 1，走宿主代理，URL 逐字）",
+			calls[0] === NEW_URL
 			&& calls[1] === "https://webapi.browndust2.com/api/notices/" + PATCH_ID_12 + "?locale=en-us"
 			&& calls[2] === "https://webapi.browndust2.com/api/notices/" + PATCH_ID_11 + "?locale=en-us",
-			"requests=" + calls.length + " " + JSON.stringify(calls));
+			"requests=" + calls.length + " " + JSON.stringify(calls.slice(0, 3)));
+		check("同一轮里活动侧另发 19 次（维护列表 1 + 维护详情 2 + 活动列表 1 + 活动详情 15）⇒ 整轮 22 次",
+			calls.length === 22
+			&& calls.filter((u) => /category=event/.test(u)).length === 1
+			&& calls.filter((u) => /category=inspection/.test(u)).length === 2,
+			"requests=" + calls.length);
 		check("外显：卡池 = Nightmare Bunny Eclipse（结束最早的在期池）/ 12-03 12:25 ~ 12-10 08:59 / raw 逐字",
 			rec.banner === "Nightmare Bunny Eclipse" && rec.roles === ""
 			&& rec.bannerDates === "12-03 12:25 ~ 12-10 08:59"
 			&& rec.bannerDatesRaw === "After the December 2 maintenance - December 9, 11:59 PM (UTC)"
 			&& rec.gachaFail === null,
 			JSON.stringify([rec.banner, rec.roles, rec.bannerDates, rec.bannerDatesRaw, rec.gachaFail]));
-		check("活动侧：未配置（event 空串 / eventFail = null，未配置不算失败）",
-			rec.event === "" && rec.eventFail === null && rec.eventDates === "",
-			JSON.stringify([rec.event, rec.eventFail, rec.eventDates]));
+		check("活动侧：已配置并产出（本轮 NOW = 12-03 20:15 +08 ⇒ 18 条在期 / eventFail = null；细则见 cases-bd2-event.mjs）",
+			rec.event === "Nightmare Bunny Eclipse Pickup Event Mission" && rec.eventFail === null
+			&& Array.isArray(rec.events) && rec.events.length === 18,
+			JSON.stringify([rec.event, rec.eventFail, (rec.events || []).length]));
 		check("悬停逐字 20 行（10 口在期池，名称 ⏎ 档期，结束升序）",
 			rec.bannerHover === "Nightmare Bunny Eclipse\n12-03 12:25 ~ 12-10 08:59\n"
 				+ "Bittersweet Bunny Darian\n11-19 12:00 ~ 12-17 08:59\n"
@@ -334,7 +345,7 @@ export default async function run() {
 			"new requests=" + (calls.length - before));
 
 		// 12-10 08:59 KST 那口池结束后：外显换成下一批结束最早的（Bittersweet Bunny Darian）
-		B.browndust2OfficialResetCache();
+		B.browndust2OfficialResetCache(); B.browndust2EventResetCache();
 		const recN = (await engineAt(NOW_NEXT, "browndust2", []).refresh()).games.browndust2 || {};
 		check("2026-12-11 12:00 +09：外显 = Bittersweet Bunny Darian / 11-19 12:00 ~ 12-17 08:59 / gachaFail = null",
 			recN.banner === "Bittersweet Bunny Darian" && recN.roles === ""
@@ -350,7 +361,7 @@ export default async function run() {
 			JSON.stringify(recN.bannerHover));
 
 		// 全部窗口都结束过 ⇒ null（当期没有，不是失败）
-		B.browndust2OfficialResetCache();
+		B.browndust2OfficialResetCache(); B.browndust2EventResetCache();
 		const recE = (await engineAt(NOW_EMPTY, "browndust2", []).refresh()).games.browndust2 || {};
 		check("2027-01-01：当期没有 ⇒ banner 空串 + gachaFail.kind = nomatch（不硬凑过期档期）",
 			recE.banner === "" && String((recE.gachaFail || {}).kind) === "nomatch",
@@ -400,14 +411,14 @@ export default async function run() {
 			"dirty row dropped");
 		check("反证：引擎里列表回 `{}` ⇒ 卡池侧失败（gachaFail 有值），**不是**静默成「未公布」",
 			await (async () => {
-				B.browndust2OfficialResetCache();
+				B.browndust2OfficialResetCache(); B.browndust2EventResetCache();
 				const r = (await engineAt(NOW, "browndust2", [], { [NEW_URL]: "{}" }).refresh()).games.browndust2 || {};
 				return r.banner === "" && !!(r.gachaFail && r.gachaFail.kind) && r.gachaFail.kind !== "nomatch";
 			})(),
 			"engine bad list");
 		check("反证：详情整页回空串 ⇒ 引擎同样判失败（不是首页空）",
 			await (async () => {
-				B.browndust2OfficialResetCache();
+				B.browndust2OfficialResetCache(); B.browndust2EventResetCache();
 				const detailUrl = B.browndust2OfficialDetailUrlOf(PATCH_ID_12);
 				const r = (await engineAt(NOW, "browndust2", [], { [detailUrl]: "" }).refresh()).games.browndust2 || {};
 				return r.banner === "" && !!(r.gachaFail && r.gachaFail.kind) && r.gachaFail.kind !== "nomatch";

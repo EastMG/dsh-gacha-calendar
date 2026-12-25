@@ -134,8 +134,8 @@
 		// bwiki 走代理：保留直连时那份 headers（尤其 Referer —— bwiki 对**无 Referer 的裸请求**回 567，
 		// 见下面 rawHeaders 的注释）。`Referer` 拆出来单独作为代理的 `referer` 参数（宿主据此设出站
 		// Referer，语义与直连一致），其余头（如 `game-alias`）原样透传。
-		// `signal` **不转发**：宿主代理本来就不理会 signal（见 50-refresh.js 的 runEntriesWithDeadline，
-		// 它自己有"到点即收尾"的兜底），假装支持只会让调用方误判取消语义。
+		// `signal` 透传给宿主代理的 fetch（`opts.signal`）：条目预算到点（50-refresh.js 的
+		// runEntriesWithDeadline）取消时，渲染进程侧的在飞请求立刻中止，不再在后台空跑到宿主 15s 超时。
 		async function bwikiViaProxy(transport, target, opts) {
 			const o = opts || {};
 			const src = o.headers || null;
@@ -150,7 +150,9 @@
 					hasExtra = true;
 				}
 			}
-			const text = await transport.fetchViaProxy(target, { referer, headers: hasExtra ? extra : void 0, body: o.body });
+			const req = { referer, headers: hasExtra ? extra : void 0, body: o.body };
+			if (o.signal) req.signal = o.signal;
+			const text = await transport.fetchViaProxy(target, req);
 			return proxyTextAsResponse(text, target);
 		}
 		//#endregion
@@ -288,14 +290,18 @@
 		//    目标站地址一个字节都不改，`noOrigin` 作为 transport 选项传下去，由宿主代理侧拼成
 		//    代理 URL 的 `&origin=0`（见 92-dsh-env.js 的 dshProxyApiOf 与 src/index.js 的 proxyHeadersOf）。
 		//    真机依据（2026-11-18）：闪耀暖暖 `/api/` 带 Origin ⇒ 403、不带 ⇒ 200（仅该源卡池侧启用）。
+		// `opts.signal`（可选）= AbortSignal，原样透传给 transport（dsh 侧再交给宿主代理 fetch）：
+		//    条目预算到点取消时立刻中止在飞请求；未传时不加 signal 键（老调用逐字不变）。
 		async function proxyFetchText(proxyUrl, referer, extraHeaders, body, opts) {
 			const o = opts || {};
-			return requireTransport().fetchViaProxy(withBwikiCors(proxyUrl), {
+			const req = {
 				referer,
 				headers: extraHeaders,
 				body,
 				noOrigin: !!o.noOrigin
-			});
+			};
+			if (o.signal) req.signal = o.signal;
+			return requireTransport().fetchViaProxy(withBwikiCors(proxyUrl), req);
 		}
 
 		// 经代理抓取 JSON。解析失败统一抛 "bad-json"（normErr 会显示成"响应格式异常"），

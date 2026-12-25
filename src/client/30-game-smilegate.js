@@ -416,9 +416,14 @@ function ns_batch2_cznMaintWindowsOf(lines, now, tz) {
 const NS_BATCH2_CZN_POINT_RE = /(?:(\d{4})\s*\/\s*)?(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*(\d{1,2})\s*[:：]\s*(\d{2}))?(?:\s*(维护结束后|维护开始前|维护完成后|更新后|开服后))?/g;
 const NS_BATCH2_CZN_CONNECTOR_RE = /^\s*[~～]\s*$/;
 
+// 「维护开始前」缺同帖维护窗时的推定钟点（用户 2026-12-26 拍板）：
+// 实测 2026-11-11、2026-12-23 两次版本维护都是 **08:00** 开始（12-25 不停机更新也写 08:00），
+// 所以「X 维护开始前」按该日 08:00 推定。「维护结束后」没有可推的钟点 ⇒ 仍如实留空。
+const NS_BATCH2_CZN_MAINT_START_HOUR = 8;
+
 /**
  * 端点 token → 绝对时刻：`undefined` = 这个端点写法不认识（整条不解，不猜）；
- * `null` = 写法认识但同帖没有对应维护窗（**如实留空**）。
+ * `null` = 写法认识但既没有同帖维护窗、也推不出钟点（**如实留空**）。
  */
 function ns_batch2_cznPointTsOf(tok, maint, tz) {
 	if (!tok) return undefined;
@@ -430,13 +435,21 @@ function ns_batch2_cznPointTsOf(tok, maint, tz) {
 		const p = sourceWallParts(w.startTs, tz);
 		return p.mo === tok.mo && p.d === tok.d && (tok.y == null || p.y === tok.y);
 	});
-	if (!hit) return null;                                           // 同帖没有那天的维护窗 ⇒ 留空
+	if (!hit) {
+		// 同帖没有那天的维护窗：**只有「维护开始前」**按实测维护开始钟点推定（用户 2026-12-26 拍板），
+		// 且年份必须写明 —— 省了年份连哪一年都推不出，照旧留空。
+		if (/维护开始前/.test(tok.rel) && tok.y != null) {
+			return sourceInstant(tok.y, tok.mo, tok.d, NS_BATCH2_CZN_MAINT_START_HOUR, 0, tz);
+		}
+		return null;
+	}
 	return /维护开始前/.test(tok.rel) ? hit.startTs : hit.endTs;
 }
 
 /**
  * 一行区间文本（`A ~ B`）→ `{ startTs, endTs, raw, display }`。
- * 两端各自按能解析的填：绝对端点 / 维护窗端点；同帖维护窗认不出 ⇒ 该端 `null`。
+ * 两端各自按能解析的填：绝对端点 / 维护窗端点；同帖维护窗认不出 ⇒ 该端 `null`
+ *（「维护开始前」按实测维护开始钟点推定，见 `ns_batch2_cznPointTsOf`）。
  * 两端都拿不到 ⇒ 仍返回（caller 自己决定要不要用）。读不出端点写法 ⇒ null（不猜）。
  */
 function ns_batch2_cznPeriodWindowOf(text, maint, tz) {

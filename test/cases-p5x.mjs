@@ -292,4 +292,87 @@ export default async function run() {
 			JSON.stringify(gOld && [gOld.banner, gOld.bannerDates, gOld.bannerDatesRaw]));
 		useFixtures();   // 还原全局夹具
 	}
+
+	// ───────────────────── 2026-12-26：卡池侧结构哨兵（解析不出 ⇒ 抛错，不再伪装成「未公布」）─────────────────────
+	// 背景：卡池侧此前对「正文解析不出」一律 return null ⇒ 面板显示「新卡池未公布」，源站改版会长期静默。
+	// 2026-12-26 实测（列表 6 篇版本公告逐篇核对）：区块全部可解析、卡池候选块档期全部可解析；
+	//   5.6.1（2026-12-24，P3R 联动）**真没有卡池区块**（新角色只在导语写「获取概率限时UP」，源站没给档期）
+	//   ⇒ 「版本公告没有卡池块」是真实形态，**不能**当结构异常，否则好源会被打成失败。
+	// 所以哨兵只盯两件解析层的事：正文零区块（no-block）/ 候选块认出档期行却解不出窗口（bad-window）。
+	section("P5X 国服 —— 2026-12-26 卡池侧结构哨兵：解析不出就抛错，真无当期仍 null");
+	{
+		const P = T.parsers.p5x;
+		const tz = "Asia/Shanghai";
+		const blocks551 = P.parseP5xBlocks(P.p5xBodyText(BODY_1126));
+		const ann = (title, blocks) => ({ item: { title, href: "/news/gamenews/20261119/265140.html", dateKey: "20261119" }, blocks });
+		const T551 = "献给隐者们的镇魂歌《女神异闻录：夜幕魅影》5.5.1版本今日上线";
+		const T542 = "奇想盛放的舞台《女神异闻录：夜幕魅影》5.4.2版本今日上线";
+
+		// ── 纯函数：哨兵判据 ────────────────────────────────────────────────────────
+		check("哨兵：真夹具 5.5.1（区块可解析、候选块档期可解析）⇒ null（不抛）",
+			P.gachaGuardOf([ann(T551, blocks551)], tz) === null, String(P.gachaGuardOf([ann(T551, blocks551)], tz)));
+		check("哨兵：版本公告正文**零区块** ⇒ p5x-gacha-changed:no-block",
+			P.gachaGuardOf([ann(T551, [])], tz) === "p5x-gacha-changed:no-block", String(P.gachaGuardOf([ann(T551, [])], tz)));
+		const badWin = blocks551.map((b) => (b.category === "契约更新" ? { ...b, windowRaw: "2026/11/19-2026/12/10" } : b));
+		check("哨兵：卡池候选块**认出档期行却解不出窗口**（2026/11/19 写法）⇒ p5x-gacha-changed:bad-window",
+			P.gachaGuardOf([ann(T551, badWin)], tz) === "p5x-gacha-changed:bad-window", String(P.gachaGuardOf([ann(T551, badWin)], tz)));
+		const noWin = blocks551.map((b) => (b.category === "契约更新" ? { ...b, windowRaw: "" } : b));
+		check("哨兵：候选块**没有档期行**（持续进行中）⇒ null（源站本来就没写，不算解析失败）",
+			P.gachaGuardOf([ann(T551, noWin)], tz) === null, String(P.gachaGuardOf([ann(T551, noWin)], tz)));
+		const badEvent = blocks551.map((b) => (b.category === "活动更新" ? { ...b, windowRaw: "2026/11/19-2026/12/10" } : b));
+		check("哨兵：非候选块（活动块）档期解不出 ⇒ null（只盯卡池候选块）",
+			P.gachaGuardOf([ann(T551, badEvent)], tz) === null, String(P.gachaGuardOf([ann(T551, badEvent)], tz)));
+		check("哨兵：取到的都不是版本公告（标题不再写「X.Y.Z版本」）⇒ null（无从判结构，保持现状）",
+			P.gachaGuardOf([ann("停机维护公告", [])], tz) === null, String(P.gachaGuardOf([ann("停机维护公告", [])], tz)));
+		check("哨兵：只看**第一篇版本公告**（次新那篇零区块 / 档期解不出都不拖垮）",
+			P.gachaGuardOf([ann(T551, blocks551), ann(T542, [])], tz) === null
+			&& P.gachaGuardOf([ann(T551, blocks551), ann(T542, badWin)], tz) === null,
+			JSON.stringify([P.gachaGuardOf([ann(T551, blocks551), ann(T542, [])], tz), P.gachaGuardOf([ann(T551, blocks551), ann(T542, badWin)], tz)]));
+		check("哨兵：首篇不是版本公告、次篇是 ⇒ 判据落在那篇版本公告上（次篇零区块 ⇒ 抛）",
+			P.gachaGuardOf([ann("停机维护公告", []), ann(T551, [])], tz) === "p5x-gacha-changed:no-block",
+			String(P.gachaGuardOf([ann("停机维护公告", []), ann(T551, [])], tz)));
+		check("候选块判定 isPoolBlock：契约更新 / 标题带扭蛋 = true；活动更新 = false",
+			P.isPoolBlock({ category: "契约更新", title: "佐仓双叶限时复刻" }) === true
+			&& P.isPoolBlock({ category: "都市更新", title: "限定扭蛋复刻" }) === true
+			&& P.isPoolBlock({ category: "活动更新", title: "新一期魅影通行证" }) === false);
+
+		// ── 端到端：走真实抓取器（列表夹具 5.5.1 / 5.4.2，详情正文做手脚）──────────────
+		const ZERO_BLOCKS = "<html><body><div class=\"news_detail\"><p>维护公告</p><p>本次停机维护，补偿邮件将在维护结束后发放。</p></div></body></html>";
+		const makeImplG = (detail551, detail542) => async (url) => {
+			const raw = String(url);
+			const isApi = raw.startsWith("/api/gacha-calendar-proxy");
+			const target = isApi ? new URL("http://x" + raw).searchParams.get("url") : raw;
+			const body = target === LIST_URL ? LIST_1126 : target === U_1126 ? detail551 : target === U_1022 ? detail542 : "";
+			const text = isApi ? JSON.stringify({ status: body ? 200 : 404, body }) : body;   // 代理形态回信封
+			return { ok: !!body, status: body ? 200 : 404, headers: { get: () => null }, text: async () => text, json: async () => JSON.parse(text) };
+		};
+		const src = findSource("p5x");
+		const runG = async (detail551, detail542, now) => {
+			setFetchImpl(makeImplG(detail551, detail542));
+			try { return { g: await src.gacha.fetcher(src.gacha.url, undefined, src.tz, now) }; }
+			catch (e) { return { err: String((e && e.message) || e) }; }
+		};
+
+		const ok1 = await runG(BODY_1126, BODY_1022, NOW_1125);
+		check("端到端：真夹具照旧产出「佐仓双叶限时复刻」（哨兵不改变正常路径）",
+			!!ok1.g && ok1.g.banner === "佐仓双叶限时复刻" && !ok1.err, JSON.stringify(ok1));
+		const none = await runG(BODY_1126, BODY_1022, Date.parse("2026-12-25T12:00:00+08:00"));
+		check("端到端：结构正常但真无在期池（now=12-25，两篇都过期）⇒ 仍 null（未公布），**不抛错**",
+			none.g === null && !none.err, JSON.stringify(none));
+		const zero = await runG(ZERO_BLOCKS, BODY_1022, NOW_1125);
+		check("端到端：最新版本公告正文零区块 ⇒ 抛 p5x-gacha-changed:no-block（不再静默成「未公布」）",
+			!zero.g && String(zero.err || "").includes("p5x-gacha-changed:no-block"), JSON.stringify(zero));
+		const badBody = BODY_1126.replace(/复刻时间:2026年11月19日-2026年12月10日/, "复刻时间:2026/11/19-2026/12/10");
+		const bad = await runG(badBody, BODY_1022, NOW_1125);
+		check("端到端：候选块档期改成解不出的写法 ⇒ 抛 p5x-gacha-changed:bad-window",
+			!bad.g && String(bad.err || "").includes("p5x-gacha-changed:bad-window"), JSON.stringify(bad));
+		const fallback = await runG(BODY_1126, ZERO_BLOCKS, NOW_1125);
+		check("端到端：兜底那篇结构异常不拖垮（最新篇正常 ⇒ 照旧产出）",
+			!!fallback.g && fallback.g.banner === "佐仓双叶限时复刻" && !fallback.err, JSON.stringify(fallback));
+		const noWinBody = BODY_1126.replace(/复刻时间:2026年11月19日-2026年12月10日/, "复刻时间：");
+		const noWinRun = await runG(noWinBody, BODY_1022, NOW_1125);
+		check("端到端：候选块档期行被抹成空（没有档期行）⇒ **不抛**，沿用既有回退（5.4.2 限定扭蛋复刻）",
+			!!noWinRun.g && noWinRun.g.banner === "限定扭蛋复刻" && !noWinRun.err, JSON.stringify(noWinRun));
+		useFixtures();   // 还原全局夹具
+	}
 }

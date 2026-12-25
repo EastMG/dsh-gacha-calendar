@@ -296,6 +296,9 @@
 			const name = String((err && err.name) || "");
 			const msg = String((err && err.message) || err || "");
 			if (name === "AbortError" || /abort/i.test(msg)) return "超时";
+			// 宿主代理自己的 15s 超时（92-dsh-env.js 读 502 {error:"timeout"} 后归类成 `proxy-timeout`）：
+			// 与 AbortError 同文案，让调度层把它算进瞬时类重试（见 50-refresh.js 的 retryClassOf）。
+			if (msg === "proxy-timeout") return "超时";
 			// 代理层"目标站非 200"：92-dsh-env.js 抛 `proxy-bad:<目标状态码>` 或 `proxy-bad:<error 文本>`。
 			// 后面的**数字就是目标站的 HTTP 状态码**（403 地区封锁 / 502 网关错误…），必须原样透出——
 			// 从前一律显示"代理响应异常"，用户看不到 403，也就无法判断"是被墙了"还是"源站挂了"。

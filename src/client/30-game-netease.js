@@ -417,14 +417,15 @@
 		//    只要段落里出现「画廊 / 卡池」且**恰有一个**窗口，就按该窗口记（源站把活动与该活动的
 		//    画廊写在同一段；多窗口 ⇒ 归属不明，不产出）。名字依次尝试：「…」/ [..]【..】贴近
 		//    画廊/卡池 的短语；摘不到名字 ⇒ 新路径不产出（不造无名卡池）。
-		//    ⚠️ 卡池段仍只走 hlrWindowsOf（不消费维护锚点）：「10月22日更新后-…」起点解析不出窗口；
-		//    维护锚点仅用于学院公告的活动段（见 hlrWindowsWithMaintenanceOf）。
-		function hlrGalleryRowsOf(block, refYear, tz = HLR_TZ) {
+		//    ⚠️ 卡池段的「X月X日更新后-…」起点没有钟点 ⇒ 与活动段同一套规则：用**同篇**公告的维护/更新时间结束时刻锚定；
+		//    日期不同 / 没有维护段 ⇒ 不锚定、不猜钟点（见 hlrWindowsWithMaintenanceOf）。
+		function hlrGalleryRowsOf(block, refYear, tz = HLR_TZ, maintenanceText = "") {
 			const t = String(block == null ? "" : block);
 			if (!t) return [];
 			const classic = /活动画廊|活动卡池/.test(t);
 			if (!classic && !/画廊|卡池/.test(t)) return [];
-			const wins = hlrWindowsOf(t, refYear, tz);
+			let wins = hlrWindowsOf(t, refYear, tz);
+			if (wins.length === 0 && maintenanceText) wins = hlrWindowsWithMaintenanceOf(t, maintenanceText, refYear, tz);
 			if (wins.length === 0) return [];
 			let banner = "";
 			const nmClassic = /「([^」]+)」\s*(?:活动画廊|活动卡池)/.exec(t);
@@ -520,8 +521,9 @@
 					if (refYear == null) continue;
 					const title = detail.title || it.title;
 					if (want === "gacha") {
+						const maintenanceText = hlrMaintenanceTextOf(detail.contentHtml);
 						for (const block of hlrBlocksOf(detail.contentHtml)) {
-							for (const r of hlrGalleryRowsOf(block, refYear, tz)) rows.push({ ...r, title, name: hlrNameOf(title) });
+							for (const r of hlrGalleryRowsOf(block, refYear, tz, maintenanceText)) rows.push({ ...r, title, name: hlrNameOf(title) });
 						}
 						continue;
 					}

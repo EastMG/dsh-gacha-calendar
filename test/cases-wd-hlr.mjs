@@ -887,4 +887,53 @@ export default async function runWdHlr() {
 		}
 	}
 }
+
+	// ─────────────────────⑮ 2026-12-26 卡池段「更新后」起点锚到同篇维护结束 ────────────────────
+	// 形状参照 _scratch/hlr-1226 真机落盘（只读、不进夹具）：学院公告的卡池段常把起点写成
+	//   「12月10日更新后-12月24日05:00」（无钟点），旧口径只走 hlrWindowsOf ⇒ 0 窗口 ⇒ 卡池侧「未公布」。
+	// 修法：hlrWindowsOf 解不出窗口时，才用**同篇**公告的【更新时间】/【维护时间】结束时刻去锚定；
+	//   没有维护段 / 日期对不上 ⇒ 不锚定、不猜钟点。本节用合成正文分别钉 B1–B4。
+	section("时空中的绘旅人 ⑮：卡池段「更新后」起点锚到同篇维护结束（合成正文）");
+	{
+		const mkHtml = (maintLine) => `<div class="artText">${maintLine == null ? "" : `<h2>【更新时间】</h2><p>${maintLine}</p>`}<p>1.[溯影留声]系列画廊限时开启<br />12月10日更新后-12月24日05:00，「溯影留声」卡池开启。画灵艾因SSR[于风暴中]、罗夏SSR[万有引力]获得概率提升。</p></div>`;
+		const cardBlockOf = (html) => HLR.hlrBlocksOf(html).find((b) => /画廊|卡池/.test(b));
+
+		// B1：同篇有 12-10 维护段 ⇒ 用维护结束时刻（10:30）作为「更新后」起点锚点
+		const html1 = mkHtml("2026年12月10日09:30 - 10:30");
+		const maint1 = HLR.hlrMaintenanceTextOf(html1);
+		const block1 = cardBlockOf(html1);
+		const rows1 = block1 ? HLR.hlrGalleryRowsOf(block1, 2026, TZ_CN, maint1) : [];
+		check("⑮ B1 同篇有 12-10 维护段 ⇒ 卡池段产出一条池：banner=溯影留声 / roles=于风暴中、万有引力",
+			maint1 === "2026年12月10日09:30 - 10:30" && rows1.length === 1
+			&& rows1[0].banner === "溯影留声" && rows1[0].roles === "于风暴中、万有引力",
+			JSON.stringify([maint1, rows1]));
+		check("⑮ B1 窗口两端：startTs = 12-10 10:30 +08（维护结束）/ endTs = 12-24 05:00 +08",
+			rows1.length === 1 && rows1[0].startTs === Date.UTC(2026, 11, 10, 2, 30)
+			&& rows1[0].endTs === Date.UTC(2026, 11, 23, 21, 0),
+			JSON.stringify(rows1[0] && [rows1[0].startTs, rows1[0].endTs]));
+
+		// B2：没有维护段 ⇒ 拿不到锚点，不猜 09:30 之类固定钟点
+		const htmlNo = mkHtml(null);
+		const maintNo = HLR.hlrMaintenanceTextOf(htmlNo);
+		const blockNo = cardBlockOf(htmlNo);
+		const rowsNo = blockNo ? HLR.hlrGalleryRowsOf(blockNo, 2026, TZ_CN, maintNo) : [];
+		check("⑮ B2 同篇没有维护段 ⇒ 「更新后」卡池段不产出（不猜钟点）",
+			maintNo === "" && rowsNo.length === 0,
+			JSON.stringify([maintNo, rowsNo]));
+
+		// B3：有维护段但日期不同（12-11 vs 窗口起点 12-10）⇒ 不能把别的维护时刻张冠李戴
+		const htmlDiff = mkHtml("2026年12月11日09:30 - 10:30");
+		const maintDiff = HLR.hlrMaintenanceTextOf(htmlDiff);
+		const blockDiff = cardBlockOf(htmlDiff);
+		const rowsDiff = blockDiff ? HLR.hlrGalleryRowsOf(blockDiff, 2026, TZ_CN, maintDiff) : [];
+		check("⑮ B3 维护段日期（12-11）与窗口起点日期（12-10）不同 ⇒ 不锚定、不产出",
+			maintDiff === "2026年12月11日09:30 - 10:30" && rowsDiff.length === 0,
+			JSON.stringify([maintDiff, rowsDiff]));
+
+		// B4：同一段在旧口径（第 4 参空串）下不产出 —— 证明新分支才是它能出数据的原因
+		check("⑮ B4 反向证明：第 4 参传空串（旧口径）⇒ 同一段不产出；hlrWindowsOf 本身也是 0 窗口",
+			!!block1 && HLR.hlrGalleryRowsOf(block1, 2026, TZ_CN, "").length === 0
+			&& HLR.hlrWindowsOf(block1, 2026, TZ_CN).length === 0,
+			JSON.stringify(block1 && [HLR.hlrWindowsOf(block1, 2026, TZ_CN), HLR.hlrGalleryRowsOf(block1, 2026, TZ_CN, "")]));
+	}
 	}

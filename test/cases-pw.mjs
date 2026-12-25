@@ -212,6 +212,79 @@ export default async function run() {
 			parseNteWanmei(detailHtml, TZ) === null || typeof parseNteWanmei(detailHtml, TZ) === "object");
 	}
 
+	// ── 三之二、2026-12-26 修复：卡池侧跨年终点 + 两侧各自判空 ────────────────────
+	// A1：限定棋盘「开放时间」起点月 > 终点月（例 12月28日 ~ 1月10日）时，终点必须按下一年算。
+	//   旧口径终点也取 nowYear ⇒ 终点早于起点，依赖「窗口覆盖 now」的判断恒不成立。
+	{
+		const crossText = [
+			"【更新内容】",
+			"● 全新限定S级角色「跨年角色」",
+			"开放时间：12月28日版本更新后-1月10日05:59",
+			"棋盘说明：可通过「跨年棋盘」限定棋盘获得S级角色「跨年角色」",
+			"【新增/修复内容】"
+		].join("\n");
+		const pools = parseNteBoards(crossText, 2026, TZ);
+		// 绝对毫秒用 Date.UTC 手算（源站 +08 墙钟减 8 小时），不借产品函数自证
+		const EXP_START = Date.UTC(2026, 11, 28, 3, 0);   // 2026-12-28 11:00 +08
+		const EXP_END = Date.UTC(2027, 0, 9, 21, 59);     // 2027-01-10 05:59 +08
+		const OLD_END = Date.UTC(2026, 0, 9, 21, 59);     // 旧口径：终点仍按 2026 年
+		check("跨年棋盘：起点 = 2026-12-28 11:00 +08",
+			pools.length === 1 && pools[0].startTs === EXP_START,
+			JSON.stringify(pools));
+		check("跨年棋盘（2026-12-26 修复）：终点落在下一年 = 2027-01-10 05:59 +08",
+			pools.length === 1 && pools[0].endTs === EXP_END,
+			String(pools[0] && pools[0].endTs));
+		check("反向证明：按旧口径（终点也用 nowYear）终点早于起点，窗口恒不成立",
+			pools.length === 1 && OLD_END < pools[0].startTs,
+			JSON.stringify([OLD_END, pools[0] && pools[0].startTs]));
+
+		// 跨年窗口在期那一刻（2026-12-29 12:00 +08；now 仍在 2026 年 ⇒ nowYear = 2026）
+		const NOW_CROSS = Date.UTC(2026, 11, 29, 4, 0);
+		const cross = parseNteWanmei(crossText, TZ, NOW_CROSS);
+		check("跨年棋盘覆盖 2026-12-29：卡池在期且档期跨年（2026-12-28 11:00 ~ 2027-01-10 05:59）",
+			!!cross && cross.banner === "限定棋盘" && cross.roles === "跨年角色"
+			&& cross.bannerDates === "2026-12-28 11:00 ~ 2027-01-10 05:59"
+			&& (cross.gacha || []).some((x) => x.endTs === EXP_END),
+			JSON.stringify(cross && [cross.banner, cross.roles, cross.bannerDates]));
+	}
+
+	// A2：同一篇公告里卡池侧没有在期棋盘、但活动在期 ⇒ 活动侧照常产出，整篇不能返回 null。
+	//   旧判空 `if (!data.banner) return null` 会把同一篇里的活动一起丢掉。
+	{
+		const eventOnlyText = [
+			"【更新内容】",
+			"● 「冬日签到」签到活动",
+			"活动时间：12月1日版本更新后-12月20日05:59",
+			"【新增/修复内容】"
+		].join("\n");
+		const NOW_EV = Date.UTC(2026, 11, 10, 4, 0);   // 2026-12-10 12:00 +08
+		const evOnly = parseNteWanmei(eventOnlyText, TZ, NOW_EV);
+		check("两侧各自判空（2026-12-26 修复）：没有在期棋盘、但有在期活动 ⇒ 整篇不返回 null",
+			!!evOnly, JSON.stringify(evOnly));
+		if (evOnly) {
+			check("活动侧照常产出：event / eventDates / events[] 都有数据",
+				evOnly.event === "冬日签到"
+				&& evOnly.eventDates === "12-01 11:00 ~ 12-20 05:59"
+				&& evOnly.eventDatesRaw === evOnly.eventDates
+				&& (evOnly.events || []).length === 1
+				&& evOnly.events[0].title === "冬日签到",
+				JSON.stringify([evOnly.event, evOnly.eventDates, evOnly.events]));
+			// 卡池侧 active.length === 0 ⇒ gacha / gachaHoverItems 连键都不生成（不是空数组）
+			check("卡池侧不产出：banner 为空且没有生成 gacha / gachaHoverItems",
+				evOnly.banner === "" && evOnly.roles === ""
+				&& evOnly.gacha === undefined && evOnly.gachaHoverItems === undefined,
+				JSON.stringify([evOnly.banner, evOnly.gacha, evOnly.gachaHoverItems]));
+		}
+
+		// 反向证明：同一份输入走纯函数 —— 在期棋盘 0 个、在期活动 1 条 ⇒ 旧判空会把活动侧整篇丢掉
+		const boardsA2 = parseNteBoards(eventOnlyText, 2026, TZ);
+		const winsA2 = nteActivityWindowsOf(eventOnlyText, 2026, TZ);
+		const evCovers = winsA2.some((x) => x.startTs <= NOW_EV && x.endTs >= NOW_EV);
+		check("反向证明：该公告在期棋盘 = 0 且在期活动 = 1 ⇒ 旧条件 `!data.banner` 会把活动侧整篇丢掉",
+			boardsA2.length === 0 && evCovers && !!evOnly && !evOnly.banner && evOnly.event === "冬日签到",
+			JSON.stringify({ boards: boardsA2.length, wins: winsA2.map((x) => x.title), covers: evCovers }));
+	}
+
 	// ── 四、抓取器端到端：列表 → 第 3 条维护公告 → 详情 ────────────────────────
 	{
 		const r = await counting({}, () => fetchNteWanmei(LIST_URL, undefined, TZ, NOW_IN));
@@ -360,8 +433,8 @@ export default async function run() {
 				(src.altSources || []).length === 1 && src.altSources[0].label === "LDSHOP",
 				JSON.stringify((src.altSources || []).map((x) => x.label)));
 			check("tz 仍是 Asia/Shanghai", src.tz === TZ, src.tz);
-			check("parserVersion 升到 4（2026-11-26：活动侧改为逐条收集全部在期窗口）",
-				src.parserVersion === 4, String(src.parserVersion));
+			check("parserVersion 升到 5（2026-12-26：卡池跨年终点 + 两侧各自判空；承接 2026-11-26 活动逐条收集）",
+				src.parserVersion === 5, String(src.parserVersion));
 		}
 		check("卡池侧抓取器已登记", typeof T.GACHA_FETCHERS["nte"] === "function");
 		check("活动侧抓取器已登记（同一个函数，各报各的错）",

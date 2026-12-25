@@ -190,9 +190,9 @@ export default async function run() {
 		check("展示关（hidden 里有）⇒ 不提醒 —— **哪怕它不在取消列表里**（展示是上位）",
 			remindGameAllowed("a", [], { hidden: ["a"], shown: [] }) === false
 			&& remindGameAllowed("a", [], { hidden: ["a"], shown: ["a"] }) === false);
-		check("出厂隐藏的条目（2026-11-19 口径：至少一侧未配置的 9 条，如 gbf / hl / pengpeng；没被 shown 打开）⇒ 也不提醒",
+		check("出厂隐藏的条目（2026-11-19 口径：至少一侧未配置的 + 用户点名的 hna / planet，共 9 条，如 gbf / reso / pengpeng；没被 shown 打开）⇒ 也不提醒",
 			remindGameAllowed("gbf", [], { hidden: [], shown: [] }) === false
-			&& remindGameAllowed("hl", [], {}) === false
+			&& remindGameAllowed("reso", [], {}) === false
 			&& remindGameAllowed("pengpeng", [], { hidden: [], shown: [] }) === false);
 		check("出厂展示的条目（两侧都有来源，如 cytq / bh3）⇒ 不需要 shown 提醒",
 			remindGameAllowed("cytq", [], { hidden: [], shown: [] }) === true

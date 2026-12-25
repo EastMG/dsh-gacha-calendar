@@ -467,21 +467,20 @@
 		// （与下面的 REMIND_TZ_BY_ID 同一个理由 —— 那份也是 SOURCES 的副本，靠守卫钉住同步）。
 		// 必须恰等于 SOURCES 里 `defaultHidden === true` 的 id（守卫见 test/cases-remind.mjs ⑨）。
 		// 2026-11-19 用户口径（覆盖 2026-11-14「只有 cytq 默认隐藏」）：出厂隐藏 =
-		// **至少一侧（url / eventUrl）未配置**的条目，恰为下面这 9 条（按字母序）；
-		// cytq（炽焰天穹）两侧都有来源 ⇒ 恢复出厂展示，不再在这张表里。
+		// **至少一侧（url / eventUrl）未配置**的条目 + 用户点名默认不展示的（hna / planet），
+		// 恰为下面这 9 条（按字母序）；cytq（炽焰天穹）两侧都有来源 ⇒ 恢复出厂展示，不再在这张表里。
+		// 2026-12-26：browndust2（活动侧接官方公告）、tof（两侧都接官网 gamebroad）、hl（卡池侧接 bwiki 存档区）
+		// 都补齐了缺的那一侧 ⇒ 恢复出厂展示，从本表里去掉。
 		const REMIND_DEFAULT_HIDDEN_IDS = [
 			"bnb",
 			"hna",
 			"planet",
-			"browndust2",
 			"crashfever",
 			"ddlezj",
 			"gbf",
-			"hl",
 			"kancolle",
 			"pengpeng",
-			"reso",
-			"tof"
+			"reso"
 		];
 
 		// 条目「展示中」判定 —— **与面板同一套规则**（60-helpers.js 的 isEntryHidden）：

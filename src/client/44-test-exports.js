@@ -30,6 +30,9 @@
 				annCompare: ns_p5x_annCompare,
 				versionOf: ns_p5x_versionOf,
 				blockUpNames: ns_p5x_blockUpNames,
+				// 2026-12-26：卡池侧结构哨兵（解析不出 ⇒ 抛错，不伪装成「未公布」）+ 候选块判定
+				gachaGuardOf: ns_p5x_gachaGuardOf,
+				isPoolBlock: ns_p5x_isPoolBlock,
 			},
 			// 异环（官网公告 yh.wanmei.com）：卡池/活动两侧**同一个抓取器**（同一篇公告里两样都有）。
 			// 2026-10-21 之前它一行用例都没有 —— 段落锚点从 `一、` 改成 `【更新内容】` 时
@@ -308,10 +311,13 @@
 			"hsr": {
 				HSR_BWIKI_URL,
 				HSR_CMS_LIST_URL,
+				HSR_EVENT_VERSION_START_RE,
 				HSR_UPDATE_ANCHOR_HOUR,
 				HSR_WARP_ROLE_GROUP_RE,
 				HSR_WARP_TIME_RE,
+				fetchHsrEvents,
 				fetchHsrGacha,
+				hsrVersionStartMapOf,
 				hsrWarpWindowsOf,
 				parseHsrWarp,
 			},
@@ -419,6 +425,7 @@
 				umaKrBlocksOf,
 				umaKrHintOf,
 				umaKrItemsOf,
+				umaKrLatestScheduleRowOf,
 				umaKrLinesOf,
 				umaKrMergeItems,
 				umaKrNoticesOf,
@@ -834,16 +841,24 @@
 				wxnnSealedOf,
 				wxnnTimestampOf,
 				wxnnWindowOf},
-			// 2026-11-15 碧蓝航线（国服 hl 只接活动 / 日服 hl-jp 卡池 + 活动，见 30-game-hl.js）：
+			// 2026-11-15 碧蓝航线（国服 hl：卡池 + 活动 = B 站维护公告；bwiki 存档区为手动备选（2026-12-26 改）；
+			// 日服 hl-jp 卡池 + 活动，见 30-game-hl.js）：
 			// 导出「URL + 纯解析 + 缓存复位 + 抓取器」四层，回归可以分别钉住：
-			// 国服的 `活动时间` 锚点 / 「维护后」用同篇维护结束时刻 / `{}` ⇒ 抛错 / 抹掉锚点 ⇒ 不出窗口；
+			// 国服的 `活动时间` 锚点 / 「维护后」用同篇维护结束时刻 / `◆限时建造◆` 池表 / `{}` ⇒ 抛错 / 抹掉锚点 ⇒ 不出窗口；
 			// 日服的「開催期間」行解析 / 池的舰名段 / 段首归属重置 / 轮内列表共享 + 按 id 缓存。
 			"hl": {
+				HL_BWIKI_ARCHIVE_URL: ns_hl_BWIKI_ARCHIVE_URL,
+				HL_BWIKI_BANNER: ns_hl_BWIKI_BANNER,
+				HL_BWIKI_HOME: ns_hl_BWIKI_HOME,
+				HL_BWIKI_SOURCE_LABEL: ns_hl_BWIKI_SOURCE_LABEL,
 				HL_CACHE_TTL_MS: ns_hl_CACHE_TTL_MS,
+				HL_CN_ALT_BWIKI_LABEL: ns_hl_CN_ALT_BWIKI_LABEL,
 				HL_CN_DETAIL_BASE: ns_hl_CN_DETAIL_BASE,
+				HL_CN_GACHA_MAX_DETAILS: ns_hl_CN_GACHA_MAX_DETAILS,
 				HL_CN_HOME: ns_hl_CN_HOME,
 				HL_CN_LIST_URL: ns_hl_CN_LIST_URL,
 				HL_CN_MAX_DETAILS: ns_hl_CN_MAX_DETAILS,
+				HL_CN_POOL_MARK: ns_hl_CN_POOL_MARK,
 				HL_CN_TITLE_RE: ns_hl_CN_TITLE_RE,
 				HL_JP_ICON: ns_hl_jp_ICON,
 				HL_JP_LIST_URL: ns_hl_jp_LIST_URL,
@@ -852,7 +867,11 @@
 				HL_TZ: ns_hl_TZ,
 				eventsHl: ns_hl_cn_events,
 				eventsHlJp: ns_hl_jp_events,
+				gachaHl: ns_hl_cn_gacha,
+				gachaHlBwiki: ns_hl_bwiki_gacha,
 				gachaHlJp: ns_hl_jp_gacha,
+				hlBwikiArchivePoolsOf: ns_hl_bwiki_archivePoolsOf,
+				hlCnPoolsOf: ns_hl_cn_poolsOf,
 				hlCnDetailOf: ns_hl_cn_detailOf,
 				hlCnDetailUrlOf: ns_hl_cn_detailUrlOf,
 				hlCnItemAt: ns_hl_cn_itemAt,
@@ -1013,7 +1032,17 @@
 				tofPoolItemsOf: ns_tof_poolItemsOf,
 				tofPoolNameOf: ns_tof_poolNameOf,
 				tofResetCache: ns_tof_resetCache,
-				tofVersionRowOf: ns_tof_versionRowOf
+				tofVersionRowOf: ns_tof_versionRowOf,
+				// 2026-12-26：gamebroad 新源（卡池 + 活动两侧；旧 gamenews 降为手动备选 `tof-gamenews`）
+				TOFG_LIST_URL: ns_tofg_LIST_URL,
+				gachaTofBroad: ns_tofg_gacha,
+				eventsTofBroad: ns_tofg_events,
+				tofBroadDetailOf: ns_tofg_detailOf,
+				tofBroadKindOf: ns_tofg_kindOf,
+				tofBroadListOf: ns_tofg_listOf,
+				tofBroadResetCache: ns_tofg_resetCache,
+				tofBroadRolesOf: ns_tofg_rolesOf,
+				tofBroadVersionRowOf: ns_tofg_versionRowOf
 			},
 			// 2026-11-15 炽焰天穹（cytq）：官方 H5 公告（列表 1 次 → 只对在期 & 未缓存的 id 取详情）。
 			// 导出「URL + 纯解析 + 缓存复位 + 抓取器」四层，回归可以分别钉住：
@@ -1235,7 +1264,30 @@
 				browndust2OfficialPeriodOf: ns_bd2o_periodOf,
 				browndust2OfficialResetCache: ns_bd2o_resetCache,
 				browndust2OfficialScheduleRowsOf: ns_bd2o_scheduleRowsOf,
-				browndust2OfficialWindowsOf: ns_bd2o_windowsOf
+				browndust2OfficialWindowsOf: ns_bd2o_windowsOf,
+				// 2026-12-26：活动侧（官方公告 event 分类）—— 常量 + 纯解析各步 + 抓取器 + 缓存复位，
+				// 回归可以分别钉住：汇总贴 / 独立贴两种体裁、9 种档期句式（共享尾部时区 / 24 小时制带星期 +
+				// 句尾年份 / KST / 缩写月份 / `after maintenance on`）、`Distribution Period` 不算活动、
+				// `Available at all times` 终点未知不产出、维护锚点查不到 ⇒ 起点未知（只进悬停）。
+				BROWNDUST2_EVENT_CACHE_TTL_MS: ns_bd2e_CACHE_TTL_MS,
+				BROWNDUST2_EVENT_LIST_URL: ns_bd2e_LIST_URL,
+				BROWNDUST2_EVENT_MAINT_LIST_URL: ns_bd2e_MAINT_LIST_URL,
+				BROWNDUST2_EVENT_MAX_MAINT: ns_bd2e_MAX_MAINT,
+				BROWNDUST2_EVENT_MAX_ROUNDS: ns_bd2e_MAX_ROUNDS,
+				BROWNDUST2_EVENT_MAX_SINGLE: ns_bd2e_MAX_SINGLE,
+				BROWNDUST2_EVENT_SOURCE_LABEL: ns_bd2e_SOURCE_LABEL,
+				browndust2EventDetailOf: ns_bd2e_detailOf,
+				browndust2EventLabelOf: ns_bd2e_labelOf,
+				browndust2EventMaintWindowOf: ns_bd2e_maintWindowOf,
+				browndust2EventMonthOf: ns_bd2e_monthOf,
+				browndust2EventNoticesOf: ns_bd2e_noticesOf,
+				browndust2EventPeriodOf: ns_bd2e_windowOf,
+				browndust2EventPointOf: ns_bd2e_pointOf,
+				browndust2EventResetCache: ns_bd2e_resetCache,
+				browndust2EventRoundItemsOf: ns_bd2e_roundItemsOf,
+				browndust2EventSingleItemsOf: ns_bd2e_singleItemsOf,
+				browndust2EventSubjectNameOf: ns_bd2e_subjectNameOf,
+				browndust2OfficialEvents: ns_bd2e_events
 			},
 			// 2026-11-15 第五批：4 款 bwiki 游戏（langrisser / crashfever / bfzy / gwdz）。
 			// 导出纯解析步与条目事实入口，回归可以分别钉住：SMW `_dat` 的 `1/2026/9/10` 形态 /
@@ -1611,6 +1663,9 @@
 			// 「noOrigin ⇒ 代理 URL 上恰有一个 origin=0 / 缺省 ⇒ 一个都没有」，不必再手写一份拼装逻辑
 			// （手写等于把待测实现抄进测试）。见 test/cases-batch4.mjs 的 ⑤。
 			dshProxyApiOf,
+			// dshFetchViaProxy = 宿主代理出口：把 signal 放进 fetch init、并把宿主 502 {error:"timeout"}
+			// 归类成 proxy-timeout。导出后用例可直接验证 fetch 接线与超时分类（见 test/cases-batch4.mjs 的 ⑥）。
+			dshFetchViaProxy,
 			// 刷新横幅的汇总（文字 + 悬停明细）：测试直接钉「未配置有效来源」与「不再报跳过个数」
 			buildScrapeInfo,
 			// 来源表与抓取器表（测试直接用它们核对条目/登记，不再需要 registry 模块）

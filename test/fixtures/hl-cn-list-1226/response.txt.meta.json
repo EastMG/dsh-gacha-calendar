@@ -1,0 +1,5 @@
+{
+  "url": "https://api.biligame.com/news/list?gameExtensionId=103&positionId=2&typeId=1&pageNum=1&pageSize=20",
+  "status": 200,
+  "capturedAt": "2026-12-25T22:31:17.454Z"
+}

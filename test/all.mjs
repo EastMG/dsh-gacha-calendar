@@ -56,6 +56,8 @@ import runUmaTw, { runUmaKr } from "./cases-uma-tw.mjs";
 import runBatch2 from "./cases-batch2.mjs";
 import runBatch4 from "./cases-batch4.mjs";
 import runBatch5 from "./cases-batch5.mjs";
+import runBd2Event from "./cases-bd2-event.mjs";
+import runHlGacha from "./cases-hl-gacha.mjs";
 import runBatch6 from "./cases-batch6.mjs";
 import runOnGlobalSpica from "./cases-ournotes-global-spica.mjs";
 import runBomHook from "./cases-bom-hook.mjs";
@@ -164,7 +166,7 @@ const batches = [
 	["赛马娘国际服卡池（GameTora 默认源）", runUmaGt],
 	["明日方舟两阶段（PRTS SMW 单请求：实际举行 / 奖励领取）", runArknightsClaim],
 	["明日方舟时间轴（一整个活动周期逐时刻扫描 + 跨年 / 退化 / 双 deadline / 持久化）", runArknightsTimeline],
-	["规则静态守卫（方案 A 悬停 + 选当期判定不许各写各的）", runRuleLint],
+	["规则守卫（方案 A 悬停元信息输出层校验 + 选当期判定不许各写各的）", runRuleLint],
 	["时区口径（外显=本机时区 / 悬停=源站墙钟）", runTz],
 	["侧栏轮播（单行翻页 + 「提前 N 小时」；不分游戏）+ 「提醒」白名单预留", runTicker],
 	["侧栏按钮文字自定义 + 轮播格式模板（变量 %name%/%status%/… + #N/! 修饰符 / textChanged / 高级正则替换 / 配置键三处齐）", runSidebarCustom],
@@ -196,6 +198,8 @@ const batches = [
 	["OurNotes 国际服（SPICA 数据 JSON：`_durl` 现解 → gachapages/events 一次拿全；JST 墙钟 → UTC+8 展示；picks 按 id 查角色）", runOnGlobalSpica],
 	["BOM 守卫（钩子扫描改 Node：三平台一致 + 字面量修复命令 + setup:hooks 跨平台）", runBomHook],
 	["第五批第三方来源（棕色尘埃2 browndust2：bannerhistory.app 的 RSC flight 负载 `rows[].groups[]` —— 池名 + 角色 + 绝对毫秒起止；只有卡池侧、24h 缓存）", runBatch5],
+	["棕色尘埃2 活动侧（2026-12-26 接入官方公告 API 的 event 分类：汇总贴 / 独立贴两种体裁 + 11 种档期句式 + 自取维护锚点 + 起点未知不算已开始 + 抓取失败容忍 / 解析错不吞 / 单侧隔离）", runBd2Event],
+	["碧蓝航线·国服卡池侧（2026-12-26 改读官方维护公告「◆限时建造◆」段：绑定同篇活动档期 + 最新 4 篇扫描 + 解析错不吞 / 抓取失败单篇容忍；bwiki 存档区降为手动备选）", runHlGacha],
 	["第五批新来源（2 款 bwiki：粉碎狂热 / 怪物弹珠；SMW ask + Data JSON + 活动数据页 Widget:活动数据）", runBatch6],
 	["外显名（banner / event）：① 源站体裁尾巴归一（白名单 + 剥完 ≥3 码点保护）/ ② 泛名让位（原文先判一次）/ ③ 过长名的有源站措辞归一（加长体裁尾巴 /「新登場」领句 /「」真名 / 剥「推荐召唤 · 纪念活动」/ bh3 取核心名 / 探头与并列条显示各自短名；**不做程序截断**）", runDisplayName],
 	["2026-11-26 鸣潮（活网审计 A）：活动 tag 口径失效 + 「角色忆旅唤取」池被过滤", runWuwa20261126],

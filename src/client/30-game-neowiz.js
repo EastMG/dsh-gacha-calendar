@@ -312,7 +312,10 @@ const ns_bd2o_ICON = "https://www.browndust2.com/img/seo/favicon.png";
 const ns_bd2o_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const ns_bd2o_ROUND_TTL_MS = ns_bd2_ROUND_TTL_MS;
 // 维护/更新公告（排除 "… Complete" 的维护结束通报）
-const ns_bd2o_PATCH_SUBJECT_RE = /Routine Maintenance and Update\s*$/;
+// ⚠️ 2026-12-26：源站会把维护公告**改名**成 `… Routine Maintenance and Update (Edited)`（12-02、11-04 两篇
+// 已经是这个形态）。旧正则只认 `Update` 结尾 ⇒ 现网会漏掉这两篇（卡池侧因此丢掉上一批仍在期的复刻池，
+// 活动侧拿不到「After the December 2 maintenance」的锚点）。`… Complete`（维护结束通报）仍然排除。
+const ns_bd2o_PATCH_SUBJECT_RE = /Routine Maintenance and Update(?:\s*\(Edited\))?\s*$/;
 // `■ Maintenance Schedule: December 2, 9:50 PM (UTC) - December 3, 3:25 AM (UTC)`
 const ns_bd2o_MAINT_RE = /Maintenance Schedule:\s*([A-Z][a-z]+)\s+(\d{1,2}),\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*\(UTC\)\s*-\s*([A-Z][a-z]+)\s+(\d{1,2}),\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*\(UTC\)/;
 const ns_bd2o_MONTHS = { January: 0, February: 1, March: 2, April: 3, May: 4, June: 5, July: 6, August: 7, September: 8, October: 9, November: 10, December: 11 };
@@ -508,8 +511,23 @@ function ns_bd2o_windowsOf(patches, tz = ns_bd2o_TZ) {
 //#region ⑦ 官方公告抓取器（契约同上：async (url, signal, tz, now = nowMs()) → 数据对象 | null）
 let ns_bd2o_dataCache = null;                  // { url, at, windows }（6h 快照）
 let ns_bd2o_roundCache = { round: -1, promise: null };
-function ns_bd2o_resetCache() { ns_bd2o_dataCache = null; ns_bd2o_roundCache = { round: -1, promise: null }; }
+// 公告详情文本按 id 缓存（6h）：**卡池侧与活动侧共用** —— 同一轮里两侧都要读的维护公告只发一次请求
+let ns_bd2o_noticeTextCache = new Map();      // id → { at, text }
+function ns_bd2o_resetCache() {
+	ns_bd2o_dataCache = null;
+	ns_bd2o_roundCache = { round: -1, promise: null };
+	ns_bd2o_noticeTextCache = new Map();
+}
 function ns_bd2o_detailUrlOf(id) { return `${ns_bd2o_API}/notices/${String(id)}?locale=en-us`; }
+async function ns_bd2o_noticeTextOf(id, signal, now) {
+	const key = String(id == null ? "" : id);
+	const at = ns_bwiki_nowOf(now);
+	const hit = ns_bd2o_noticeTextCache.get(key);
+	if (hit && at - hit.at < ns_bd2o_CACHE_TTL_MS) return hit.text;
+	const text = await fetchText(ns_bd2o_detailUrlOf(key), { mode: "proxy", referer: ns_bd2o_REFERER, signal });
+	ns_bd2o_noticeTextCache.set(key, { at, text });
+	return text;
+}
 // 一轮 = 列表 1 次 + 最近两版公告详情各 1 次（= 3 次）；结果缓存 6h
 async function ns_bd2o_windowsDataOf(url, signal, tz, now) {
 	const key = String(url == null ? "" : url).trim() || ns_bd2o_LIST_URL;
@@ -524,8 +542,7 @@ async function ns_bd2o_windowsDataOf(url, signal, tz, now) {
 		const notices = ns_bd2o_patchNoticesOf(listText).slice(0, 2);
 		const patches = [];
 		for (const n of notices) {
-			const detailText = await fetchText(ns_bd2o_detailUrlOf(n.id), { mode: "proxy", referer: ns_bd2o_REFERER, signal });
-			patches.push(ns_bd2o_patchDetailOf(detailText));
+			patches.push(ns_bd2o_patchDetailOf(await ns_bd2o_noticeTextOf(n.id, signal, at)));
 		}
 		const windows = ns_bd2o_windowsOf(patches, tz);
 		const value = { url: key, at, windows };
@@ -548,21 +565,357 @@ async function ns_bd2o_gacha(url, signal, tz = ns_bd2o_TZ, now = nowMs()) {
 }
 //#endregion
 
-//#region ⑧ 条目登记（只接卡池侧）
+//#region ⑨ 活动侧（2026-12-26 接入）：官方公告 API 的 event 分类
+// ── 源站形态（2026-12-26 实测；夹具 test/fixtures/bd2-official-event-*）────────────────────
+//   列表 `GET /api/notices?locale=en-us&page=0&limit=20&category=event`
+//     → `{ items:[20 条], totalCount, page, totalPages }`，条目 = `{ id, subject, category, publishedAt, contentPreview }`
+//     ⚠️ `contentPreview` 只有 200 字、**不含档期** ⇒ 正文必须逐篇取详情 `/api/notices/<id>?locale=en-us`。
+//   两类帖子：
+//     ① 汇总贴（subject = `🔔Events after the <Month> <D> (UTC) Update`）：一篇 8~10 个活动，
+//        每个 = `- <活动名> will be held.`（或 `will be added.`）+ 下一行 `Event Period: <档期句>`；
+//        少数条目导语不点名（`7. Toire Expo Season Event Boosting Mission`）⇒ 名称回退到编号小标题。
+//        ⚠️ `Distribution Period:`（网店优惠券）**不是活动**，不收。
+//     ② 独立贴（投票 / 答题 / 登录奖励 / 网店签到）：`📅|🗓️|■ <X> Period` 标签行 + 下一行档期句；
+//        名称取 subject（剥前导 emoji）。中奖 / 结果公告没有档期标签 ⇒ 不产出（标题命中 winner/results/announcement 的**不抓详情**）。
+//   档期句写法（全部实测，9 种）：
+//     · `After the December 16 maintenance - before the January 13 maintenance`
+//     · `After the December 16 maintenance - December 23, 11:59 PM (UTC)`
+//     · `December 24, 12:00 AM (UTC) - before the December 30 maintenance`
+//     · `After the December 2 maintenance - Available at all times`（终点未知 ⇒ 整条不产出）
+//     · `December 24, 12:00 AM - December 30, 2:59 PM (UTC)`（**共享尾部时区**）
+//     · `December 17 - December 23, 2:59 PM (UTC)`（起点只有日期）
+//     · `December 21 (Mon) – December 27 (Sun), 2026, 14:59 UTC`（24 小时制 + 星期 + 句尾年份）
+//     · `December 21 (Mon) – December 27 (Sun), 2026, 23:59 KST`（KST ⇒ 减 9 小时）
+//     · `December 3, 2026 (after maintenance) – December 30, 2026, 2:59 PM (UTC)`
+//     · `After the Dec 2 (UTC) maintenance - Before the Jan 27 (UTC) maintenance`（缩写月份）
+//     · `After maintenance on Dec 2, 2026 – Before maintenance on Dec 30, 2026 (UTC)`
+//   口径：
+//     · 「维护后 / 维护前」的时刻**只在 inspection 公告里**（活动正文不写）⇒ 活动侧自己取维护锚点：
+//       `limit=20` 的 inspection 列表 + 最近 4 版维护公告详情。⚠️ 与卡池侧那份 `limit=10` 的列表**不是同一个请求**
+//       —— 12-24 的汇总贴还在写「After the December 2 maintenance」，10 条回看不到那么远。
+//     · 「before the <Month> <D> maintenance」⇒ 该 **UTC** 日 23:59（与卡池侧 `ns_bd2o_dayEndOf` 同一口径）。
+//     · 查不到维护锚点 ⇒ 起点未知（不猜钟点）：`coversNow` 不认它，但悬停/数组仍列出（`includeOpenStart`）。
+//     · `Available at all times` ⇒ 终点未知 ⇒ 整条不产出（不以「没结束」当「永远在开」）。
+//   请求预算（一轮、冷缓存）：活动列表 1 + 汇总贴 ≤5 + 独立贴 ≤12 + 维护列表 1 + 维护详情 ≤4；6h 缓存 + 轮内共享 ⇒ 稳态 0 次。
+const ns_bd2e_TZ = ns_bd2o_TZ;
+const ns_bd2e_LIST_URL = ns_bd2o_API + "/notices?locale=en-us&page=0&limit=20&category=event";
+const ns_bd2e_MAINT_LIST_URL = ns_bd2o_API + "/notices?locale=en-us&page=0&limit=20&category=inspection";
+const ns_bd2e_SOURCE_LABEL = ns_bd2o_SOURCE_LABEL;
+const ns_bd2e_CACHE_TTL_MS = ns_bd2o_CACHE_TTL_MS;
+const ns_bd2e_ROUND_TTL_MS = ns_bd2o_ROUND_TTL_MS;
+const ns_bd2e_MAX_ROUNDS = 5;                     // 汇总贴最多回看 5 篇（当期 + 跨维护期的长档活动）
+const ns_bd2e_MAX_SINGLE = 12;                    // 独立贴最多 12 篇
+const ns_bd2e_MAX_MAINT = 4;                      // 维护锚点最多 4 版
+const ns_bd2e_SUMMARY_RE = /Events after the .+ Update/i;
+const ns_bd2e_SKIP_SUBJECT_RE = /winner|results|announcement/i;
+const ns_bd2e_MONTHS = {
+	january: 0, jan: 0, february: 1, feb: 1, march: 2, mar: 2, april: 3, apr: 3, may: 4,
+	june: 5, jun: 5, july: 6, jul: 6, august: 7, aug: 7, september: 8, sept: 8, sep: 8,
+	october: 9, oct: 9, november: 10, nov: 10, december: 11, dec: 11
+};
+function ns_bd2e_monthOf(name) {
+	const k = String(name == null ? "" : name).toLowerCase().replace(/\.$/, "");
+	return Object.prototype.hasOwnProperty.call(ns_bd2e_MONTHS, k) ? ns_bd2e_MONTHS[k] : null;
+}
+// 公告发布时刻 → 补年基准（`{ year, month }`，UTC）
+function ns_bd2e_baseOf(publishedAt) {
+	const t = Date.parse(String(publishedAt == null ? "" : publishedAt));
+	if (!Number.isFinite(t)) return null;
+	const d = new Date(t);
+	return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
+}
+// 没写年份的月日 → 年份（按发布月前后 6 个月修正跨年；写了年份就用写的）
+// ⚠️ 一律走共用 `inferYear` / `YEAR_HINT_MONTH_GAP`（不写本地 yearOf 副本；静态守卫见 cases-rule-lint）。
+function ns_bd2e_yearAt(month0, base, explicit) {
+	if (explicit) return explicit;
+	if (!base) return null;
+	const hint = { y: base.year, mo: base.month + 1 };            // base 的 month 是 0-based，hint 是 1-based
+	const y0 = inferYear(null, month0 + 1, hint);
+	if (y0 == null) return null;
+	// 镜像：月份比线索月早 6 个月以上 ⇒ 其实是次年（与 gongguo 同一口径）
+	return (month0 + 1) < hint.mo - YEAR_HINT_MONTH_GAP ? y0 + 1 : y0;
+}
+function ns_bd2e_keyOf(year, month, day) { return year * 10000 + month * 100 + day; }
+// 档期句的时区：写了 `KST` 就是 KST 墙钟（减 9 小时），否则按 UTC（公告默认口径）
+function ns_bd2e_zoneOf(sentence) { return /\bKST\b/.test(String(sentence == null ? "" : sentence)) ? 9 * 3600e3 : 0; }
+function ns_bd2e_clockOf(year, month, day, hour, minute, ampm) {
+	let h = Number(hour) % 12;
+	if (/pm/i.test(String(ampm == null ? "" : ampm))) h += 12;
+	return Date.UTC(year, month, day, h, Number(minute));
+}
+// 公告 JSON 文本 → 对象（结构变了要抛）
+function ns_bd2e_jsonOf(text) {
+	const src = String(text == null ? "" : text);
+	if (src.trim() === "") throw new Error("browndust2-official-event-changed:empty");
+	let out;
+	try { out = JSON.parse(src); } catch { throw new Error("browndust2-official-event-changed:bad-json"); }
+	if (!out || typeof out !== "object") throw new Error("browndust2-official-event-changed:bad-json");
+	return out;
+}
+// 活动列表文本 → `[{ id, subject, publishedAt, summary }]`（按源站顺序 = 发布倒序）
+function ns_bd2e_noticesOf(text) {
+	const data = ns_bd2e_jsonOf(text);
+	const items = Array.isArray(data.items) ? data.items : null;
+	if (!items) throw new Error("browndust2-official-event-changed:no-items");
+	const out = [];
+	for (const it of items) {
+		if (!it || typeof it !== "object") continue;
+		if (!it.id || !it.publishedAt) continue;
+		const subject = String(it.subject == null ? "" : it.subject);
+		if (!subject) continue;
+		out.push({ id: String(it.id), subject, publishedAt: String(it.publishedAt), summary: ns_bd2e_SUMMARY_RE.test(subject) });
+	}
+	if (out.length === 0) throw new Error("browndust2-official-event-changed:no-items");
+	return out;
+}
+// 详情 JSON 文本 → `{ id, subject, publishedAt, html }`
+function ns_bd2e_detailOf(text) {
+	const data = ns_bd2e_jsonOf(text);
+	if (!data.id || !data.publishedAt) throw new Error("browndust2-official-event-changed:bad-detail");
+	const html = typeof data.contentHtml === "string" && data.contentHtml !== "" ? data.contentHtml : data.content;
+	if (typeof html !== "string" || html === "") throw new Error("browndust2-official-event-changed:bad-detail");
+	return { id: String(data.id), subject: String(data.subject == null ? "" : data.subject), publishedAt: String(data.publishedAt), html };
+}
+// 正文 HTML → 行（与卡池侧同一套 `ns_bd2o_plainOf`）
+function ns_bd2e_linesOf(html) {
+	return ns_bd2o_plainOf(html).split("\n").map((s) => s.trim()).filter(Boolean);
+}
+// 维护公告正文 → `{ startKey, endKey, startTs, endTs }`（年份按发布时刻补；两个键都给，
+// 因为活动正文既写「After the December 2 maintenance」也写「December 3, 2026 (after maintenance)」）
+function ns_bd2e_maintWindowOf(plain, publishedAt) {
+	const m = ns_bd2o_MAINT_RE.exec(String(plain == null ? "" : plain));
+	if (!m) throw new Error("browndust2-official-event-changed:no-maintenance");
+	const base = ns_bd2e_baseOf(publishedAt);
+	const sMonth = ns_bd2e_monthOf(m[1]), eMonth = ns_bd2e_monthOf(m[6]);
+	if (!base || sMonth == null || eMonth == null) throw new Error("browndust2-official-event-changed:no-maintenance");
+	const sYear = ns_bd2e_yearAt(sMonth, base, 0), eYear = ns_bd2e_yearAt(eMonth, base, 0);
+	if (sYear == null || eYear == null) throw new Error("browndust2-official-event-changed:no-maintenance");
+	const startTs = ns_bd2e_clockOf(sYear, sMonth, Number(m[2]), m[3], m[4], m[5]);
+	const endTs = ns_bd2e_clockOf(eYear, eMonth, Number(m[7]), m[8], m[9], m[10]);
+	if (!Number.isFinite(startTs) || !Number.isFinite(endTs)) throw new Error("browndust2-official-event-changed:no-maintenance");
+	return {
+		startKey: ns_bd2e_keyOf(sYear, sMonth, Number(m[2])),
+		endKey: ns_bd2e_keyOf(eYear, eMonth, Number(m[7])),
+		startTs, endTs
+	};
+}
+// 档期句一端 → 绝对毫秒（拿不到 ⇒ null；`isEnd` 只决定「只有日期」时补 23:59 还是 00:00）
+function ns_bd2e_pointOf(text, isEnd, ctx) {
+	const c = ctx || {};
+	const raw = String(text == null ? "" : text).trim();
+	if (!raw) return null;
+	if (/available at all times/i.test(raw)) return null;              // 终点未知
+	const md = /([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:,\s*(\d{4}))?/.exec(raw);
+	if (!md) return null;
+	const month = ns_bd2e_monthOf(md[1]);
+	if (month == null) return null;
+	const day = Number(md[2]);
+	if (day < 1 || day > 31) return null;
+	const year = ns_bd2e_yearAt(month, c.base, md[3] ? Number(md[3]) : (c.year || 0));
+	if (year == null) return null;
+	if (/maintenance/i.test(raw)) {
+		// 相对维护：起点 = 该次维护的**结束**时刻（查不到 ⇒ 起点未知，不猜钟点）；终点 = 该 UTC 日 23:59
+		if (/\bafter\b/i.test(raw)) {
+			const hit = c.maint ? c.maint[ns_bd2e_keyOf(year, month, day)] : undefined;
+			return hit == null ? null : hit;
+		}
+		if (/\bbefore\b/i.test(raw)) return Date.UTC(year, month, day, 23, 59);
+		return null;
+	}
+	const rest = raw.slice(md.index + md[0].length).replace(/\([^)]*\)/g, " ").replace(/\s+,/g, ",");
+	const tm = /(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(rest);
+	let h, mi;
+	if (tm) {
+		h = Number(tm[1]); mi = Number(tm[2]);
+		const ap = tm[3] ? tm[3].toUpperCase() : "";
+		if (ap === "AM") h = h % 12;
+		else if (ap === "PM") h = (h % 12) + 12;
+		if (h > 23 || mi > 59) return null;
+	} else { h = isEnd ? 23 : 0; mi = isEnd ? 59 : 0; }
+	return Date.UTC(year, month, day, h, mi) - (c.zone || 0);
+}
+// 档期句 → `{ startTs, endTs, raw, display }`（终点未知 / 起止倒挂 ⇒ null）
+function ns_bd2e_windowOf(text, ctx, tz = ns_bd2e_TZ) {
+	const raw = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+	const m = /\s+[-–—~]\s+/.exec(raw);
+	if (!m) return null;
+	const ym = /\b(20\d{2})\b/.exec(raw);
+	const c = { base: ctx && ctx.base, maint: ctx && ctx.maint, zone: ns_bd2e_zoneOf(raw), year: ym ? Number(ym[1]) : 0 };
+	const startTs = ns_bd2e_pointOf(raw.slice(0, m.index), false, c);
+	const endTs = ns_bd2e_pointOf(raw.slice(m.index + m[0].length), true, c);
+	if (endTs == null) return null;
+	if (startTs != null && !(endTs > startTs)) return null;
+	return { startTs, endTs, raw, display: startTs != null ? fmtWindow(startTs, endTs, tz) : raw };
+}
+// 汇总贴里一个条目的名称：`Event Period:` 往上找最近的 `- X will be held.` 或编号小标题
+function ns_bd2e_roundNameOf(lines, at) {
+	for (let j = at - 1; j >= 0 && j >= at - 8; j--) {
+		const line = lines[j];
+		if (/^Event Period:/i.test(line)) break;                        // 上一个条目，别越界
+		let m = /^-\s*(.+?)\s+will be (?:held|added)\.?$/i.exec(line);
+		if (m) return ns_bd2o_nameOf(m[1]);
+		m = /^(\d{1,2})\.\s+(.+)$/.exec(line);
+		if (m) return ns_bd2o_nameOf(m[2]);
+	}
+	return "";
+}
+// 汇总贴 → 条目事实（**一篇都没有 `Event Period:` ⇒ 抛**，那是结构变了，不是「这期没活动」）
+function ns_bd2e_roundItemsOf(detail, ctx, tz = ns_bd2e_TZ) {
+	const lines = ns_bd2e_linesOf(detail && detail.html);
+	if (lines.length === 0) throw new Error("browndust2-official-event-changed:no-body");
+	const out = [];
+	let found = 0;
+	for (let i = 0; i < lines.length; i++) {
+		const m = /^Event Period:\s*(.+)$/i.exec(lines[i]);
+		if (!m) continue;                                             // `Distribution Period:` 不匹配
+		found++;
+		const name = ns_bd2e_roundNameOf(lines, i);
+		if (!name) continue;
+		const win = ns_bd2e_windowOf(m[1], ctx, tz);
+		if (!win) continue;
+		out.push({ _i: out.length, event: name, category: "", startTs: win.startTs, endTs: win.endTs, raw: win.raw, display: win.display });
+	}
+	if (found === 0) throw new Error("browndust2-official-event-changed:no-period");
+	return out;
+}
+// 独立贴的档期标签行（`📅 Finals Period` / `🗓️ Event Period` / `■ Event Period`）→ 标签文本；不是标签 ⇒ ""
+function ns_bd2e_labelOf(line) {
+	const s = String(line == null ? "" : line).replace(/^[^\p{L}]+/u, "").replace(/\s+/g, " ").trim();
+	if (/^Distribution Period$/i.test(s)) return "";
+	return /^(?:[A-Z][A-Za-z-]*\s+)*Period$/.test(s) ? s : "";
+}
+function ns_bd2e_subjectNameOf(subject) {
+	return String(subject == null ? "" : subject).replace(/^[^\p{L}\p{N}]+/u, "").replace(/\s+/g, " ").trim();
+}
+// 独立贴 → 至多一条（第一个档期标签）；没有标签（中奖 / 纯通知）⇒ 空数组，**不抛**
+function ns_bd2e_singleItemsOf(detail, ctx, tz = ns_bd2e_TZ) {
+	const lines = ns_bd2e_linesOf(detail && detail.html);
+	if (lines.length === 0) throw new Error("browndust2-official-event-changed:no-body");
+	const name = ns_bd2e_subjectNameOf(detail && detail.subject);
+	for (let i = 0; i < lines.length - 1; i++) {
+		const label = ns_bd2e_labelOf(lines[i]);
+		if (!label) continue;
+		const win = ns_bd2e_windowOf(lines[i + 1], ctx, tz);
+		if (!win) continue;
+		return [{ _i: 0, event: name || label, category: "", startTs: win.startTs, endTs: win.endTs, raw: win.raw, display: win.display }];
+	}
+	return [];
+}
+// 维护锚点：`{ "YYYYMMDD": 维护结束时刻 }`（列表 1 + 最近 4 版详情；单篇失败不整体崩，全失败才抛）
+let ns_bd2e_maintCache = null;                 // { at, map }
+let ns_bd2e_maintRound = { round: -1, at: 0, promise: null };
+async function ns_bd2e_maintDataOf(signal, now) {
+	const at = ns_bwiki_nowOf(now);
+	const hit = ns_bd2e_maintCache;
+	if (hit && at - hit.at < ns_bd2e_CACHE_TTL_MS) return hit.map;
+	const round = fetchRoundSeqOf();
+	const rc = ns_bd2e_maintRound;
+	if (fetchRoundActive() && rc.round === round && rc.promise && at - rc.at < ns_bd2e_ROUND_TTL_MS) return rc.promise;
+	const promise = (async () => {
+		const listText = await fetchText(ns_bd2e_MAINT_LIST_URL, { mode: "proxy", referer: ns_bd2o_REFERER, signal });
+		const notices = ns_bd2o_patchNoticesOf(listText).slice(0, ns_bd2e_MAX_MAINT);
+		const map = {};
+		let firstErr = null, ok = 0;
+		for (const n of notices) {
+			let text;
+			try { text = await ns_bd2o_noticeTextOf(n.id, signal, at); }
+			catch (e) { if (!firstErr) firstErr = e; continue; }
+			const d = ns_bd2o_patchDetailOf(text);
+			const w = ns_bd2e_maintWindowOf(ns_bd2o_plainOf(d.html), d.publishedAt);
+			map[w.startKey] = w.endTs;
+			map[w.endKey] = w.endTs;
+			ok++;
+		}
+		if (ok === 0 && firstErr) throw firstErr;
+		return map;
+	})();
+	ns_bd2e_maintRound = { round, at, promise };
+	promise.then(
+		(map) => { ns_bd2e_maintCache = { at, map }; },
+		() => { if (ns_bd2e_maintRound.promise === promise) ns_bd2e_maintRound = { round: -1, at: 0, promise: null }; }
+	);
+	return promise;
+}
+// 一轮：维护锚点 + 活动列表 1 + 汇总贴 ≤5 + 独立贴 ≤12 的详情；结果缓存 6h、轮内共享
+let ns_bd2e_dataCache = null;                  // { url, at, items }
+let ns_bd2e_roundCache = { round: -1, at: 0, promise: null };
+function ns_bd2e_resetCache() {
+	ns_bd2e_dataCache = null;
+	ns_bd2e_roundCache = { round: -1, at: 0, promise: null };
+	ns_bd2e_maintCache = null;
+	ns_bd2e_maintRound = { round: -1, at: 0, promise: null };
+	ns_bd2o_noticeTextCache = new Map();          // 与卡池侧共用的详情文本缓存
+}
+async function ns_bd2e_itemsDataOf(url, signal, tz, now) {
+	const key = String(url == null ? "" : url).trim() || ns_bd2e_LIST_URL;
+	const at = ns_bwiki_nowOf(now);
+	const hit = ns_bd2e_dataCache;
+	if (hit && hit.url === key && at - hit.at < ns_bd2e_CACHE_TTL_MS) return hit.items;
+	const round = fetchRoundSeqOf();
+	const rc = ns_bd2e_roundCache;
+	if (fetchRoundActive() && rc.round === round && rc.promise && at - rc.at < ns_bd2e_ROUND_TTL_MS) return rc.promise;
+	const promise = (async () => {
+		const maint = await ns_bd2e_maintDataOf(signal, at);
+		const listText = await fetchText(ns_bd2e_LIST_URL, { mode: "proxy", referer: ns_bd2o_REFERER, signal });
+		const notices = ns_bd2e_noticesOf(listText);
+		const rounds = notices.filter((n) => n.summary).slice(0, ns_bd2e_MAX_ROUNDS);
+		const singles = notices.filter((n) => !n.summary && !ns_bd2e_SKIP_SUBJECT_RE.test(n.subject)).slice(0, ns_bd2e_MAX_SINGLE);
+		const items = [], seen = new Set();
+		let firstErr = null, ok = 0;
+		for (const n of rounds.concat(singles)) {
+			let text;
+			try { text = await ns_bd2o_noticeTextOf(n.id, signal, at); }
+			catch (e) { if (!firstErr) firstErr = e; continue; }      // 单篇抓取失败不整体崩
+			const detail = ns_bd2e_detailOf(text);                     // 结构坏 ⇒ 抛（不吞）
+			const ctx = { base: ns_bd2e_baseOf(detail.publishedAt), maint };
+			const list = n.summary ? ns_bd2e_roundItemsOf(detail, ctx, tz) : ns_bd2e_singleItemsOf(detail, ctx, tz);
+			ok++;
+			for (const it of list) {
+				const k = `${it.event}|${it.startTs}|${it.endTs}`;
+				if (seen.has(k)) continue;
+				seen.add(k);
+				items.push(Object.assign({}, it, { _i: items.length }));
+			}
+		}
+		if (ok === 0 && firstErr) throw firstErr;
+		if (items.length === 0) throw new Error("browndust2-official-event-changed:no-window");
+		return items;
+	})();
+	ns_bd2e_roundCache = { round, at, promise };
+	promise.then(
+		(items) => { ns_bd2e_dataCache = { url: key, at, items }; },
+		() => { if (ns_bd2e_roundCache.promise === promise) ns_bd2e_roundCache = { round: -1, at: 0, promise: null }; }
+	);
+	return promise;
+}
+// 活动侧：条目事实 → 共用活动载荷（外显只认两端明确的在期条目；起点未知的仍进悬停/数组）
+async function ns_bd2e_events(url, signal, tz = ns_bd2e_TZ, now = nowMs()) {
+	const at = ns_bwiki_nowOf(now);
+	const items = await ns_bd2e_itemsDataOf(url, signal, tz, at);
+	if (items.length === 0) return null;
+	return ns_bwiki_eventPayload(items, tz, at, 0, "browndust2", { includeOpenStart: true });
+}
+//#endregion
+
+//#region ⑩ 条目登记（卡池 + 活动，2026-12-26 起两侧都有源）
 // 默认源 = 官方公告 API（2026-12-03 换源）；bannerhistory 降为**手动备选**，标签不变（仍要能证明它认得旧源）。
-// 该站只有卡池史（没有活动档期）⇒ 不注册活动侧：设置页显示「未配置」，不请求、不抛错。
+// 活动侧 = 同一 API 的 event 分类（2026-12-26 接入）⇒ 两侧都配置，不再出厂隐藏。
 registerSource({
 	id: "browndust2",
-	// 活动侧未配置（`eventUrl` 为空）⇒ 出厂隐藏（用户 2026-11-19 口径）。
-	defaultHidden: true,
+	defaultHidden: false,
 	tz: ns_bd2o_TZ,
 	name: "棕色尘埃2·国际服",
 	icon: ns_bd2o_ICON,
 	url: ns_bd2o_LIST_URL,
 	source: ns_bd2o_SOURCE_LABEL,
+	eventUrl: ns_bd2e_LIST_URL,
+	eventSource: ns_bd2e_SOURCE_LABEL,
 	altSources: [{ label: ns_bd2_SOURCE_LABEL, url: ns_bd2_URL, fetcher: "bd2-bannerhistory" }]
 });
 GACHA_FETCHERS["browndust2"] = (url, signal, tz, now) => ns_bd2o_gacha(url, signal, tz, now);
+EVENT_FETCHERS["browndust2"] = Object.assign(EVENT_FETCHERS["browndust2"] || {}, {
+	default: (url, signal, tz, now) => ns_bd2e_events(url, signal, tz, now)
+});
 // 备选源：旧 bannerhistory.app 解析器原样保留（它仍要能被切到并解析）
 GACHA_FETCHERS["bd2-bannerhistory"] = (url, signal, tz, now) => ns_bd2_gacha(url, signal, tz, now);
 //#endregion

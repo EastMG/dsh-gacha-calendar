@@ -207,7 +207,7 @@
 					type: `${m[3] ? "返场" : ""}限定棋盘`,
 					roles: baRoleName(m[2]),
 					startTs: mk(nowYear, range.sMo, range.sD, range.sH, range.sMi),
-					endTs: mk(nowYear, range.eMo, range.eD, range.eH, range.eMi)
+					endTs: mk(range.eMo < range.sMo ? nowYear + 1 : nowYear, range.eMo, range.eD, range.eH, range.eMi)   // 跨年：终点月小于起点月 ⇒ 下一年（与活动侧同口径）
 				});
 			}
 			return pools;
@@ -301,13 +301,16 @@
 				data.eventDates = first.display;
 				data.eventDatesRaw = first.display;
 			}
-			if (!data.banner) return null;
+			if (!data.banner && !data.event) return null;
 			// ── P3b：条目事实 → `gacha` / `events` 数组 ────────────────────────────
 			// 卡池：该源一次只产出一条卡池行（多处棋盘合并进 banner/roles）；
 			// 活动：在期窗口**逐条**进 `events[]` 与悬停（旧实现只由单条 event 生成 ⇒ 1.5 公告丢 5 条）。
-			const gachaItems = active.map((p) => ({ title: p.type, startTs: p.startTs, endTs: p.endTs, raw: "" }));
-			data.gacha = dataArrayProducedGachaOf(data, gachaItems, { tz }, now);
-			data.gachaHoverItems = gachaItems;
+			// ⚠️ 两侧各自判空：卡池侧没有在期棋盘时**不能**把同一篇里的活动一起丢掉（两侧共用这一份载荷）。
+			if (active.length > 0) {
+				const gachaItems = active.map((p) => ({ title: p.type, startTs: p.startTs, endTs: p.endTs, raw: "" }));
+				data.gacha = dataArrayProducedGachaOf(data, gachaItems, { tz }, now);
+				data.gachaHoverItems = gachaItems;
+			}
 			if (data.event) {
 				// 悬停：`名称 + 3 空格 + 档期`（由同一份在期条目反生成；只有 1 条时生成器给 "" ⇒ 走默认两行式）
 				const hover = hoverTextFromItems(evLive, "event", tz);
@@ -573,6 +576,37 @@ function ns_p5x_blockUpNames(block) {
 	return out;
 }
 
+// ── 卡池侧结构哨兵（2026-12-26）──────────────────────────────────────────────
+// 口径：解析器**解析不出**就抛错（面板记「抓取失败」），绝不静默成「新卡池未公布」；
+//       只有「结构正常、源站确实没写在期卡池」才返回 null。
+// 2026-12-26 实测（列表 6 篇版本公告逐篇核对）：
+//   · 每篇正文都解析得出区块（7~14 个），卡池候选块的档期行**全部**能解出窗口；
+//   · 5.6.1（2026-12-24，P3R 联动）**真没有卡池区块** —— 新角色「伊莉莎白」只在导语写
+//     「获取概率限时UP」，源站没给档期 ⇒ 「版本公告没有卡池块」是**真实形态**，不能当结构异常，
+//     否则好源会被打成失败。
+// 所以哨兵只盯两件**解析层**的事，且只看第一篇版本公告（次新那篇是兜底，沿用既有「不拖垮」口径）：
+//   ① 正文一个区块都认不出 ⇒ 类别行写法变了 ⇒ p5x-gacha-changed:no-block
+//   ② 卡池候选块**认出了档期行**却解不出任何窗口 ⇒ 档期写法变了 ⇒ p5x-gacha-changed:bad-window
+// 「候选块没有档期行」（如「持续进行中」）不抛 —— 源站本来就没写，窗口为空 ⇒ 该块不产出（既有口径）。
+// 取到的公告里没有版本公告（标题不再写「X.Y.Z版本」）⇒ 无从判结构，返回 null 保持现状。
+function ns_p5x_isPoolBlock(b) {
+	return /契约|扭蛋/.test(String((b && b.category) || "")) || /契约|扭蛋/.test(String((b && b.title) || ""));
+}
+function ns_p5x_gachaGuardOf(anns, tz) {
+	const list = Array.isArray(anns) ? anns : [];
+	const target = list.find((a) => a && a.item && ns_p5x_versionOf(a.item.title));
+	if (!target) return null;
+	const blocks = Array.isArray(target.blocks) ? target.blocks : [];
+	if (blocks.length === 0) return "p5x-gacha-changed:no-block";
+	for (const b of blocks) {
+		if (!ns_p5x_isPoolBlock(b)) continue;
+		const raw = String((b && b.windowRaw) || "").trim();
+		if (!raw) continue;                          // 没有档期行 ≠ 解析失败
+		if (ns_p5x_parseP5xWindows(raw, tz).length === 0) return "p5x-gacha-changed:bad-window";
+	}
+	return null;
+}
+
 // ── 卡池侧 ──
 // 区块候选 = 「契约更新」块（官方明确写卡池档期的地方）+「扭蛋」块（2026-11-10 实测 5.4.2 公告的
 // 「都市更新 / 限定扭蛋复刻」也写了在期档期；类别行是「都市更新」，只有**标题**里带"扭蛋"）。
@@ -586,8 +620,11 @@ function ns_p5x_blockUpNames(block) {
 //   （引擎只传 3 参，见 50-refresh.js:26）行为完全不变。
 async function ns_p5x_gachaP5x(url, signal, tz = "Asia/Shanghai", now = nowMs()) {
 	const anns = await ns_p5x_fetchP5xAnnouncements(url, signal, 2);
+	// 结构哨兵（2026-12-26）：解析不出 ⇒ 抛错（抓取失败），不伪装成「未公布」；判据见 ns_p5x_gachaGuardOf
+	const guard = ns_p5x_gachaGuardOf(anns, tz);
+	if (guard) throw new Error(guard);
 	for (const { text, blocks } of anns) {
-		const poolBlocks = blocks.filter((b) => /契约|扭蛋/.test(b.category) || /契约|扭蛋/.test(b.title));
+		const poolBlocks = blocks.filter(ns_p5x_isPoolBlock);
 		const hit = ns_p5x_pickCurrentBlock(poolBlocks, tz, now);
 		if (!hit) continue;
 		// 2026-11-26：roles 优先取**命中块自己**的 UP（块内没有才退回整篇导语，见 ns_p5x_blockUpNames）。
@@ -710,10 +747,12 @@ async function ns_p5x_eventsP5x(url, signal, tz = "Asia/Shanghai", now = nowMs()
 				id: "nte",
 				defaultHidden: false,
 				tz: TZ_CN,
+				// 5（2026-12-26）：卡池侧跨年终点修正（终点月 < 起点月 ⇒ 下一年）+ 卡池 / 活动两侧各自判空
+				//   （卡池侧没有在期棋盘时，不再把同一篇公告里的活动一起丢掉）
 				// 4（2026-11-26）：活动侧由「单次 match 只取第一个」改为**逐条收集全部带档期活动**
 				//   （1.5 更新公告 6 个活动此前只出 1 个，审计 A）；卡池规则未变。
 				// 3（2026-10-21）：段落锚点从 `一、/二、` 扩到 `【…更新内容】` + 翻页上限 3 → 12（带日期收手）
-				parserVersion: 4,
+				parserVersion: 5,
 				name: "异环",
 				icon: "https://storage.moegirl.org.cn/moegirl/commons/8/8c/YH_APP.png!/fw/512",
 				source: "官网公告",
@@ -1026,18 +1065,279 @@ async function ns_tof_gacha(url, signal, tz = ns_tof_TZ, now = nowMs()) {
 }
 //#endregion
 
-//#region ⑤ 条目登记
-// 卡池来源标签按任务书提议「官网公告」；活动侧**留空** = 显示「未配置」（见文件头 ①）。
+//#region ⑤ gamebroad 新源（2026-12-26 迁源：卡池 + 活动两侧都接公告栏目）
+// ── 为什么迁 ──────────────────────────────────────────────────────────────────
+//   gamenews（新闻）最新停在 2026-10-28（6.5 宣传稿），缺 6.6；gamebroad（公告）2026-12-15 已发
+//   6.6「正式服 / 跃迁服」成对公告，当期卡池与活动都写在里面。
+//   旧 gamenews 解析器**保留为手动备选**（`altSources`，键 `tof-gamenews`）；按用户 2026-12-26 口径
+//   **不做任何自动回退** —— 备选源只在设置页被手动选中时才生效（仓库本来就无自动换源）。
+//
+// ── 列表与选篇 ────────────────────────────────────────────────────────────────
+//   根路径 `/news/gamebroad/` 是第 1 页（每页 6 条、源站按日期倒序），翻页是 `index1.html` / `index2.html`。
+//   ⚠️ 列表第一条是**跃迁服**（没有订购卡池），第二条才是**正式服** ⇒ 必须按标题取
+//   「版本更新公告 + 正式服」，明确排除「跃迁服 / 先遣测试」。第 1 页没有时最多再翻 2 页；
+//   本页最新一条已早于 40 天就停（再翻也找不到当期版本公告）。
+//
+// ── 正文与分节 ────────────────────────────────────────────────────────────────
+//   正文容器与 gamenews 同一套（`<div class="text_cont">` → `<a class="btn_gtt">`）⇒ 复用 `ns_tof_linesOf`。
+//   只扫 `【更新内容】` 到下一个 `【…】` 小标题之间（修复段里有「12月16日更新后，…开启新赛季」这类近似句）。
+//   小节标题两种：`一、 XXX`（中文数字）与 `1. 活动-XXX`（主题活动子项）；
+//   **只认「标题行 + 下一行是完整档期行」的配对** ⇒ 导语里「“胡萝贝·限时复刻”活动将于12月16日04:59结束」
+//   这类句子天然排除。
+//
+// ── 档期 ──────────────────────────────────────────────────────────────────────
+//   `2026年12月16日12:00-2027年1月20日04:59`（两端都带 4 位年、终点到分）
+//   `2026年12月16日更新后-2026年12月31日23:59`（起点是相对写法）
+//   「更新后」按**同篇页头的维护窗结束时刻**补（实测 `将于12月16日03:00-06:00进行停服维护更新` ⇒ 06:00）；
+//   页头没有维护句 ⇒ 起点留空 ⇒ 该条不产出（起点未知不算已开始；**不推定固定钟点**）。
+//
+// ── 分流（2026-12-26 用户口径）────────────────────────────────────────────────
+//   卡池 = 小节正文含「订购活动」且含「赤核 | 特种凭证」—— 含**自选UP / 自选复刻**（6.4 的「限时复刻」
+//          标题里没有「订购」，只能靠正文识别）。武器只在解析层，不进载荷（沿用文件头 ⑥）。
+//   活动 = 其余带档期的小节/子项，**去掉纯商业化**（标题含 扭蛋|通行证|返利|回馈礼|商店|礼包|累充，
+//          或正文写「售价：」—— 6.6 的「暖冬奇妙夜 / 圣雪王爵」是直购礼包，标题里没有关键词）。
+//   两侧各自判空：结构正常但某侧没有覆盖 now 的条目 ⇒ 该侧 null（未公布），不互相丢弃。
+//
+// ── 失败语义 ──────────────────────────────────────────────────────────────────
+//   列表结构变了（没有 `.list` / 一条都解析不出）⇒ 抛 `tof-broad-list-changed:*`；
+//   详情结构变了（没有正文容器 / 没有 `<h1>`）⇒ 抛 `tof-broad-detail-changed:*`；
+//   3 页内没有正式服版本公告 ⇒ null（当期没有，不是失败）；正文正常但没有任何可解析档期 ⇒ null。
+
+const ns_tofg_LIST_URL = "https://ht.wanmei.com/news/gamebroad/";
+const ns_tofg_CACHE_TTL_MS = ns_tof_CACHE_TTL_MS;
+const ns_tofg_ROUND_TTL_MS = ns_tof_ROUND_TTL_MS;
+// 本页最新一条早于 40 天 ⇒ 不再翻页
+const ns_tofg_STALE_MS = 40 * 24 * 60 * 60 * 1000;
+const ns_tofg_MAX_PAGES = 3;
+// 条目：`<a href="/news/gamebroad/YYYYMMDD/{id}.html">` + `.top` 里的日期 / 栏目 / 标题（四组之后是标题）
+const ns_tofg_ITEM_RE = /<a\b[^>]*href="(\/news\/gamebroad\/(\d{8})\/(\d+)\.html)"[^>]*>[\s\S]*?<div class="top"><span class="t">([\s\S]*?)<\/span><span class="n">([\s\S]*?)<\/span><span class="a">([\s\S]*?)<\/span><\/div>/g;
+// 版本公告标题：`6.6「迎接永夜的黎明」版本更新公告-正式服` ⇒ 6.6
+const ns_tofg_VERSION_RE = /(\d+(?:\.\d+)?)\s*[「『]/;
+const ns_tofg_OFFICIAL_RE = /版本更新公告/;
+const ns_tofg_FORMAL_RE = /正式服/;
+const ns_tofg_SKIP_RE = /跃迁服|先遣测试/;
+// 小节标题：`一、 XXX` / 主题活动子项 `1. 活动-XXX`（两种的第 2 组都是名称）
+const ns_tofg_SEC_RE = /^([一二三四五六七八九十百]+)、\s*(.+)$/;
+const ns_tofg_SUB_RE = /^(\d{1,2})[.、]?\s*活动\s*[-－—]\s*(.+)$/;
+// 档期行：起点 `YYYY年M月D日HH:MM` 或 `YYYY年M月D日更新后`；终点必须 `YYYY年M月D日HH:MM`
+const ns_tofg_WINDOW_RE = /^(\d{4})年(\d{1,2})月(\d{1,2})日(?:(\d{1,2}):(\d{2})|(更新后|维护后|开服后))\s*[-~～—–]\s*(\d{4})年(\d{1,2})月(\d{1,2})日(\d{1,2}):(\d{2})$/;
+// 页头维护窗：`《幻塔》将于12月16日03:00-06:00进行停服维护更新` ⇒ 结束时刻 = 相对起点的锚
+const ns_tofg_MAINT_RE = /将于\s*(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})\s*[-~～—–]\s*(\d{1,2}):(\d{2})\s*进行停服维护更新/;
+// 纯商业化（活动侧不收）：标题关键词 + 正文「售价：」
+const ns_tofg_SHOP_TITLE_RE = /扭蛋|通行证|返利|回馈礼|商店|礼包|累充/;
+const ns_tofg_SHOP_BODY_RE = /售价\s*[:：]/;
+
+// 列表页 → `[{ id, href, url, date, label, title, version, dateTs }]`，按日期倒序。**结构变了要抛**。
+function ns_tofg_listOf(html) {
+	const src = String(html == null ? "" : html);
+	if (src.indexOf(ns_tof_LIST_OPEN) < 0) throw new Error("tof-broad-list-changed:no-list");
+	const out = [];
+	ns_tofg_ITEM_RE.lastIndex = 0;
+	let m;
+	while ((m = ns_tofg_ITEM_RE.exec(src)) !== null) {
+		const title = decodeExtra(stripTags(m[6])).replace(/\s+/g, " ").trim();
+		const date = String(m[4] || "").replace(/\s+/g, " ").trim();
+		out.push({
+			id: String(m[3]),
+			href: String(m[1]),
+			url: ns_tof_HOME.replace(/\/$/, "") + String(m[1]),
+			date,
+			label: decodeExtra(stripTags(m[5])).replace(/\s+/g, " ").trim(),
+			title,
+			version: (ns_tofg_VERSION_RE.exec(title) || [])[1] || "",
+			dateTs: ns_tof_dateTsOf(date)
+		});
+	}
+	if (out.length === 0) throw new Error("tof-broad-list-changed:no-item");
+	return out.sort((x, y) => ((y.dateTs || 0) - (x.dateTs || 0)) || (Number(y.id) - Number(x.id)));
+}
+// 正式服版本公告那一行（列表里没有 ⇒ null = 当期没有，不是失败）
+function ns_tofg_versionRowOf(rows) {
+	const list = Array.isArray(rows) ? rows : [];
+	const hits = list.filter((r) => r && ns_tofg_OFFICIAL_RE.test(r.title) && ns_tofg_FORMAL_RE.test(r.title) && !ns_tofg_SKIP_RE.test(r.title));
+	return hits.length ? hits[0] : null;
+}
+// 相对起点（更新后 / 维护后 / 开服后）→ 维护窗结束时刻；页头没有维护句 ⇒ null（不推定钟点）
+function ns_tofg_startTsOf(wm, maint, tz) {
+	if (!wm[6]) return sourceInstant(+wm[1], +wm[2], +wm[3], +wm[4], +wm[5], tz);
+	if (!maint) return null;
+	let y = +wm[1];
+	if (maint.month > +wm[2] + 6) y -= 1;                 // 维护日在上一年（跨年）
+	else if (maint.month < +wm[2] - 6) y += 1;
+	return sourceInstant(y, maint.month, maint.day, maint.hour, maint.minute, tz);
+}
+// 分流：卡池（订购活动 + 赤核/特种凭证）/ 活动 / 商业化（"" = 两侧都不进）
+function ns_tofg_kindOf(name, body) {
+	if (/订购活动/.test(body) && /赤核|特种凭证/.test(body)) return "pool";
+	if (ns_tofg_SHOP_TITLE_RE.test(name) || ns_tofg_SHOP_BODY_RE.test(body)) return "";
+	return "event";
+}
+// 卡池角色：限定订购 / 自选复刻 / 限时复刻 取标题里的名字；自选UP 取正文「以下是活动期间开放的 N 个自选UP：…」
+function ns_tofg_rolesOf(name, body) {
+	const names = (s) => s.split(/\s*&\s*/).map((x) => x.replace(/[·・\s]+$/, "").trim()).filter(Boolean).join("、");
+	let m = /^(.+?)\s*限定订购$/.exec(name);
+	if (m) return m[1].replace(/[·・\s]+$/, "").trim();
+	m = /^(.+?)\s*(?:自选复刻|限时复刻)$/.exec(name);
+	if (m) return names(m[1]);
+	// 自选UP：优先正文「以下是活动期间开放的 N 个自选UP：…」；正文没有时，标题里带 & 的才是角色名单
+	//   （「迎接永夜的黎明·自选UP」的前缀是版本名，不是角色 ⇒ 不取）
+	m = /以下是活动期间开放的\s*\d+\s*个自选UP\s*[:：]\s*([^。]+)/.exec(body);
+	if (m) return m[1].split(/[、,，]/).map((x) => x.trim()).filter(Boolean).join("、");
+	m = /^(.+?)\s*自选UP$/.exec(name);
+	if (m && /&/.test(m[1])) return names(m[1]);
+	return "";
+}
+// 详情页 → `{ title, date, items: [{ kind, name, roles, startTs, endTs, raw, display }] }`
+// **没有正文容器 / 没有 `<h1>` ⇒ 抛**；有正文但没有任何可解析档期 ⇒ `items: []`（调用方判空）。
+function ns_tofg_detailOf(html, tz = ns_tof_TZ) {
+	const src = String(html == null ? "" : html);
+	const lines = ns_tof_linesOf(src);
+	if (lines == null) throw new Error("tof-broad-detail-changed:no-body");
+	const before = src.slice(0, src.indexOf(ns_tof_BODY_OPEN));
+	const h = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(before);
+	if (!h) throw new Error("tof-broad-detail-changed:no-title");
+	const title = decodeExtra(stripTags(h[1])).replace(/\s+/g, " ").trim();
+	const d = /<h3[^>]*>[\s\S]*?<span[^>]*>\s*(\d{4}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,2})\s*<\/span>/i.exec(before);
+	const date = d ? d[1].replace(/\s+/g, "") : "";
+	// 正文范围：`【更新内容】` 起（没有就从第一个小节标题起），到下一个 `【…】` 小标题止
+	let from = lines.findIndex((l) => /【更新内容】/.test(l));
+	if (from < 0) from = lines.findIndex((l) => ns_tofg_SEC_RE.test(l));
+	if (from < 0) from = 0;
+	let to = lines.length;
+	for (let i = from + 1; i < lines.length; i++) {
+		if (/^【[^】]+】/.test(lines[i])) { to = i; break; }
+	}
+	const scope = lines.slice(from, to);
+	// 页头维护窗（相对起点的锚点）
+	const mm = ns_tofg_MAINT_RE.exec(lines.slice(0, from).join(" "));
+	const maint = mm ? { month: +mm[1], day: +mm[2], hour: +mm[5], minute: +mm[6] } : null;
+	const items = [];
+	const seen = new Set();
+	for (let i = 0; i < scope.length - 1; i++) {
+		const sm = ns_tofg_SEC_RE.exec(scope[i]) || ns_tofg_SUB_RE.exec(scope[i]);
+		if (!sm) continue;
+		const wm = ns_tofg_WINDOW_RE.exec(scope[i + 1]);
+		if (!wm) continue;                                  // 标题后不是完整档期行 ⇒ 不是条目（导语/叙述句）
+		const name = sm[2].trim();
+		let bodyEnd = i + 2;
+		while (bodyEnd < scope.length && !ns_tofg_SEC_RE.test(scope[bodyEnd]) && !ns_tofg_SUB_RE.test(scope[bodyEnd])) bodyEnd++;
+		const body = scope.slice(i + 2, bodyEnd).join(" ");
+		const startTs = ns_tofg_startTsOf(wm, maint, tz);
+		const endTs = sourceInstant(+wm[7], +wm[8], +wm[9], +wm[10], +wm[11], tz);
+		if (startTs == null || endTs == null || !(endTs > startTs)) continue;
+		const kind = ns_tofg_kindOf(name, body);
+		if (!kind) continue;                                // 纯商业化：两侧都不进
+		const key = kind + "|" + name + "|" + startTs + "|" + endTs;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		items.push({
+			kind,
+			name,
+			roles: kind === "pool" ? ns_tofg_rolesOf(name, body) : "",
+			startTs,
+			endTs,
+			raw: scope[i + 1],
+			display: fmtWindow(startTs, endTs, tz)
+		});
+	}
+	return { title, date, items };
+}
+
+//#region ⑥ 抓取器（契约：async (url, signal, tz, now = nowMs()) → 数据对象 | null）
+let ns_tofg_pickCache = null;                 // { url, round, at, promise }（选篇结果，轮内复用）
+let ns_tofg_detailCache = new Map();          // 详情 URL → { at, value }
+function ns_tofg_resetCache() { ns_tofg_pickCache = null; ns_tofg_detailCache = new Map(); }
+// 选篇：最多 3 页（根路径 + index1 + index2），取第一篇「版本更新公告 + 正式服」；都没有 ⇒ null
+async function ns_tofg_pickRowOf(url, signal, now) {
+	const key = String(url == null ? "" : url).trim() || ns_tofg_LIST_URL;
+	const at = nowMs();
+	const round = fetchRoundSeqOf();
+	const hit = ns_tofg_pickCache;
+	if (fetchRoundActive() && hit && hit.url === key && hit.round === round && at - hit.at < ns_tofg_ROUND_TTL_MS) return hit.promise;
+	const base = key.endsWith("/") ? key : key + "/";
+	const promise = (async () => {
+		for (let p = 0; p < ns_tofg_MAX_PAGES; p++) {
+			const pageUrl = p === 0 ? base : base + "index" + p + ".html";
+			const rows = ns_tofg_listOf(await fetchText(pageUrl, { mode: "proxy", referer: ns_tof_HOME, signal }));
+			const row = ns_tofg_versionRowOf(rows);
+			if (row) return row;
+			const newest = rows[0];
+			if (newest && newest.dateTs != null && now - newest.dateTs > ns_tofg_STALE_MS) return null;   // 再翻也找不到当期
+		}
+		return null;
+	})();
+	ns_tofg_pickCache = { url: key, round, at, promise };
+	promise.catch(() => { if (ns_tofg_pickCache && ns_tofg_pickCache.promise === promise) ns_tofg_pickCache = null; });
+	return promise;
+}
+// 详情：按 URL 缓存 24h（换版本换 URL ⇒ 自然失效）
+async function ns_tofg_detailOfRow(row, signal, tz, now) {
+	const hit = row && ns_tofg_detailCache.get(row.url);
+	if (hit && now - hit.at < ns_tofg_CACHE_TTL_MS) return hit.value;
+	const html = await fetchText(row.url, { mode: "proxy", referer: ns_tof_HOME, signal });
+	const value = ns_tofg_detailOf(html, tz);
+	ns_tofg_detailCache.set(row.url, { at: now, value });
+	return value;
+}
+// 两侧共用：选篇 + 详情（同一轮里卡池 / 活动各调一次也只发一次请求）
+async function ns_tofg_detailDataOf(url, signal, tz, now) {
+	const row = await ns_tofg_pickRowOf(url, signal, now);
+	if (!row) return null;
+	return ns_tofg_detailOfRow(row, signal, tz, now);
+}
+// 卡池侧：订购池（含自选UP / 自选复刻）；没有覆盖 now 的 ⇒ null
+async function ns_tofg_gacha(url, signal, tz = ns_tof_TZ, now = nowMs()) {
+	const at = ns_bwiki_nowOf(now);
+	const detail = await ns_tofg_detailDataOf(url, signal, tz, at);
+	if (!detail) return null;
+	const items = [];
+	for (const it of detail.items) {
+		if (it.kind !== "pool") continue;
+		items.push({ _i: items.length, banner: it.name, roles: it.roles, startTs: it.startTs, endTs: it.endTs, raw: it.raw, display: it.display, isMain: true });
+	}
+	if (items.length === 0) return null;
+	return ns_bwiki_batchGachaPayloadOf(items, tz, at, { id: "tof" });
+}
+// 活动侧：非商业化的小节 / 子项；没有覆盖 now 的 ⇒ null（与卡池侧各自判空）
+async function ns_tofg_events(url, signal, tz = ns_tof_TZ, now = nowMs()) {
+	const at = ns_bwiki_nowOf(now);
+	const detail = await ns_tofg_detailDataOf(url, signal, tz, at);
+	if (!detail) return null;
+	const items = detail.items.filter((it) => it.kind === "event")
+		.map((it) => ({ name: it.name, startTs: it.startTs, endTs: it.endTs, raw: it.raw, display: it.display }));
+	const active = sortEventItems(items.filter((it) => coversNow(it, at)));
+	if (active.length === 0) return null;
+	const primary = pickEventPrimary(active) || active[0];
+	const hoverItems = active.map((x) => ({ title: x.name, startTs: x.startTs, endTs: x.endTs, raw: x.raw }));
+	const hover = hoverTextFromItems(hoverItems, "event", tz);
+	const out = {
+		event: primary.name,
+		eventDates: primary.display,
+		eventDatesRaw: primary.raw,
+		...(hover ? { eventHover: hover } : {})
+	};
+	out.events = dataArrayProducedEventsOf(out, hoverItems, { id: "tof", tz }, at);
+	out.eventHoverItems = hoverItems;
+	return out;
+}
+//#endregion
+
+//#region ⑦ 条目登记
+// 两侧都接 gamebroad（2026-12-26 迁源）⇒ 不再出厂隐藏；旧 gamenews 保留为**手动备选**（不做任何自动回退）。
 registerSource({
 	id: "tof",
-	// 活动侧未配置（`eventUrl` 为空）⇒ 出厂隐藏（用户 2026-11-19 口径）。
-	defaultHidden: true,
+	defaultHidden: false,
 	tz: ns_tof_TZ,
 	name: "幻塔",
-				icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/6d/f5/a0/6df5a0a7-6ae6-9b9c-310a-1c4515c42cf3/AppIcon-1x_U007emarketing-0-8-0-85-220-0.png/512x512bb.jpg",
-	url: ns_tof_LIST_URL,
+	icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/6d/f5/a0/6df5a0a7-6ae6-9b9c-310a-1c4515c42cf3/AppIcon-1x_U007emarketing-0-8-0-85-220-0.png/512x512bb.jpg",
+	url: ns_tofg_LIST_URL,
 	source: ns_tof_SOURCE_LABEL,
-	eventUrl: ""
+	eventUrl: ns_tofg_LIST_URL,
+	eventSource: ns_tof_SOURCE_LABEL,
+	altSources: [{ label: "官网新闻（gamenews）", url: ns_tof_LIST_URL, fetcher: "tof-gamenews" }]
 });
-GACHA_FETCHERS["tof"] = (url, signal, tz, now) => ns_tof_gacha(url, signal, tz, now);
+GACHA_FETCHERS["tof"] = (url, signal, tz, now) => ns_tofg_gacha(url, signal, tz, now);
+EVENT_FETCHERS["tof"] = Object.assign(EVENT_FETCHERS["tof"] || {}, { default: (url, signal, tz, now) => ns_tofg_events(url, signal, tz, now) });
+// 备选源：旧 gamenews 解析器原样保留（只在设置页手动选中时才生效；**不做任何自动回退**）
+GACHA_FETCHERS["tof-gamenews"] = (url, signal, tz, now) => ns_tof_gacha(url, signal, tz, now);
 //#endregion

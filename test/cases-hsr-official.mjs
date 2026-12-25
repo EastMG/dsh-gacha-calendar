@@ -19,6 +19,8 @@
 //   ④ 「起点未知 ≠ 已开始」：无期迷途 11-11 批 / 星铁 4.7 批**不以在期身份出现**
 //      （外显 / 近期 / 提醒 / 24 小时计数都不认它们），并给出**反向证明**（旧口径下它们就是"在期"）。
 //   ⑤ bwiki 备选仍可用（手动切源能出数据）。
+//   ⑦ 2026-12-26（用户拍板）：活动侧用官方 CMS 的「版本 → 更新日期」补「X.Y版本更新后」起点 ——
+//      补齐后该行参与在期判定、但悬停与条目 raw 仍是源站原文；辅助源失败降级为空表；版本号对不上仍留空。
 //
 // ⚠️ 时间断言一律写**绝对毫秒**（`Date.UTC(...)` 手算，不用 sourceInstant 自证）：
 //    这样 `TZ=UTC` 与 `TZ=Asia/Shanghai` 两道门禁跑的是同一份期望值。
@@ -64,7 +66,7 @@ export default async function run() {
 		check("hsr.altSources[0] = 「Bwiki 历史跃迁」备选（url 为旧 bwiki 地址、fetcher = hsr-bwiki）",
 			!!alt && alt.label === "Bwiki 历史跃迁" && alt.url === BWIKI_URL && alt.fetcher === "hsr-bwiki",
 			JSON.stringify(alt));
-		check("解析逻辑改过 ⇒ parserVersion = 2", !!s && s.parserVersion === 2, String(s && s.parserVersion));
+		check("解析逻辑改过 ⇒ parserVersion = 3（2 = 2026-11-09 换官方 CMS；3 = 2026-12-26 活动侧起点补齐）", !!s && s.parserVersion === 3, String(s && s.parserVersion));
 		check("两条抓取器都在，且不是同一个函数（默认 / 备选各走各的解析）",
 			typeof T.GACHA_FETCHERS["hsr"] === "function"
 			&& typeof T.GACHA_FETCHERS["hsr-bwiki"] === "function"
@@ -433,5 +435,117 @@ export default async function run() {
 			JSON.stringify([oldStyle, newStyle]));
 		check("反向证明：4.5 其一「限定5星角色「知更鸟•晴歌」「风堇」跃迁成功概率限时提升」没有「跃迁时间为」⇒ 不产窗口（不因多名字就硬凑）",
 			P.hsrWarpWindowsOf(PAYLOAD.data.list, TZ_CN).filter((w) => /4\.5/.test(w.ver)).length === 0);
+	}
+
+	// ─────────── ⑦ 2026-12-26（用户拍板）：活动侧用官方 CMS 的「版本 → 更新日期」补「X.Y版本更新后」起点 ───────────
+	// 背景：bwiki 活动一览里整档版本活动的起点常只写「4.6版本更新后」（没有日期）⇒ 按 2026-11-09 的口径
+	// 「起点未知 ≠ 已开始」⇒ 整档活动被判成未公布。拍板口径：**用卡池官方公告已判定的版本日期补起点**。
+	// 本节钉五件事：① 版本表只收「公告里写明日期 + 本版本标签」的窗口；② 补齐后该行参与在期判定，
+	// 但**悬停与 eventHoverItems 的 raw 仍是源站原文**；③ 辅助源失败一律降级为空表（活动侧不跟着失败）；
+	// ④ 版本号对不上仍留空（不放开「起点未知算在期」）；⑤ 整轮里卡池侧与活动侧**共用同一次** CMS 请求。
+	section("星铁 ⑦：活动侧起点补齐（官方 CMS 版本日期）+ 辅助源失败降级 + 版本对不上留空 + 轮内共用");
+	{
+		const s = T.SOURCES.find((x) => x.id === "hsr");
+		const EVENTS_URL = s.eventUrl;
+		const EVENTS_BODY = fixtureBody("fixture:p4-hsr-bwiki-events-1107", { "fixture:p4-hsr-bwiki-events-1107": "p4-hsr-bwiki-events-1107/response.txt" });
+		const CMS_1126 = fixtureBody(CMS_URL, { [CMS_URL]: "p4-hsr-cms-1126/response.txt" });
+		const NOW_EV = Date.parse("2026-11-07T00:00:00.000Z");
+		const isCms = (u) => /api-takumi-static\.mihoyo\.com/.test(String(u));
+		const isBwiki = (u) => /wiki\.biligame\.com/.test(String(u));
+		// bwiki 主机在 `transportFetchRaw` 里统一改走代理（见 15-env.js），CMS 也走代理 ⇒ 一个出口按 URL 分派
+		const mkEv = (cms, eventsBody, sink, seed) => createEngine({
+			transport: {
+				async fetchRaw(u) { if (sink) sink.push("raw:" + String(u)); throw new Error("直连不该被用到：" + String(u)); },
+				async fetchViaProxy(u) {
+					if (sink) sink.push("proxy:" + String(u));
+					if (isCms(u)) { if (!cms) throw new Error("proxy-http-404"); return cms; }
+					if (isBwiki(u)) return eventsBody;
+					throw new Error("unexpected " + String(u));
+				}
+			},
+			storage: makeStore(seed),
+			now: () => NOW_EV,
+			timer: { setTimeout, clearTimeout }
+		});
+
+		// ① 版本表：只收「官方公告里写明日期 + 本版本标签」的窗口；钟点沿用卡池侧 10:00 锚（HSR_UPDATE_ANCHOR_HOUR）
+		const vm = P.hsrVersionStartMapOf(JSON.parse(CMS_1126).data.list, TZ_CN);
+		check("版本表：4.6 → 2026-09-28 10:00 +08（UTC 02:00）/ 4.7 → 2026-11-11 10:00 +08（UTC 02:00）",
+			vm.get("4.6") === Date.UTC(2026, 8, 28, 2, 0) && vm.get("4.7") === Date.UTC(2026, 10, 11, 2, 0),
+			JSON.stringify([...vm.entries()]));
+		check("版本表：只收写明日期的版本（公告里没有「跃迁时间为」窗口的 4.5 不进表 ⇒ 不猜）",
+			[...vm.values()].every((v) => typeof v === "number" && Number.isFinite(v)) && !vm.has("4.5"),
+			JSON.stringify([...vm.keys()]));
+
+		// ② 补齐：起点未知的行拿到版本日期；悬停与条目 raw 仍是源站原文
+		const sink1 = [];
+		const ePay = mkEv(CMS_1126, EVENTS_BODY, sink1);
+		const pay = await ePay.__test.EVENT_FETCHERS["hsr"].default(EVENTS_URL, undefined, TZ_CN);
+		const row = (pay && (pay.events || []).find((x) => /巡星之礼/.test(x.title))) || null;
+		check("补齐：「巡星之礼」第二十七期 的 startTs = 2026-09-28 10:00 +08（原为 null）",
+			!!row && row.startTs === Date.UTC(2026, 8, 28, 2, 0), JSON.stringify(row));
+		check("补齐：请求 = bwiki 活动一览（带 origin=*）1 次 + 官方 CMS 列表 1 次",
+			sink1.length === 2 && sink1.filter((x) => /wiki\.biligame\.com.*origin=\*/.test(x)).length === 1
+			&& sink1.filter((x) => /api-takumi-static\.mihoyo\.com/.test(x)).length === 1,
+			JSON.stringify(sink1));
+		check("补齐：悬停仍逐字写源站原文（不把锚出来的 10:00 印给用户）",
+			!!pay && pay.eventHover.split("\n").some((l) => /4\.6版本更新后 ~ 11-11 03:59/.test(l)),
+			JSON.stringify(pay && pay.eventHover));
+		check("补齐：eventHoverItems 的 raw 仍是源站原文（数组条目的 raw 是派生文本，属既有口径）",
+			!!pay && (pay.eventHoverItems || []).some((x) => x.raw === "4.6版本更新后 ~ 11-11 03:59")
+			&& !!row && row.raw === "09-28 10:00 ~ 11-11 03:59",
+			JSON.stringify([(pay && pay.eventHoverItems || []).map((x) => x.raw), row && row.raw]));
+		check("补齐：外显与 eventDatesRaw 不变（当期主条本来就是两端明确的窗口）",
+			!!pay && pay.event === "「镇伏『贪饕』，汇聚愿力」" && pay.eventDates === "09-28 04:00 ~ 11-10 15:00"
+			&& pay.eventDatesRaw === "09-28 04:00 ~ 11-10 15:00",
+			JSON.stringify(pay && [pay.event, pay.eventDates, pay.eventDatesRaw]));
+		const recPay = ePay.__test.mergeEntryRecord({ data: pay || {} }, null, NOW_EV, { id: "hsr", tz: TZ_CN });
+		const gamePay = Object.assign({ id: "hsr", name: "崩坏：星穹铁道", tz: TZ_CN }, recPay);
+		const liveRow = (recPay.events || []).find((x) => /巡星之礼/.test(x.title)) || null;
+		const itPay = liveRow ? T.scheduleItemOf(gamePay, "event", liveRow, new Date(NOW_EV)) : null;
+		check("补齐：该行现在算在期（显示层 state = live；起点未知时是 wait）",
+			!!itPay && itPay.state === "live", JSON.stringify(itPay && itPay.state));
+
+		// ③ 辅助源失败（CMS 抛错）⇒ 降级为空表：活动侧照常成功、起点照旧留空
+		const eNo = mkEv(null, EVENTS_BODY);
+		const payNo = await eNo.__test.EVENT_FETCHERS["hsr"].default(EVENTS_URL, undefined, TZ_CN);
+		const rowNo = (payNo && (payNo.events || []).find((x) => /巡星之礼/.test(x.title))) || null;
+		check("辅助源失败：活动侧**不抛错**、照常返回载荷（辅助源不该把活动侧拖成失败）",
+			!!payNo && payNo.event === "「镇伏『贪饕』，汇聚愿力」", JSON.stringify(payNo && payNo.event));
+		check("辅助源失败：起点照旧留空（startTs = null）/ raw 仍是源站原文",
+			!!rowNo && rowNo.startTs === null && rowNo.raw === "4.6版本更新后 ~ 11-11 03:59",
+			JSON.stringify(rowNo));
+		check("辅助源失败：悬停逐字不变（与补齐后同一份文本）",
+			!!payNo && !!pay && payNo.eventHover === pay.eventHover,
+			JSON.stringify([payNo && payNo.eventHover, pay && pay.eventHover]));
+		const recNo = eNo.__test.mergeEntryRecord({ data: payNo || {} }, null, NOW_EV, { id: "hsr", tz: TZ_CN });
+		const gameNo = Object.assign({ id: "hsr", name: "崩坏：星穹铁道", tz: TZ_CN }, recNo);
+		const waitRow = (recNo.events || []).find((x) => /巡星之礼/.test(x.title)) || null;
+		const itNo = waitRow ? T.scheduleItemOf(gameNo, "event", waitRow, new Date(NOW_EV)) : null;
+		check("辅助源失败：该行在显示层是 wait（起点未知不算已开始）",
+			!!itNo && itNo.state === "wait", JSON.stringify(itNo && itNo.state));
+
+		// ④ 版本号对不上（把「4.6版本更新后」改成「9.9版本更新后」）⇒ 仍留空
+		const mutated = EVENTS_BODY.split("4.6版本更新后").join("9.9版本更新后");
+		const payMut = await mkEv(CMS_1126, mutated).__test.EVENT_FETCHERS["hsr"].default(EVENTS_URL, undefined, TZ_CN);
+		const rowMut = (payMut && (payMut.events || []).find((x) => /巡星之礼/.test(x.title))) || null;
+		check("版本对不上：版本表里没有 9.9 ⇒ 起点仍留空（不放开「起点未知算在期」）",
+			!!rowMut && rowMut.startTs === null && rowMut.raw === "9.9版本更新后 ~ 11-11 03:59",
+			JSON.stringify(rowMut));
+
+		// ⑤ 整轮：卡池侧与活动侧**轮内共用同一次** CMS 请求（活动侧要版本表也不多打一次）
+		const sinkR = [];
+		const allIds = T.SOURCES.map((x) => x.id);
+		const eR = mkEv(CMS_1126, EVENTS_BODY, sinkR, { hidden: allIds.filter((id) => id !== "hsr"), shown: ["hsr"] });
+		const rr = await eR.refresh();
+		const recR = (rr.games || {})["hsr"] || {};
+		check("整轮：两侧都不 fail / CMS 只请求 1 次（卡池 + 活动共用）+ bwiki 活动一览 1 次",
+			recR.gachaFail == null && recR.eventFail == null
+			&& sinkR.filter((x) => /api-takumi-static\.mihoyo\.com/.test(x)).length === 1
+			&& sinkR.filter((x) => /wiki\.biligame\.com/.test(x)).length === 1,
+			JSON.stringify([recR.gachaFail, recR.eventFail, sinkR]));
+		check("整轮：活动侧条目带着补齐后的起点（巡星之礼 startTs = 09-28 10:00 +08）",
+			(recR.events || []).some((x) => /巡星之礼/.test(x.title) && x.startTs === Date.UTC(2026, 8, 28, 2, 0)),
+			JSON.stringify((recR.events || []).map((x) => [x.title, x.startTs])));
 	}
 }

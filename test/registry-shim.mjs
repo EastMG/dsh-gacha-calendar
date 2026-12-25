@@ -110,14 +110,16 @@ NEXT_SOURCES.push(
 		name: "炽焰天穹",
 		gacha: { url: T.parsers.cytq.CYTQ_LIST_URL, kind: "official-html", mode: "direct", fetcher: resolve("cytq.gachaCytq") },
 		event: { url: T.parsers.cytq.CYTQ_LIST_URL, kind: "official-html", mode: "direct", fetcher: resolve("cytq.eventsCytq") }	},
-	// 2026-11-15 碧蓝航线 —— 国服（hl）：**卡池侧刻意不写**（`url: ""` = 未配置，不抓取），
-	// 活动侧 = B 站官方维护公告（biligame CMS，响应无 ACAO ⇒ proxy）。见 `src/client/30-game-hl.js` 文件头 ①。
+	// 2026-11-15 碧蓝航线 —— 国服（hl）：活动侧 = B 站官方维护公告（biligame CMS，响应无 ACAO ⇒ proxy）。
+	// 2026-12-26：卡池侧默认源也改为这条官方维护公告列表（`◆限时建造◆` 段）；bwiki「建造模拟器/限时建造/存档区」
+	// （`prop=wikitext`；biligame 系主机 ⇒ proxy）降为 `altSources` 手动备选（键 `hl-bwiki-archive`）。见 `30-game-hl.js` 文件头 ①。
 	{
 		id: "hl",
 		tz: "Asia/Shanghai",
 		name: "碧蓝航线",
-		gacha: null,
-		event: { url: T.parsers.hl.HL_CN_LIST_URL, kind: "official-api", mode: "proxy", fetcher: resolve("hl.eventsHl") }
+		gacha: { url: T.parsers.hl.HL_CN_LIST_URL, kind: "official-api", mode: "proxy", fetcher: resolve("hl.gachaHl") },
+		event: { url: T.parsers.hl.HL_CN_LIST_URL, kind: "official-api", mode: "proxy", fetcher: resolve("hl.eventsHl") },
+		altSources: [{ label: "Bwiki（不可靠）", url: T.parsers.hl.HL_BWIKI_ARCHIVE_URL, fetcher: "hl-bwiki-archive" }]
 	},
 	// 2026-11-15 碧蓝航线·日服（hl-jp）：卡池与活动**同一条**官方新闻列表（`/api/news/list`）。
 	// 响应没有 ACAO（实测带 Origin 再测也是空）⇒ `mode: "proxy"`（域名已登记 `src/index.js` 的 PROXY_ALLOW_HOSTS）。
@@ -187,8 +189,10 @@ NEXT_SOURCES.push(
 		id: "tof",
 		tz: "Asia/Shanghai",
 		name: "幻塔",
-		gacha: { url: T.parsers.tof.TOF_LIST_URL, kind: "official-html", mode: "proxy", fetcher: resolve("tof.gachaTof") },
-		event: null
+		// 2026-12-26：两侧都接官网 `gamebroad`（版本更新公告）；旧 `gamenews` 降为**手动备选**（不做任何自动回退）。
+		gacha: { url: T.parsers.tof.TOFG_LIST_URL, kind: "official-html", mode: "proxy", fetcher: resolve("tof.gachaTofBroad") },
+		event: { url: T.parsers.tof.TOFG_LIST_URL, kind: "official-html", mode: "proxy", fetcher: resolve("tof.eventsTofBroad") },
+		altSources: [{ label: "官网新闻（gamenews）", url: T.parsers.tof.TOF_LIST_URL, fetcher: "tof-gamenews" }]
 	},
 	// 2026-11-15：盲盒派对（`gachaparty`）—— 两侧**不同 URL**：
 	// 卡池 = bwiki `模板:近期盲盒扭蛋` 的 wikitext（`prop=wikitext`）；
@@ -280,8 +284,11 @@ NEXT_SOURCES.push(
 		id: "browndust2",
 		tz: T.parsers.browndust2.BROWNDUST2_TZ,
 		name: "棕色尘埃2·国际服",
-		gacha: { url: T.parsers.browndust2.BROWNDUST2_URL, kind: "third-party", mode: "proxy", fetcher: resolve("browndust2.browndust2Gacha") },
-		event: null
+		// 2026-12-26：默认源 = 官方公告 API（卡池 = inspection 分类的维护公告；活动 = event 分类），
+		// 旧第三方 bannerhistory.app 仍是**手动备选**（`altSources`，不做任何自动回退）。
+		gacha: { url: T.parsers.browndust2.BROWNDUST2_OFFICIAL_LIST_URL, kind: "official-api", mode: "proxy", fetcher: resolve("browndust2.browndust2OfficialGacha") },
+		event: { url: T.parsers.browndust2.BROWNDUST2_EVENT_LIST_URL, kind: "official-api", mode: "proxy", fetcher: resolve("browndust2.browndust2OfficialEvents") },
+		altSources: [{ label: T.parsers.browndust2.BROWNDUST2_SOURCE_LABEL, url: T.parsers.browndust2.BROWNDUST2_URL, fetcher: "bd2-bannerhistory" }]
 	},
 	{
 		id: "crashfever",
@@ -328,6 +335,10 @@ export const EXTRA_GACHA_FETCHERS = {
 	// 2026-12-03：棕色尘埃2 默认源换成官方公告 API（browndust2），旧第三方 bannerhistory.app
 	// 降为该条目的手动备选 —— 抓取器仍是原解析入口（备选源不另造一份实现）。
 	"bd2-bannerhistory": resolve("browndust2.browndust2Gacha"),
+	// 2026-12-26：幻塔默认源迁到官网 gamebroad，旧 gamenews 降为手动备选（不做任何自动回退）。
+	"tof-gamenews": resolve("tof.gachaTof"),
+	// 2026-12-26：碧蓝航线国服默认卡池源改为官方维护公告，bwiki 存档区降为手动备选。
+	"hl-bwiki-archive": resolve("hl.gachaHlBwiki"),
 	// 抓取器直接别名到原解析器（解析代码只有一份）。
 };
 export const EXTRA_EVENT_FETCHERS = {

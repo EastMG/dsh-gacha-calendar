@@ -1,4 +1,4 @@
-// test/cases-rule-lint.mjs —— 悬停规则静态守卫（方案 A）
+// test/cases-rule-lint.mjs —— 规则守卫（方案 A 悬停 + 选当期唯一判定）
 //
 // ── 为什么需要它 ──
 // 2026-10-03 的方案 A（悬停统一走 hoverPool/hoverEvent、元信息彻底删掉）只审计了**主源**，
@@ -6,76 +6,31 @@
 // uma-jp-bwiki / stellasora-bwiki）的悬停一直不合规却没被发现 —— 用户看到的正是「同一个插件里
 // 悬停样式不一致」。教训是：**规则只靠人工审计守不住**，得让机器天天查。
 //
-// 本守卫做两件事（都是静态的，不需要网络）：
-//   ① 扫 `src/client/42-parsers-*.js`（压平后见 `src/client/30-game-*.js`；本守卫的文件过滤就是 `^30-game-`）的**字符串/模板字面量**（跳过注释，免得解释性注释误报），
-//      命中已知的元信息写法就失败；
-//   ② 扫是否又出现了"本地自制悬停排版"（`buildPoolHover` / `buildEventHover` / `permanentLine`
-//      这类函数名）—— 排版只允许有 hoverPool / hoverEvent 一处实现。
+// 本守卫守两件事：
+//   ① 悬停元信息：**输出层校验**（2026-12-26 起）—— 用夹具把全部来源真跑一遍，直接检查产出的
+//      `bannerHover` / `eventHover` 有没有元信息写法（判定在 `harness.mjs` 的 `hoverOutputMetaHits`，
+//      词表 = 原 `FORBIDDEN` + 已有悬停词表；只查「名称/说明」段，源站档期原文里的「维护后」「UTC+8」不算）。
+//      ⚠️ 旧做法是扫 `30-game-*.js` 的字符串字面量：分不清字面量会不会进悬停（来源标签/错误文案
+//      会被误伤，当初只能按缩进挖掉 `registerSource({…})` 整块），也看不到拼装后的真实输出 ⇒ 已退役。
+//   ② 静态结构：是否又出现了"本地自制悬停排版"（`buildPoolHover` / `buildEventHover` / `permanentLine`
+//      这类函数名）—— 排版只允许有 hoverPool / hoverEvent 一处实现；另含选当期 / 时区 / 配置键等守卫。
 //
-// ⚠️ 只扫**字面量**很关键：源码注释里会大量引用被禁的写法来解释历史（那是好事）。
+// ⚠️ 其余静态守卫扫的是 `codeOnly()`（注释/字符串已挖空）：解释性注释里会引用被禁的写法（那是好事）。
 
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { check, section } from "./harness.mjs";
-import { readComponentsSource, readParserSharedSource, PARSER_FILES } from "./load.mjs";
+import { createEngine } from "../packages/core/core.mjs";
+import { check, section, useFixtures, makeFetchTransport, hoverOutputMetaHits } from "./harness.mjs";
+import { readComponentsSource, readParserSharedSource, PARSER_FILES, T } from "./load.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, "..", "src", "client");
 
-// 去掉注释后，抽出所有字符串 / 模板字面量的**内容**。
-// ⚠️ 必须**正确识别正则字面量**：`/["']/` 这类写法里的引号会让朴素扫描器错位，
-//    把后面的代码当成字符串（本守卫第一版就这样误报了 2 处）。
-//    判据用经典启发式：`/` 前面是"值"（标识符/数字/`)`/`]`）时是除法，否则是正则；
-//    再补上 `return` / `typeof` / `case` / `in` / `of` / `new` 这几个关键字后的正则。
+// 正则/除号启发式（`codeOnly` 需要正确识别正则字面量：`/["']/` 这类写法里的引用会让
+// 朴素扫描器错位，把后面的代码当成字符串）：`/` 前面是"值"（标识符/数字/`)`/`]`）时是除法，
+// 否则是正则；再补上 `return` / `typeof` / `case` / `in` / `of` / `new` 这几个关键字后的正则。
 const REGEX_AFTER_WORD = /^(?:return|typeof|case|in|of|new|delete|void|do|else|yield|await)$/;
-function stringLiterals(src) {
-	const out = [];
-	let i = 0, prev = "";
-	const n = src.length;
-	while (i < n) {
-		const c = src[i], c2 = src[i + 1];
-		if (c === "/" && c2 === "/") { while (i < n && src[i] !== "\n") i++; prev = "\n"; continue; }
-		if (c === "/" && c2 === "*") { i += 2; while (i < n && !(src[i] === "*" && src[i + 1] === "/")) i++; i += 2; continue; }
-		if (c === "/") {
-			// 往回取一个"词"，判断这个 `/` 是正则还是除号
-			let j = i - 1;
-			while (j >= 0 && /\s/.test(src[j])) j--;
-			let k = j;
-			while (k >= 0 && /[\w$]/.test(src[k])) k--;
-			const word = src.slice(k + 1, j + 1);
-			const valueLike = j >= 0 && /[\w$)\]]/.test(src[j]) && !REGEX_AFTER_WORD.test(word);
-			if (!valueLike) {
-				i++;                                  // 跳过正则字面量
-				let inClass = false;
-				while (i < n) {
-					if (src[i] === "\\") { i += 2; continue; }
-					if (src[i] === "[") inClass = true;
-					else if (src[i] === "]") inClass = false;
-					else if (src[i] === "/" && !inClass) { i++; break; }
-					else if (src[i] === "\n") break;
-					i++;
-				}
-				prev = "/";
-				continue;
-			}
-		}
-		if (c === '"' || c === "'" || c === "`") {
-			const q = c; let buf = ""; i++;
-			while (i < n) {
-				if (src[i] === "\\") { buf += src[i + 1] || ""; i += 2; continue; }
-				if (src[i] === q) { i++; break; }
-				buf += src[i]; i++;
-			}
-			out.push(buf);
-			prev = '"';
-			continue;
-		}
-		if (!/\s/.test(c)) prev = c;
-		i++;
-	}
-	return out;
-}
 
 // 「只留代码」版：去掉注释**并且**挖空字符串/正则内容（保留 `${}` 插值里的代码）。
 // ⚠️ 不能再用 `line.replace(/\/\/.*$/, "")` —— 行内 URL 的 `//` 会被当注释，后半行整段被切掉，
@@ -122,28 +77,8 @@ function codeOnly(src) {
 	return out;
 }
 
-// 禁止出现在**悬停文本**里的元信息写法。
-// 注意：这些词允许出现在**插件其它地方**（如设置页文案、来源标签），所以只查解析器文件。
-const FORBIDDEN = [
-	[/end_date\s*=|start_date\s*=/, "源站字段名（如 end_date=2147483647）"],
-	[/\bclosedAt\s*=|\bpublishedAt\s*=/, "源站字段名"],
-	[/哨兵/, "实现细节（哨兵值）"],
-	[/未列出|未计入/, "抓取统计（另有 N 个未列出）"],
-	[/非官方时刻表|按日服时差推算/, "来源/推算说明"],
-	[/源站为|源站只有|无卡池名/, "来源说明"],
-	[/^\s*——\s|\s——\s*$/, "分隔线装饰"],
-	[/（id[ 　]/, "内部 id"],
-	[/以及常驻活动\s*\$\{/, "常驻计数行（应走共用 hoverEvent 的 permanentCount）"],
-	// ↓ 2026-10-03 扩：第一次只列了上面几条，漏掉下面这类"可信度/时区说明"，
-	//   结果 kedr / ddlezj 的元信息行逃过了守卫（靠人工看测试断言才发现）。
-	[/社区页|非官方源|非官方|社区维护|社区推算|社区数据库/, "来源可信度说明"],
-	[/推测|推断|估算/, "时区/时刻推定说明"],
-	[/tz\s*=|UTC[+-]\d|时区/, "时区说明（应在来源声明的 tz 字段里，不进悬停）"],
-	[/自标|源站正文/, "源站字段/正文说明"],
-];
-
 export default async function run() {
-	section("规则静态守卫（方案 A 悬停：只有名称与档期；选当期：只有一处判定）");
+	section("规则守卫（方案 A 悬停：输出层校验元信息；选当期：只有一处判定）");
 	const files = readdirSync(SRC).filter((f) => /^30-game-.*\.js$/.test(f)).sort();
 	// 2026-10-28（待办 7③）：bwiki 系按 `//#region` 拆成多个 `30-game-bwiki-*.js`。
 	// 2026-11-16 按厂商重排后：bwiki 家族只剩**公共层 / 按游戏 helper 4 段**（common / wikitext-common /
@@ -159,32 +94,104 @@ export default async function run() {
 	check("游戏文件齐备（31 个厂商/系列文件 + 1 个 biligame 公共层 + bwiki 系 4 段 = 36 个）",
 		vendorFiles.length === 31 && commonFiles.length === 1 && bwikiFiles.length === 4,
 		`厂商=${vendorFiles.length} 公共层=${commonFiles.length} bwiki=${bwikiFiles.length}`);
-	const hit = [];
-	// ⚠️ 重组后**条目声明也住在游戏文件里**（`registerSource({ … })`），而条目里的
-	//    `source:` / `eventSource:` / `label:` 是**数据**（如「Bestdori 扭蛋（社区数据库）」），
-	//    不是解析器写出来的悬停文案。所以扫描前先把条目块整段去掉
-	//    （按行切：`registerSource({` → 同缩进的 `});`；字符串/注释里的括号不影响这种切法）。
-	const stripEntries = (text) => {
-		const out = [];
-		let skipInd = -1;
-		for (const l of text.split("\n")) {
-			const t = l.trim();
-			const ind = l.length - l.trimStart().length;
-			if (skipInd < 0 && t === "registerSource({") { skipInd = ind; continue; }
-			if (skipInd >= 0) { if ((t === "});" || t === "}") && ind <= skipInd) skipInd = -1; continue; }
-			out.push(l);
-		}
-		return out.join("\n");
-	};
-	for (const f of files) {
-		const lits = stringLiterals(stripEntries(readFileSync(path.join(SRC, f), "utf8")));
-		for (const s of lits) {
-			for (const [re, why] of FORBIDDEN) {
-				if (re.test(s)) hit.push(`${f}: ${why}  ← ${JSON.stringify(s.slice(0, 70))}`);
+	// ── 悬停元信息：输出层校验（2026-12-26 取代对 30-game-*.js 字符串字面量的扫词）──
+	// 老守卫只扫源码字面量：分不清某个字面量会不会进悬停（来源标签/错误文案会被误伤，
+	// 当初只能写 stripEntries 按缩进挖掉 registerSource 整块），也看不到拼装后的真实输出与源站数据。
+	// 现在用夹具把全部来源真跑一遍，直接对产出的 bannerHover / eventHover 做元信息比对。
+	{
+		// 固定时钟覆盖夹具时段（2026-09 ~ 2026-12；悬停只在 ≥2 条在期时产出，所以多取几个点）。
+		// 实测以下 4 个时刻能扫到约 49 个默认来源 + 12 个备选抓取器；若夹具大改导致覆盖骤降，
+		// 末尾的覆盖度下限断言会提醒补时间点。
+		const TIMES = [
+			"2026-11-15T04:00:00Z",
+			"2026-10-01T00:00:00Z",
+			"2026-12-16T04:00:00Z",
+			"2026-11-01T00:00:00Z"
+		];
+		const impl = useFixtures();
+		const transport = makeFetchTransport(impl);
+		const ALL = T.SOURCES.map((s) => s.id);
+		const makeStore = (seed) => {
+			const m = new Map(Object.entries(seed || {}));
+			return { async get(k) { return m.get(k); }, async set(k, v) { m.set(k, v); } };
+		};
+		const evFn = (v) => (typeof v === "function" ? v : (v && typeof v.default === "function" ? v.default : null));
+		const evFetchers = (id) => T.EVENT_FETCHERS[id] || {};
+		const hits = [];
+		const checkedSources = new Set();
+		const checkedAlt = new Set();
+		let checkedTexts = 0;
+		const scan = (label, text) => {
+			if (typeof text !== "string" || text === "") return false;
+			checkedTexts++;
+			for (const h of hoverOutputMetaHits(text)) hits.push(`${label}：${h}`);
+			return true;
+		};
+		for (const iso of TIMES) {
+			const now = Date.parse(iso);
+			const engine = createEngine({
+				transport,
+				storage: makeStore({ hidden: [], shown: ALL }),
+				now: () => now,
+				timer: { setTimeout, clearTimeout }
+			});
+			let res = null;
+			try { res = await engine.refresh(); } catch { res = null; }
+			for (const [id, rec] of Object.entries((res && res.games) || {})) {
+				let got = false;
+				for (const f of ["bannerHover", "eventHover"]) if (scan(`${id}.${f}`, rec && rec[f])) got = true;
+				if (got) checkedSources.add(id);
+			}
+			// 备选源（手动切源才生效）不进默认引擎轮次 ⇒ 直调它们的抓取器。
+			// 米游社系（键名含 miyoushe）复用 cases-p4 已逐款验证的同一批抓取器，且夹具缺失时
+			// 每次要等重试（单轮 ~8s）⇒ 跳过；其余备选源全部跑。
+			T.setCoreEnv({ now: () => now, transport, timer: { setTimeout, clearTimeout } });
+			for (const s of T.SOURCES) {
+				const alts = [
+					...(s.altSources || []).map((a) => ({ key: a.fetcher, fn: T.GACHA_FETCHERS[a.fetcher], a })),
+					...(s.eventAltSources || []).map((a) => ({ key: a.fetcher, fn: evFn(evFetchers(s.id)[a.fetcher]), a }))
+				];
+				for (const { key, fn, a } of alts) {
+					if (typeof fn !== "function" || /miyoushe/.test(key)) continue;
+					let d = null;
+					try { d = await fn(a.url, undefined, s.tz); } catch { d = null; }
+					if (!d) continue;
+					let got = false;
+					for (const f of ["bannerHover", "eventHover"]) if (scan(`备选 ${s.id}/${key}.${f}`, d[f])) got = true;
+					if (got) checkedAlt.add(`${s.id}/${key}`);
+				}
 			}
 		}
+		T.setCoreEnv({ now: () => Date.now() });   // 恢复默认真时钟（别把固定时钟漏给后续用例）
+		// 守卫自身没瞎：只设很低的下限防"空转"（不钉死当前夹具的数字，免得刷新夹具就红）
+		check("悬停输出层校验的覆盖面足够（默认来源 ≥ 20 / 备选抓取器 ≥ 3 / 悬停文本 ≥ 50 条）",
+			checkedSources.size >= 20 && checkedAlt.size >= 3 && checkedTexts >= 50,
+			`默认=${checkedSources.size} 备选=${checkedAlt.size} 文本=${checkedTexts}`);
+		// 反面自证：词表里的每一类写法都真的会被判出来（否则把正则改坏也会假绿）
+		{
+			const bad = [
+				["池名 ⏎ 11-01 00:00 ~ 11-10 00:00 ⏎ —— 接下来的预测卡池（按日服时差推算，非官方时刻表） ——", "推算说明/分隔线"],
+				["池名（id 123） ⏎ 11-01 00:00 ~ 11-10 00:00", "内部 id"],
+				["池名 ⏎ 11-01 00:00 ~ 11-10 00:00 ⏎ 另有 3 个未列出", "抓取统计"],
+				["池名 ⏎ 11-01 00:00 ~ 11-10 00:00 ⏎ 社区数据库（非官方源）", "来源可信度"],
+				["池名 ⏎ 11-01 00:00 ~ 11-10 00:00 ⏎ 时区 tz=Asia/Shanghai（推测）", "时区说明"],
+				["池名 ⏎ 11-01 00:00 ~ 11-10 00:00 ⏎ 源站为官网公告（自标）", "来源说明"],
+				["池名 ⏎ 11-01 00:00 ~ 11-10 00:00 ⏎ end_date=2147483647 哨兵", "源站字段名"],
+				["池名 ⏎ 11-01 00:00 ~ 11-10 00:00 ⏎ 来源：官方公告", "来源/官方公告"],
+				["池名 ⏎ 11-01 00:00 ~ 11-10 00:00（来源：官方公告）", "档期行后追加元信息"]
+			];
+			const missed = bad.filter(([t]) => hoverOutputMetaHits(t.replace(/ ⏎ /g, "\n")).length === 0).map(([, why]) => why);
+			check("悬停元信息判定器能识别各类历史违规写法（反面自证）", missed.length === 0, missed.join(" / "));
+			// 正面自证：源站自带的档期原文（维护后 / UTC+8）不算元信息
+			const good = [
+				"黄金周纪念 1日1次免费10连招募   9月29日维护后~11月9日23:59",
+				"弦定观测「桃笺为契」：涂山小玉\n羁点观测「绯影入怀」：花之舞\n2026年11月26日开服后 - 2026年12月17日 03:59（UTC+8）"
+			];
+			const falsePos = good.filter((t) => hoverOutputMetaHits(t).length > 0);
+			check("源站档期原文里的「维护后 / UTC+8」不误判为元信息（正面自证）", falsePos.length === 0, falsePos.join(" / "));
+		}
+		check("悬停输出里没有已知的元信息写法（输出层校验；源站档期原文不算）", hits.length === 0, hits.slice(0, 6).join(" / "));
 	}
-	check("字符串里没有已知的悬停元信息写法", hit.length === 0, hit.slice(0, 6).join(" / "));
 
 	// 排版只允许一处实现：不许再出现本地自制的 buildPoolHover / buildEventHover / permanentLine
 	const LOCAL = /(?:function|const|let|var)\s+([A-Za-z_$][\w$]*)\s*[=(]/g;

@@ -979,4 +979,176 @@ export default async function run() {
 			N.nikki4ResetCache();
 		}
 	}
+
+	// ═════════ ⑥（2026-12-25）：传输层超时不串行抓上一月页 + AbortSignal 透传到宿主代理 ═════════
+	// 现场（2026-12-25 06:18 真机）：五款 imas 同轮「超时」、数据 stale。链路 = 宿主代理 15s 超时返回
+	// 502 {error:"timeout"}（客户端只看到 proxy-http-502）→ imas 把当月页失败当「还没发布」去串行抓
+	// 上一月页（再等最多 15s）→ 条目预算 25s 到点 abort，把两侧统一记「超时」并覆盖真实原因；
+	// 同时 proxyFetchText / dshFetchViaProxy 都不接 AbortSignal，abort 后后台请求仍空跑到宿主 15s。
+	// 本段钉住两件事：① 传输层超时 / AbortError 不再串行抓上一月页（非超时的 404 兜底保留）；
+	// ② AbortSignal 从 imas 调用链 → proxyFetchText → transport → dshFetchViaProxy → fetch 一路透传。
+	section("第四批 ⑥：传输层超时不串行抓上一月页 + AbortSignal 透传到宿主代理");
+	{
+		const NOW = Date.parse("2026-11-15T12:00:00+09:00");
+		const NOW_MONTH_START = Date.parse("2026-11-01T12:00:00+09:00");
+		const CUR_URL = "https://melonpapapapa-n.com/imas_gm_202611/";
+		const PREV_URL = "https://melonpapapapa-n.com/imas_gm_202610/";
+		const GAKUMAS_PREV_BANNER = "アナザーアイドルアップデート記念！48 時間限定 SSR アナザーアイドル確定ガシャ";
+		const abortErr = () => Object.assign(new Error("aborted"), { name: "AbortError" });
+		const engineWith = (transport, now, id) => createEngine({
+			transport,
+			storage: makeStore({ hidden: allIds().filter((x) => x !== (id || "gakumas")), shown: [id || "gakumas"] }),
+			now: () => now,
+			timer: { setTimeout, clearTimeout }
+		});
+		const gakumasOf = (e) => {
+			const s = e.__test.SOURCES.find((x) => x.id === "gakumas");
+			return { s, fetch: e.__test.GACHA_FETCHERS["gakumas"] };
+		};
+
+		// ① AbortError（条目预算到点 / 外部取消）：当月页失败即抛，绝不串行抓上一月页
+		{
+			const calls = [];
+			const transport = {
+				async fetchRaw(url) { throw new Error("gakumas 走代理：" + url); },
+				async fetchViaProxy(url) { calls.push(String(url)); throw abortErr(); }
+			};
+			const e = engineWith(transport, NOW);
+			const { s, fetch } = gakumasOf(e);
+			let err = null;
+			try { await fetch(s.url, undefined, s.tz); } catch (x) { err = x; }
+			check("当月页传输层 AbortError ⇒ 只发 1 次请求（不补抓上一月页），原样抛 AbortError（normErr = 超时）",
+				calls.length === 1 && calls[0] === CUR_URL && !!err && err.name === "AbortError" && T.normErr(err) === "超时",
+				JSON.stringify({ calls, name: err && err.name, msg: err && err.message }));
+		}
+		// ② 宿主代理 15s 超时（502 {error:"timeout"} → proxy-timeout）：同样不串行补抓
+		{
+			const calls = [];
+			const transport = {
+				async fetchRaw(url) { throw new Error("gakumas 走代理：" + url); },
+				async fetchViaProxy(url) { calls.push(String(url)); throw new Error("proxy-timeout"); }
+			};
+			const e = engineWith(transport, NOW);
+			const { s, fetch } = gakumasOf(e);
+			let err = null;
+			try { await fetch(s.url, undefined, s.tz); } catch (x) { err = x; }
+			check("当月页宿主代理超时（proxy-timeout）⇒ 只发 1 次请求，抛 proxy-timeout（normErr = 超时）",
+				calls.length === 1 && calls[0] === CUR_URL && !!err && err.message === "proxy-timeout" && T.normErr(err) === "超时",
+				JSON.stringify({ calls, msg: err && err.message, norm: err && T.normErr(err) }));
+		}
+		// ③ 对照：非超时的传输错（404 当月页还没发布）仍按既有语义兜底上一月页
+		{
+			const calls = [];
+			const transport = {
+				async fetchRaw(url) { throw new Error("gakumas 走代理：" + url); },
+				async fetchViaProxy(url) {
+					const u = String(url);
+					calls.push(u);
+					if (u === CUR_URL) throw new Error("proxy-http-404");
+					return fixtureBody(u);
+				}
+			};
+			const e = engineWith(transport, NOW_MONTH_START);
+			const { s, fetch } = gakumasOf(e);
+			let d = null, err = null;
+			try { d = await fetch(s.url, undefined, s.tz); } catch (x) { err = x; }
+			check("对照：当月页 404（还没发布，非超时）⇒ 仍补抓上一月页（2 次请求）并拿到跨月卡池",
+				calls.length === 2 && calls[0] === CUR_URL && calls[1] === PREV_URL && !err
+				&& !!d && d.banner === GAKUMAS_PREV_BANNER,
+				JSON.stringify({ calls, err: err && err.message, banner: d && d.banner }));
+		}
+		// ④ AbortSignal 透传：imas 调用链 → proxyFetchText → transport.fetchViaProxy
+		{
+			const controller = new AbortController();
+			const seen = [];
+			const transport = {
+				async fetchRaw(url) { throw new Error("gakumas 走代理：" + url); },
+				async fetchViaProxy(url, opts) {
+					seen.push({ url: String(url), opts: opts || {} });
+					return fixtureBody(String(url));
+				}
+			};
+			const e = engineWith(transport, NOW_MONTH_START);
+			const { s, fetch } = gakumasOf(e);
+			let err = null;
+			try { await fetch(s.url, controller.signal, s.tz); } catch (x) { err = x; }
+			check("imas 链路（含月初补抓上一月页）两次请求的 opts.signal 都是同一个 AbortSignal",
+				!err && seen.length === 2 && seen.every((c) => c.opts.signal === controller.signal),
+				JSON.stringify({ n: seen.length, err: err && err.message, hasSignal: seen.map((c) => !!c.opts.signal) }));
+		}
+		// ⑤ 宿主代理层：dshProxyApiOf 把 signal 放进 fetch init；dshFetchViaProxy 真传给 fetch（并支持取消）
+		{
+			check("__regression 暴露 dshFetchViaProxy（92-dsh-env.js 宿主代理出口，测试直接验证 fetch 接线）",
+				typeof T.dshFetchViaProxy === "function", typeof T.dshFetchViaProxy);
+			const target = CUR_URL;
+			const referer = "https://melonpapapapa-n.com/";
+			const sig = new AbortController().signal;
+			const withSig = T.dshProxyApiOf(target, { referer, signal: sig });
+			const noSig = T.dshProxyApiOf(target, { referer });
+			check("dshProxyApiOf 传 signal ⇒ init.signal 原样带上；不传 ⇒ init 里没有 signal 键（老调用不变）",
+				withSig.opts.signal === sig && !Object.prototype.hasOwnProperty.call(noSig.opts, "signal"),
+				JSON.stringify({ withSig: !!withSig.opts.signal, noSigKeys: Object.keys(noSig.opts) }));
+
+			const realFetch = globalThis.fetch;
+			try {
+				let seen = null;
+				const c1 = new AbortController();
+				globalThis.fetch = async (api, init) => {
+					seen = { api: String(api), init: init || {} };
+					return { ok: true, status: 200, json: async () => ({ status: 200, body: "BODY-OK" }) };
+				};
+				let text = null, err = null;
+				if (typeof T.dshFetchViaProxy === "function") {
+					try { text = await T.dshFetchViaProxy(target, { referer, signal: c1.signal }); } catch (x) { err = x; }
+				}
+				check("dshFetchViaProxy 把 signal 传给宿主代理 fetch（init.signal 同一对象），成功仍返回 body",
+					!!seen && seen.init.signal === c1.signal && text === "BODY-OK" && !err,
+					JSON.stringify({ hasFetch: !!seen, same: !!seen && seen.init.signal === c1.signal, text, err: err && err.message }));
+
+				// 取消：signal abort ⇒ 宿主代理 fetch 以 AbortError 结束（不再空等到宿主 15s 超时）
+				const c2 = new AbortController();
+				globalThis.fetch = (api, init) => new Promise((_, reject) => {
+					const s = init && init.signal;
+					if (!s) { reject(new Error("no-signal-in-fetch-init")); return; }
+					if (s.aborted) { reject(abortErr()); return; }
+					s.addEventListener("abort", () => reject(abortErr()), { once: true });
+				});
+				let err2 = null;
+				if (typeof T.dshFetchViaProxy === "function") {
+					const p = T.dshFetchViaProxy(target, { referer, signal: c2.signal });
+					c2.abort();
+					try { await p; } catch (x) { err2 = x; }
+				}
+				check("宿主代理 fetch 拿到 signal：controller.abort() ⇒ dshFetchViaProxy 以 AbortError 结束（normErr = 超时）",
+					!!err2 && err2.name === "AbortError" && T.normErr(err2) === "超时",
+					JSON.stringify({ name: err2 && err2.name, msg: err2 && err2.message }));
+
+				// 宿主 502 {error:"timeout"} ⇒ proxy-timeout；其它 502 / 非 JSON 仍 proxy-http-502
+				let eTo = null, eOther = null, eBad = null;
+				if (typeof T.dshFetchViaProxy === "function") {
+					globalThis.fetch = async () => ({ ok: false, status: 502, json: async () => ({ error: "timeout" }) });
+					try { await T.dshFetchViaProxy(target, {}); } catch (x) { eTo = x; }
+					globalThis.fetch = async () => ({ ok: false, status: 502, json: async () => ({ error: "boom" }) });
+					try { await T.dshFetchViaProxy(target, {}); } catch (x) { eOther = x; }
+					globalThis.fetch = async () => ({ ok: false, status: 502, json: async () => { throw new Error("not-json"); } });
+					try { await T.dshFetchViaProxy(target, {}); } catch (x) { eBad = x; }
+				}
+				check("宿主代理 502 {error:\"timeout\"} ⇒ proxy-timeout（normErr = 超时，可进瞬时重试分类）",
+					!!eTo && eTo.message === "proxy-timeout" && T.normErr(eTo) === "超时",
+					JSON.stringify({ msg: eTo && eTo.message, norm: eTo && T.normErr(eTo) }));
+				check("宿主代理 502 非 timeout / 非 JSON ⇒ 仍 proxy-http-502（normErr = HTTP 502，老口径不变）",
+					!!eOther && eOther.message === "proxy-http-502" && T.normErr(eOther) === "HTTP 502"
+					&& !!eBad && eBad.message === "proxy-http-502",
+					JSON.stringify({ other: eOther && eOther.message, bad: eBad && eBad.message }));
+			} finally {
+				globalThis.fetch = realFetch;
+			}
+		}
+		// ⑥ fetchText 的代理分支同样带上 signal（静态接线守卫）
+		{
+			const coreSrc = readFileSync(path.join(REPO, "src", "client", "22-fetcher-core.js"), "utf8");
+			check("fetchText 代理分支把 o.signal 透传给 proxyFetchText（不再丢弃）",
+				/proxyFetchText\(url,\s*o\.referer\s*\|\|\s*""\s*,\s*o\.headers\s*,\s*o\.body\s*,\s*\{[^}]*signal:\s*o\.signal/.test(coreSrc));
+		}
+	}
 }

@@ -175,8 +175,8 @@ export default async function runCytqMaintenance() {
 			return /ns_bwiki_eventPayload\([^)]*includeOpenStart/.test(text);
 		});
 		check("静态守卫：`includeOpenStart` 只出现在「共用生成器 + cytq 调用点」——其余 9 个 bwiki 源仍走严格 `coversNow`（局部修复，不是全局放宽）",
-			JSON.stringify(hits.sort()) === JSON.stringify(["30-game-bwiki-common.js", "30-game-manjuu.js", "30-game-wfskey.js"])
-			&& JSON.stringify(callers) === JSON.stringify(["30-game-manjuu.js", "30-game-wfskey.js"]),
+			JSON.stringify(hits.sort()) === JSON.stringify(["30-game-bwiki-common.js", "30-game-manjuu.js", "30-game-neowiz.js", "30-game-wfskey.js"])
+			&& JSON.stringify(callers) === JSON.stringify(["30-game-manjuu.js", "30-game-neowiz.js", "30-game-wfskey.js"]),
 			JSON.stringify({ hits, callers }));
 	}
 }

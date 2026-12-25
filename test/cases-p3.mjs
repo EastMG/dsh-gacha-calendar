@@ -636,8 +636,12 @@ const P3B_PATHS = [
 		call: (t, s) => t.GACHA_FETCHERS["hsr-bwiki"]((s.altSources || [])[0].url, undefined, s.tz)
 	},
 	{
+		// ⚠️ 2026-12-26（用户拍板）：活动侧抓取器会**额外**去官方 CMS 列表取「版本 → 更新日期」给
+		//    「X.Y版本更新后」的起点补齐。这条 golden 钉的是「起点未知」时的产物（数组 == 改造前合成结果），
+		//    所以这里**故意不供给 CMS**：把它映射到一个不存在的夹具 ⇒ 代理 404 ⇒ 辅助源降级为空表、起点照旧留空。
+		//    补齐后的新口径由 cases-hsr-official.mjs 的 ⑦ 钉住（那边供给 `p4-hsr-cms-1126`）。
 		key: "hsrEvent", switched: true, id: "hsr", side: "event", field: "events", now: Date.parse("2026-11-07T00:00:00.000Z"),
-		urlsOf: (s) => ({ [s.eventUrl]: "p4-hsr-bwiki-events-1107" }),
+		urlsOf: (s) => ({ [s.eventUrl]: "p4-hsr-bwiki-events-1107", [T.parsers.hsr.HSR_CMS_LIST_URL]: "p3b-hsr-cms-absent" }),
 		call: (t, s) => t.EVENT_FETCHERS[s.id].default(s.eventUrl, undefined, s.tz)
 	},
 	{

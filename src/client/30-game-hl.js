@@ -1,17 +1,48 @@
-// src/client/30-game-hl.js —— 碧蓝航线：国服（hl，**只接活动**）+ 日服（hl-jp，卡池 + 活动）
+// src/client/30-game-hl.js —— 碧蓝航线：国服（hl，卡池 + 活动 = B 站维护公告；bwiki 存档区留作手动备选）+ 日服（hl-jp，卡池 + 活动）
 //
 // ── 本文件为什么长这样（用户 2026-11-15 拍板「方案 B」）────────────────────────────
 // 国服与日服同款游戏、不同服、**不同站**，所以放同一个厂商级文件（`30-game-*` 家族，不是 bwiki 系）。
-//   ① 国服 `id:"hl"`：**卡池侧不写来源**（`url: ""` + 不写 `source` ⇒ 设置页/面板显示「未配置」）；
-//      活动侧 = B 站官方维护公告（biligame CMS）。标签逐字「官网公告」。
+//   ① 国服 `id:"hl"`：卡池侧与活动侧 = B 站官方维护公告（biligame CMS；2026-12-26 起卡池也改读它）。
+//      两侧标签逐字「官网公告」。bwiki「建造模拟器/限时建造/存档区」降为**手动备选**（`altSources`，社区维护、已知滞后）。
 //   ② 日服 `id:"hl-jp"`：卡池与活动**同用**一条官方新闻列表（`/api/news/list`）。来源标签「官网公告」（2026-12-03 去掉「（日服）」后缀：同游戏不同服、来源名不靠后缀区分）。
 //
-// ── ① 国服为什么没有卡池源（已实测，别再来回找）────────────────────────────────────
-//   · bwiki 的「限时建造存档区」最后编辑停在 2026-05-01（最新一期 2026.04.17~2026.05.01）；
-//   · bwiki live 页 `建造模拟器/限时建造` 只有「概率 + 舰名」，**一个时间串都没有**（最后编辑 2026-09-27）；
-//   · 客户端解包表没有当期池时间；GameKee `data:[]`；fandom 没有池表。
-//   ⇒ 「能跟上当期的结构化卡池源」不存在。**不跨源拼接**（拿公告里的文字冒充"卡池源"会让来源标签撒谎），
-//     按用户口径：卡池侧留空 = 未配置（面板显示「未配置」，不是失败、不抓取）。
+// ── ① 国服卡池源（2026-12-26 起 = 官方维护公告；bwiki 存档区留作手动备选）────────────────────
+//   2026-12-26 用户拍板：默认卡池源改读 B 站官方维护公告（与活动侧同一条列表 URL）。原因：bwiki 存档区
+//   是社区手工维护 —— 12-26 实测最新一期仍停在 2026.11.24-2026.12.10（最后编辑 2026-11-25 21:16），
+//   漏了 12-16 维护新开的当期池 ⇒ 接它等于滞后期内一直「未公布」。
+//   官方维护公告里的卡池写法（12-16 那篇 id=18727 实测，夹具 hl-cn-detail-18727）：
+//     · 大型活动项：`开启限时大型活动「致我的主角」，活动时间2026年12月16日维护后~2027年1月7日维护`
+//     · 同一活动正文里：`◆限时建造◆ 作战周期内，可建造以下活动舰船： 诺曼底 海上传奇 1.2%
+//       乔治·莱格 超稀有 2.0% 克莱蒙梭·META 超稀有 0.5% 卡萨尔 精锐 2.5% ※…`
+//   ⇒ 舰名行 = `舰名 稀有度 概率%`（三段一组、空白分隔；概率以 `%` 结尾）；
+//     档期 = 「作战周期内」= 该篇**前面最近的 `活动时间` 锚点**那条活动（同篇维护窗结束 ⇒ 起点；
+//     终点按仓库通用约定 23:59）；池名统一「限时建造」。
+//   ⚠️ 没有在期池的周很常见（12-24、12-10 两篇都没有 `◆限时建造◆`）；且长档活动期间每周都会发新维护
+//     公告 ⇒ 卡池侧顺序扫**最新 4 篇**维护公告（`ns_hl_CN_GACHA_MAX_DETAILS`），找到覆盖 now 的池即止；
+//     都没有覆盖 now ⇒ 返回 null（未公布）。
+//   ⚠️ 另一个**正常变体**（12-03 那篇 id=18663 实测）：`◆限时建造◆ 活动期间，所开启的轻量化复刻活动
+//     的限时建造也将同步开启，可建造限定角色及对应概率与此前开放时保持一致。` —— 说明型、不枚举
+//     舰名（角色取决于自选复刻）⇒ 不是池表，**跳过不产出**（不是结构错误）。
+//   结构异常一律抛（`hl-cn-gacha-changed:*`）：
+//     · 有 `◆限时建造◆` 但不是枚举型、也没有「轻量化复刻」字样 ⇒ `:no-ships`；
+//     · 舰船段不是「舰名 稀有度 概率%」三段一组 / 概率不以 % 结尾 ⇒ `:bad-ship`；
+//     · 枚举型池表前面找不到可用的 `活动时间` 锚点（窗口解不出来）⇒ `:no-window`。
+//
+// ── ①b 国服卡池**手动备选**：bwiki「建造模拟器/限时建造/存档区」（**社区维护、滞后**）──────
+//   只在设置页手动选中（`altSources` 键 `hl-bwiki-archive`，标签「Bwiki（不可靠）」）时生效；**不做任何自动回退**。
+//   `GET https://wiki.biligame.com/blhx/api.php?action=parse&page=<encodeURIComponent("建造模拟器/限时建造/存档区")>&prop=wikitext&format=json&formatversion=2`
+//     → `{"parse":{"title":…,"pageid":…,"wikitext":"…"}}`（HTTP 200 / 26,387B；夹具 `test/fixtures/hl-bwiki-archive`）
+//     ⚠️ 必须 `prop=wikitext`：`fetchMediaWikiText` 只认 `parse.text`（渲染后的 HTML），这里要的是模板调用原文。
+//     ⚠️ biligame 系主机 ⇒ `mode: "proxy"` + `Referer: https://wiki.biligame.com/`（与其它 bwiki 源同口径）。
+//   正文形态（2026-12-26 实测：861 行 / 837 条模板调用 / 162 期）：
+//     · 开期行 `{{建造模拟器/限时建造/存档区|YYYY.MM.DD-YYYY.MM.DD}}`（**只有日期、没有钟点**）
+//     · 舰名行 `{{建造模拟器/限时建造/存档区|舰名|概率}}`（概率如 `2` / `0.5` / `1.05`；紧跟在所属开期行之后）
+//     · 其余行（表格骨架 `{|` `|}`、`<noinclude>`、`===[[建造模拟器/祈愿建造|祈愿建造]]===` 标题）一律不参与。
+//   ⇒ 起点 = 起始日 00:00、终点 = 结束日 23:59（Asia/Shanghai；仓库通用约定：只写日期的终点按 23:59）。
+//   ⇒ 源站没有池名 ⇒ 统一「限时建造」；`roles` = 该期舰名按源站顺序去重、`、` 连接；
+//     `raw` 保留原文（`2026.11.24-2026.12.10`），`display` 走 `fmtWindow`。
+//   结构异常一律抛（不静默成"未公布"）：`hl-bwiki-archive-changed:no-wikitext` / `:bad-line` /
+//     `:orphan-ship` / `:bad-period` / `:no-periods`。
 //
 // ── ② 国服活动源（2026-11-15 实测；夹具 test/fixtures/hl-cn-list / hl-cn-detail-18574）──
 //   列表 `GET https://api.biligame.com/news/list?gameExtensionId=103&positionId=2&typeId=1&pageNum=1&pageSize=20`
@@ -66,12 +97,13 @@
 //   国服最新一篇 = 18574（11-12 维护）：「开幕！天使们的碧蓝舞台」11/12 15:00~11/26 23:59 在期 ✓。
 //
 // ── ⑤ 请求预算（用户口径：国服 1~2、日服 1~2，都按 id 缓存 TTL 24h）──────────────────
-//   国服：列表 1 次 → **当期那篇**（按标题过滤 + 倒序，最多 2 篇）的详情 1 次 ⇒ 2 次；
-//        详情正文按 id 缓存（TTL 24h）⇒ 稳态 1 次（只列表）。
-//   日服：列表 1 次（行里**自带完整正文**，不需要详情）⇒ 1 次；每行解析结果按 id 缓存（TTL 24h）。
-//        卡池侧与活动侧**同一条 URL**：`refreshAll` 一轮里两侧各调一次抓取器 ⇒ 用「轮内共享 Promise」
-//        （`fetchRoundSeqOf` + 缓存 Promise，与 `30-game-cytq.js` / `30-game-cygames.js` 同一套）
-//        把这一轮压成 1 次。轮外（设置页「测试来源」/ 离线用例直调）一律现取。
+//   国服：列表 1 次（活动侧与卡池侧**同一条 URL** ⇒ 用「轮内共享 Promise」压成 1 次，与日服同一套）→
+//     活动侧：最新 2 篇维护公告详情（`ns_hl_CN_MAX_DETAILS`）；
+//     卡池侧：最新 4 篇维护公告详情（`ns_hl_CN_GACHA_MAX_DETAILS`；找到覆盖 now 的池即止）；
+//     两侧详情按 id 共用一份缓存（TTL 24h）⇒ 12-26 实测冷缓存：列表 1 + 18756 详情 1 + 18727 详情 1 = 3 次；
+//     稳态（24h 内再刷）：只再发列表 1 次。
+//   日服：列表 1 次（行里**自带完整正文**，不需要详情）；每行解析结果按 id 缓存（TTL 24h）；卡池/活动轮内共享列表 1 次；
+//     轮外（设置页「测试来源」/ 离线用例直调）一律现取。
 //
 // ── ⑥ 失败语义（与全仓一致）────────────────────────────────────────────────────────
 //   · HTTP 非 2xx ⇒ 抛（`fetchText` 自己抛 `http-…`）；
@@ -80,7 +112,11 @@
 //   · 详情结构变了（国服：没有 `data.content`；`{}` / 空串 / 改版页都落这里）⇒ **抛**；
 //   · 正文正常但**没有任何时间锚点**（`活动时间` / `開催期間` 被抹掉）⇒ 不抛，这一篇就是"没有窗口"
 //     （用户点名的反证：抹掉锚点 ⇒ 不进外显，也不该被当成失败）；
-//   · 解出来了但没有任何窗口覆盖 now ⇒ `null`（未公布，不硬凑过期档期）。
+//   · 解出来了但没有任何窗口覆盖 now ⇒ `null`（未公布，不硬凑过期档期）；
+//   · 国服卡池（官方维护公告）：列表/详情结构错同上抛；`◆限时建造◆` 结构异常 ⇒ 抛 `hl-cn-gacha-changed:*`；
+//     单篇详情**抓取失败**容忍（继续看下一篇，全部失败才抛）；单篇**解析**错直接抛（不吞成「未公布」）；
+//   · 国服卡池（bwiki 存档区备选）：`parse.wikitext` 缺失/非串/空 ⇒ 抛 `:no-wikitext`；模板行既不是开期也不是舰名
+//     ⇒ 抛 `:bad-line`；舰名行前面没有开期 ⇒ 抛 `:orphan-ship`；止早于起 ⇒ 抛 `:bad-period`；一期都没有 ⇒ 抛 `:no-periods`。
 
 //#region ① 常量
 const ns_hl_TZ = "Asia/Shanghai";
@@ -90,6 +126,11 @@ const ns_hl_CN_DETAIL_BASE = "https://api.biligame.com/news/";
 const ns_hl_CN_HOME = "https://game.bilibili.com/blhx/";
 // 只往下抓几篇详情：当期活动在最上面那篇维护公告里（实测 11-12 那篇就有）；留 2 篇兜住"跨维护期的长档活动"
 const ns_hl_CN_MAX_DETAILS = 2;
+// 卡池侧顺序扫最新几篇维护公告（长档活动期间每周都有新维护公告，要能回看到开池那篇）
+const ns_hl_CN_GACHA_MAX_DETAILS = 4;
+const ns_hl_CN_POOL_MARK = "◆限时建造◆";
+const ns_hl_CN_POOL_BANNER = "限时建造";
+const ns_hl_CN_ALT_BWIKI_LABEL = "Bwiki（不可靠）";
 // 详情/行的解析结果缓存 TTL = 24h（用户口径）
 const ns_hl_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 // 轮内列表复用的兜底上限（同 cytq / cygames 的 30s：一轮刷新不会跑这么久，超时即重取）
@@ -112,9 +153,19 @@ const ns_hl_jp_EVENT_TITLE_RE = /(?:期間限定)?(?:コラボ|ストーリー|�
 const ns_hl_jp_SECTION_START_RE = /^[・◇【■●◆]/;
 // 池窗口后面的舰名行里的「…」
 const ns_hl_jp_QUOTED_RE = /「([^「」]{1,24})」/;
+// ── bwiki「建造模拟器/限时建造/存档区」（2026-12-26 实测；夹具 test/fixtures/hl-bwiki-archive）──
+const ns_hl_BWIKI_ARCHIVE_PAGE = "建造模拟器/限时建造/存档区";
+const ns_hl_BWIKI_ARCHIVE_URL = "https://wiki.biligame.com/blhx/api.php?action=parse&page="
+	+ encodeURIComponent(ns_hl_BWIKI_ARCHIVE_PAGE) + "&prop=wikitext&format=json&formatversion=2";
+const ns_hl_BWIKI_HOME = "https://wiki.biligame.com/";
+const ns_hl_BWIKI_SOURCE_LABEL = "Bwiki";
+const ns_hl_BWIKI_BANNER = "限时建造";
+const ns_hl_BWIKI_TPL = "{{建造模拟器/限时建造/存档区|";
+const ns_hl_BWIKI_PERIOD_RE = /^(\d{4})\.(\d{2})\.(\d{2})-(\d{4})\.(\d{2})\.(\d{2})$/;
+const ns_hl_BWIKI_SHIP_RE = /^([^|{}]+)\|(\d+(?:\.\d+)?%?)$/;
 //#endregion
 
-//#region ② 国服：纯解析（列表 → 条目；详情 → 活动条目事实）
+//#region ② 国服：纯解析（列表 → 条目；详情 → 活动条目事实 + 限时建造池表）
 // 列表 JSON → [{ id, title, displayTime, ctime, sortKey, dateTs }]，严格按生效时刻倒序。
 // 结构变了要抛（`{}` / code≠0 / 没有 data 数组 / 一条可用条目都没有）。
 function ns_hl_cn_listOf(json) {
@@ -228,7 +279,58 @@ function ns_hl_cn_itemAt(text, at, year, maint, tz) {
 	const display = startTs != null ? fmtWindow(startTs, endTs, tz) : raw;
 	return { event: ns_hl_cn_nameOf(s, at), startTs, endTs, raw, display };
 }
-// 详情 JSON → `{ title, year, maint, items:[条目事实] }`。
+// `◆限时建造◆` 段 → 池条目 `[{ _i, banner, ships, roles, startTs, endTs, raw, display, isMain }]`。
+// 归属窗口 = 该篇前面最近的 `活动时间` 锚点那条活动（「作战周期内」）；说明型（轻量化复刻）跳过不产出；
+// 其余结构异常一律抛（错误码见文件头 ①）。
+function ns_hl_cn_poolsOf(text, year, maint, tz) {
+	const s = String(text == null ? "" : text);
+	const out = [];
+	let from = 0;
+	for (;;) {
+		const p = s.indexOf(ns_hl_CN_POOL_MARK, from);
+		if (p < 0) break;
+		from = p + ns_hl_CN_POOL_MARK.length;
+		const rest = s.slice(from);
+		const head = rest.slice(0, 80);
+		const colon = head.search(/[：:]/);
+		// 枚举型模板长这样：` 作战周期内，可建造以下活动舰船： 诺曼底 …`（冒号紧跟导语句，导语里没有句号）
+		const validColon = colon >= 0 && colon <= 40 && !/[。※◆]/.test(head.slice(0, colon))
+			&& /可建造|舰船|作战周期/.test(head.slice(0, colon));
+		if (!validColon) {
+			// 正常变体：轻量化复刻只写「同步开启」不枚举舰名 ⇒ 不是池表，跳过
+			if (/轻量(?:化)?复刻/.test(head)) continue;
+			throw new Error("hl-cn-gacha-changed:no-ships");
+		}
+		const at = s.lastIndexOf(ns_hl_CN_ANCHOR, p);
+		if (at < 0) throw new Error("hl-cn-gacha-changed:no-window");
+		const it = ns_hl_cn_itemAt(s, at, year, maint, tz);
+		if (!it) throw new Error("hl-cn-gacha-changed:no-window");
+		const body = rest.slice(colon + 1);
+		const end = body.search(/※|◆/);
+		const seg = end >= 0 ? body.slice(0, end) : body;
+		const toks = seg.split(/\s+/).filter(Boolean);
+		if (toks.length === 0 || toks.length % 3 !== 0) throw new Error("hl-cn-gacha-changed:bad-ship");
+		const ships = [];
+		for (let i = 0; i < toks.length; i += 3) {
+			const name = toks[i], prob = toks[i + 2];
+			if (!name || /[，,。；;：:]/.test(name) || !/^\d+(?:\.\d+)?%$/.test(prob)) throw new Error("hl-cn-gacha-changed:bad-ship");
+			if (!ships.includes(name)) ships.push(name);        // 同名去重，源站顺序不变
+		}
+		out.push({
+			_i: out.length,
+			banner: ns_hl_CN_POOL_BANNER,
+			ships,
+			roles: ships.join("、"),
+			startTs: it.startTs,
+			endTs: it.endTs,
+			raw: it.raw,
+			display: it.display,
+			isMain: true
+		});
+	}
+	return out;
+}
+// 详情 JSON → `{ title, year, maint, items:[条目事实], pools:[限时建造池] }`。
 // **结构变了要抛错**（没有 `data.content` ⇒ `{}` / 空串 / 改版页都落这里）；
 // 有正文但没有 `活动时间` 锚点 ⇒ `items: []`（用户口径：不进外显，但不是失败）。
 function ns_hl_cn_detailOf(json, tz = ns_hl_TZ) {
@@ -255,7 +357,8 @@ function ns_hl_cn_detailOf(json, tz = ns_hl_TZ) {
 		seen.add(key);
 		items.push({ _i: items.length, event: it.event, category: "", startTs: it.startTs, endTs: it.endTs, raw: it.raw, display: it.display });
 	}
-	return { title: post.title, year, maint, items };
+	const pools = ns_hl_cn_poolsOf(text, year, maint, tz);
+	return { title: post.title, year, maint, items, pools };
 }
 //#endregion
 
@@ -419,39 +522,132 @@ function ns_hl_jp_noticeOf(row, tz = ns_hl_jp_TZ) {
 }
 //#endregion
 
+//#region ③b 国服卡池：bwiki 存档区（纯解析）
+// `parse.wikitext` → 期次条目 `[{ _i, banner, ships, roles, startTs, endTs, raw, display, isMain }]`。
+// 结构异常一律抛（错误码见文件头 ①）；"结构正常但没有一期覆盖 now" 由 `ns_bwiki_batchGachaPayloadOf` 返 null。
+function ns_hl_bwiki_archivePoolsOf(json, tz) {
+	const wt = ns_bwiki_wikitext_mediaWikiWikitext(json);
+	if (typeof wt !== "string" || wt.trim() === "") throw new Error("hl-bwiki-archive-changed:no-wikitext");
+	const out = [];
+	let cur = null;
+	for (const rawLine of wt.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/)) {
+		const line = rawLine.trim();
+		if (!line.startsWith(ns_hl_BWIKI_TPL)) continue;          // 表格骨架 / 标题 / noinclude 不参与
+		if (!line.endsWith("}}")) throw new Error("hl-bwiki-archive-changed:bad-line");
+		const arg = line.slice(ns_hl_BWIKI_TPL.length, line.length - 2);
+		const pm = ns_hl_BWIKI_PERIOD_RE.exec(arg);
+		if (pm) {
+			const startTs = sourceInstant(+pm[1], +pm[2], +pm[3], 0, 0, tz);
+			const endTs = sourceInstant(+pm[4], +pm[5], +pm[6], 23, 59, tz);
+			if (!(endTs >= startTs)) throw new Error("hl-bwiki-archive-changed:bad-period");
+			cur = {
+				_i: out.length,
+				banner: ns_hl_BWIKI_BANNER,
+				ships: [],
+				roles: "",
+				startTs, endTs,
+				raw: arg,
+				display: fmtWindow(startTs, endTs, tz),
+				isMain: true
+			};
+			out.push(cur);
+			continue;
+		}
+		const sm = ns_hl_BWIKI_SHIP_RE.exec(arg);
+		if (!sm) throw new Error("hl-bwiki-archive-changed:bad-line");
+		if (!cur) throw new Error("hl-bwiki-archive-changed:orphan-ship");
+		const name = sm[1].trim();
+		if (name && !cur.ships.includes(name)) cur.ships.push(name);   // 同名去重，源站顺序不变
+	}
+	if (out.length === 0) throw new Error("hl-bwiki-archive-changed:no-periods");
+	for (const it of out) it.roles = it.ships.join("、");
+	return out;
+}
+//#endregion
+
 //#region ④ 抓取器（契约：async (url, signal, tz, now = nowMs()) → 数据对象 | null）
-// ── 国服：列表 → 最多 2 篇维护公告详情（按 id 缓存 TTL 24h；命中就说 1 次请求）──
-let ns_hl_cn_detailCache = new Map();     // id → { at, items }
-function ns_hl_cn_resetCache() { ns_hl_cn_detailCache = new Map(); }
+// ── 国服：列表（轮内两侧共享 1 次）→ 维护公告详情（按 id 缓存 TTL 24h；活动/卡池共用一份缓存）──
+let ns_hl_cn_listCache = null;            // { url, round, at, promise }
+let ns_hl_cn_detailCache = new Map();     // id → { at, promise }（存 Promise：两侧并发拉到同一篇时只发 1 次）
+function ns_hl_cn_resetCache() { ns_hl_cn_listCache = null; ns_hl_cn_detailCache = new Map(); }
 function ns_hl_cn_detailUrlOf(id) { return ns_hl_CN_DETAIL_BASE + String(id == null ? "" : id); }
-async function ns_hl_cn_itemsOfPost(post, signal, tz, now) {
+async function ns_hl_cn_listRowsOf(url, signal) {
+	const key = String(url == null ? "" : url).trim() || ns_hl_CN_LIST_URL;
+	const at = nowMs();
+	const round = fetchRoundSeqOf();
+	const hit = ns_hl_cn_listCache;
+	let promise;
+	if (fetchRoundActive() && hit && hit.url === key && hit.round === round && at - hit.at < ns_hl_ROUND_TTL_MS) {
+		promise = hit.promise;
+	} else {
+		promise = fetchJson(key, { mode: "proxy", referer: ns_hl_CN_HOME, signal })
+			.then((json) => ns_hl_cn_listOf(json));
+		ns_hl_cn_listCache = { url: key, round, at, promise };
+		promise.catch(() => { if (ns_hl_cn_listCache && ns_hl_cn_listCache.promise === promise) ns_hl_cn_listCache = null; });
+	}
+	return promise;
+}
+async function ns_hl_cn_detailOfPost(post, signal, tz, now) {
 	const hit = ns_hl_cn_detailCache.get(post.id);
-	if (hit && now - hit.at < ns_hl_CACHE_TTL_MS) return hit.items;
-	const json = await fetchJson(ns_hl_cn_detailUrlOf(post.id), { mode: "proxy", referer: ns_hl_CN_HOME, signal });
-	const detail = ns_hl_cn_detailOf(json, tz);
-	ns_hl_cn_detailCache.set(post.id, { at: now, items: detail.items });
-	return detail.items;
+	if (hit && now - hit.at < ns_hl_CACHE_TTL_MS) return hit.promise;
+	const promise = fetchJson(ns_hl_cn_detailUrlOf(post.id), { mode: "proxy", referer: ns_hl_CN_HOME, signal })
+		.then((json) => ns_hl_cn_detailOf(json, tz));
+	ns_hl_cn_detailCache.set(post.id, { at: now, promise });
+	promise.catch(() => {
+		const cur = ns_hl_cn_detailCache.get(post.id);
+		if (cur && cur.promise === promise) ns_hl_cn_detailCache.delete(post.id);   // 失败不缓存（下次可重试）
+	});
+	return promise;
+}
+// 抓取失败（网络/HTTP）与解析错分开：前者由调用方容忍单篇；后者（hl-cn-*-changed:*）直接上抛
+function ns_hl_isParseChangedError(e) {
+	return /^hl-cn-(?:detail|gacha)-changed:/.test(String((e && e.message) || ""));
 }
 // 活动侧：列表 1 次 → 标题过滤 → 最新那篇详情；没有覆盖 now 的窗口就再试下一篇（最多 2 篇）
 async function ns_hl_cn_events(url, signal, tz = ns_hl_TZ, now = nowMs()) {
-	const listUrl = String(url == null ? "" : url).trim() || ns_hl_CN_LIST_URL;
-	const list = ns_hl_cn_listOf(await fetchJson(listUrl, { mode: "proxy", referer: ns_hl_CN_HOME, signal }));
+	const list = await ns_hl_cn_listRowsOf(url, signal);
 	const posts = list.filter((p) => ns_hl_CN_TITLE_RE.test(p.title)).slice(0, ns_hl_CN_MAX_DETAILS);
 	if (posts.length === 0) return null;              // 列表里没有维护公告 ⇒ 未公布（不是失败）
 	let firstErr = null, parsed = 0;
 	for (const p of posts) {
-		let items;
+		let detail;
 		try {
-			items = await ns_hl_cn_itemsOfPost(p, signal, tz, now);
+			detail = await ns_hl_cn_detailOfPost(p, signal, tz, now);
 			parsed++;
 		} catch (e) {
+			if (ns_hl_isParseChangedError(e)) throw e;  // 结构变了 ⇒ 直接抛（不吞成「未公布」）
 			if (!firstErr) firstErr = e;
-			continue;                                   // 单篇失败不整体崩；全失败才抛（见下）
+			continue;                                   // 单篇抓取失败不整体崩；全失败才抛（见下）
 		}
+		const items = detail.items;
 		if (items.some((x) => coversNow(x, now))) return ns_bwiki_eventPayload(items, tz, now, 0, "hl");
 	}
 	if (parsed === 0 && firstErr) throw firstErr;     // 详情全失败 ⇒ 抛（抓取失败 ≠ 未公布）
 	return null;                                      // 抓到公告但没有覆盖 now 的活动 ⇒ 未公布
+}
+// 卡池侧（国服，2026-12-26 默认源）：列表 → 最新 4 篇维护公告 → `◆限时建造◆` 池表；
+// 找到覆盖 now 的池即止（同一篇多口池一并交给共用批次载荷）；都没有覆盖 now ⇒ null（未公布）。
+async function ns_hl_cn_gacha(url, signal, tz = ns_hl_TZ, now = nowMs()) {
+	const at = typeof now === "number" && Number.isFinite(now) ? now : nowMs();
+	const list = await ns_hl_cn_listRowsOf(url, signal);
+	const posts = list.filter((p) => ns_hl_CN_TITLE_RE.test(p.title)).slice(0, ns_hl_CN_GACHA_MAX_DETAILS);
+	if (posts.length === 0) return null;
+	let firstErr = null, parsed = 0;
+	for (const p of posts) {
+		let detail;
+		try {
+			detail = await ns_hl_cn_detailOfPost(p, signal, tz, at);
+			parsed++;
+		} catch (e) {
+			if (ns_hl_isParseChangedError(e)) throw e;  // 结构变了 ⇒ 直接抛
+			if (!firstErr) firstErr = e;
+			continue;
+		}
+		const pools = (detail.pools || []).filter((x) => coversNow(x, at));
+		if (pools.length) return ns_bwiki_batchGachaPayloadOf(pools, tz, at, { id: "hl" });
+	}
+	if (parsed === 0 && firstErr) throw firstErr;
+	return null;
 }
 
 // ── 日服：列表 1 次（行里自带正文）→ 每行按 id 缓存解析结果；卡池/活动两侧轮内共享同一次列表请求 ──
@@ -496,7 +692,15 @@ async function ns_hl_jp_itemsOf(url, signal, tz, now, side) {
 	}
 	return [...merged.values()].map((it, i) => Object.assign({}, it, { _i: i }));
 }
-// 卡池侧：覆盖 now 的限时池 → 共用载荷（同批合并 + 悬停 + `gacha[]`）
+// 备选源（bwiki 存档区，手动选中才生效）：整页 wikitext 1 次（不需要详情、不缓存）→ 共用批次载荷（同批合并 + 悬停 + `gacha[]`）
+async function ns_hl_bwiki_gacha(url, signal, tz = ns_hl_TZ, now = nowMs()) {
+	const at = typeof now === "number" && Number.isFinite(now) ? now : nowMs();
+	const listUrl = String(url == null ? "" : url).trim() || ns_hl_BWIKI_ARCHIVE_URL;
+	const json = await fetchJson(listUrl, { mode: "proxy", referer: ns_hl_BWIKI_HOME, signal });
+	const items = ns_hl_bwiki_archivePoolsOf(json, tz);
+	return ns_bwiki_batchGachaPayloadOf(items, tz, at, { id: "hl" });
+}
+// 卡池侧（日服）：覆盖 now 的限时池 → 共用载荷（同批合并 + 悬停 + `gacha[]`）
 async function ns_hl_jp_gacha(url, signal, tz = ns_hl_jp_TZ, now = nowMs()) {
 	const items = await ns_hl_jp_itemsOf(url, signal, tz, now, "pools");
 	if (items.length === 0) return null;              // 一篇带池的公告都没有 ⇒ 未公布（不是失败）
@@ -511,22 +715,27 @@ async function ns_hl_jp_events(url, signal, tz = ns_hl_jp_TZ, now = nowMs()) {
 //#endregion
 
 //#region ⑤ 条目登记
-// 国服：卡池侧 `url: ""` + **不写 `source`**（设置页/面板显示「未配置」，一个请求都不发）。
-// 活动侧 = 官方维护公告列表；标签逐字「官网公告」。
+// 国服：卡池侧与活动侧**同一条**官方维护公告列表（标签逐字「官网公告」）；
+// bwiki 存档区降为手动备选（社区维护、滞后；只在设置页手动选中时生效，不做任何自动回退）。
 registerSource({
 	id: "hl",
-	// 卡池侧未配置（`url` 为空）⇒ 出厂隐藏（用户 2026-11-19 口径）。
-	defaultHidden: true,
+	// 两侧都有来源 ⇒ 出厂展示。
+	defaultHidden: false,
 	tz: ns_hl_TZ,
 	name: "碧蓝航线",
 	icon: "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/26/7d/f7/267df745-0833-b6d5-51ab-f62e47d6037a/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",
-	url: "",
+	url: ns_hl_CN_LIST_URL,
+	source: "官网公告",
 	eventUrl: ns_hl_CN_LIST_URL,
-	eventSource: "官网公告"
+	eventSource: "官网公告",
+	altSources: [{ label: ns_hl_CN_ALT_BWIKI_LABEL, url: ns_hl_BWIKI_ARCHIVE_URL, fetcher: "hl-bwiki-archive" }]
 });
+GACHA_FETCHERS["hl"] = (url, signal, tz, now) => ns_hl_cn_gacha(url, signal, tz, now);
 EVENT_FETCHERS["hl"] = Object.assign(EVENT_FETCHERS["hl"] || {}, {
 	default: (url, signal, tz, now) => ns_hl_cn_events(url, signal, tz, now)
 });
+// 备选源：bwiki 存档区解析器原样保留（只在设置页手动选中时才生效；不做任何自动回退）
+GACHA_FETCHERS["hl-bwiki-archive"] = (url, signal, tz, now) => ns_hl_bwiki_gacha(url, signal, tz, now);
 
 // 日服：卡池与活动同用一条官方新闻列表（`/api/news/list`）；两侧标签「官网公告」。
 registerSource({

@@ -733,10 +733,10 @@ export default async function runBatch2() {
 			&& bz.roles === "布蕾兹贝尔、薇薇安", JSON.stringify([bz.title, bz.roles]));
 		check("布蕾兹贝尔：「2026/11/11 维护结束后」按**同页**维护窗映射成 11-11 13:00 +08（UTC 05:00）",
 			bz.startTs === Date.UTC(2026, 10, 11, 5, 0), String(bz.startTs));
-		check("布蕾兹贝尔：「2026/12/02 维护开始前」p1/p2 都没有 12-02 维护窗 ⇒ endTs 如实留空（不猜）",
-			bz.endTs === null, String(bz.endTs));
-		check("布蕾兹贝尔：raw 逐字 / 有一端留空 ⇒ display 原样印原文",
-			bz.raw === "2026/11/11 维护结束后 ~ 2026/12/02 维护开始前" && bz.display === bz.raw,
+		check("布蕾兹贝尔：「2026/12/02 维护开始前」p1/p2 都没有 12-02 维护窗 ⇒ 按实测维护开始钟点 08:00 推定（用户 2026-12-26 拍板）",
+			bz.endTs === Date.UTC(2026, 11, 2, 0, 0), String(bz.endTs));
+		check("布蕾兹贝尔：raw 逐字（仍是源站原文）/ 两端都明确 ⇒ display 格式化",
+			bz.raw === "2026/11/11 维护结束后 ~ 2026/12/02 维护开始前" && bz.display === "11-11 13:00 ~ 12-02 08:00",
 			JSON.stringify([bz.raw, bz.display]));
 		check("蒂菲拉：首行是 `-活动内容：` 列表项 ⇒ 池名退帖子标题（不是列表项）/ 角色 蒂菲拉、蒂亚娜",
 			tf.title === "常驻主战员「蒂菲拉」& 辅战员「蒂亚娜」营救概率提升即将开始"
@@ -755,16 +755,19 @@ export default async function runBatch2() {
 		const e = engineAt(CZN_NOW, calls);
 		const gp = await e.__test.GACHA_FETCHERS["czn"](s.url, undefined, s.tz);
 		check("卡池抓取器返回对象（换源前 bwiki 停更 ⇒ 恒 null）", !!gp && typeof gp === "object");
-		check("当期池 = 蒂菲拉&蒂亚娜（11-04~11-25 覆盖 23:00；布蕾兹贝尔终点未知 ⇒ 不算在期）",
-			!!gp && gp.banner === "常驻主战员「蒂菲拉」& 辅战员「蒂亚娜」营救概率提升即将开始", JSON.stringify(gp && gp.banner));
+		check("当期池 = 布蕾兹贝尔&薇薇安（两口池都覆盖 23:00 ⇒ 取起点最晚的那口）",
+			!!gp && gp.banner === "全新主战员「布蕾兹贝尔」& 辅战员「薇薇安」营救概率提升即将开始", JSON.stringify(gp && gp.banner));
 		check("当期角色 / 档期 / 原文逐字",
-			!!gp && gp.roles === "蒂菲拉、蒂亚娜"
-			&& gp.bannerDates === "11-04 02:00 ~ 11-25 02:00"
-			&& gp.bannerDatesRaw === "2026/11/04 02:00~2026/11/25 02:00",
+			!!gp && gp.roles === "布蕾兹贝尔、薇薇安"
+			&& gp.bannerDates === "11-11 13:00 ~ 12-02 08:00"
+			&& gp.bannerDatesRaw === "2026/11/11 维护结束后 ~ 2026/12/02 维护开始前",
 			JSON.stringify([gp && gp.roles, gp && gp.bannerDates, gp && gp.bannerDatesRaw]));
-		check("`gacha[]` 1 条 / source=primary / 两端 ts 明确",
-			!!gp && gp.gacha.length === 1 && gp.gacha[0].source === "primary"
-			&& gp.gacha[0].startTs === Date.UTC(2026, 10, 3, 18, 0) && gp.gacha[0].endTs === Date.UTC(2026, 10, 24, 18, 0),
+		check("`gacha[]` 2 条（按结束时间升序：蒂菲拉 hover + 布蕾兹贝尔 primary）/ 两端 ts 都明确",
+			!!gp && gp.gacha.length === 2
+			&& gp.gacha[0].title === "常驻主战员「蒂菲拉」& 辅战员「蒂亚娜」营救概率提升即将开始" && gp.gacha[0].source === "hover"
+			&& gp.gacha[0].startTs === Date.UTC(2026, 10, 3, 18, 0) && gp.gacha[0].endTs === Date.UTC(2026, 10, 24, 18, 0)
+			&& gp.gacha[1].title === "全新主战员「布蕾兹贝尔」& 辅战员「薇薇安」营救概率提升即将开始" && gp.gacha[1].source === "primary"
+			&& gp.gacha[1].startTs === Date.UTC(2026, 10, 11, 5, 0) && gp.gacha[1].endTs === Date.UTC(2026, 11, 2, 0, 0),
 			JSON.stringify(gp && gp.gacha));
 		check("卡池侧请求 = 恰好 2 个（p1 + p2，顺序固定）；全程经代理、Referer `https://www.taptap.cn/`",
 			calls.length === 2 && proxyCallsOf(calls).length === 2
@@ -821,12 +824,12 @@ export default async function runBatch2() {
 			calls2.length === 2 && calls2[0].url === CZN && calls2[1].url === CZN_P2,
 			JSON.stringify(calls2.map((c) => c.url.slice(-20))));
 		check("整轮记录：banner / roles / bannerDates / event / events 逐字",
-			rec.banner === "常驻主战员「蒂菲拉」& 辅战员「蒂亚娜」营救概率提升"
-			&& rec.roles === "蒂菲拉、蒂亚娜"
-			&& rec.bannerDates === "11-04 02:00 ~ 11-25 02:00"
+			rec.banner === "全新主战员「布蕾兹贝尔」& 辅战员「薇薇安」营救概率提升"
+			&& rec.roles === "布蕾兹贝尔、薇薇安"
+			&& rec.bannerDates === "11-11 13:00 ~ 12-02 08:00"
 			&& rec.event === "卡厄思小课堂"
-			&& (rec.events || []).length === 1 && (rec.gacha || []).length === 1,
-			JSON.stringify([rec.banner, rec.roles, rec.bannerDates, rec.event, (rec.events || []).length]));
+			&& (rec.events || []).length === 1 && (rec.gacha || []).length === 2,
+			JSON.stringify([rec.banner, rec.roles, rec.bannerDates, rec.event, (rec.events || []).length, (rec.gacha || []).length]));
 	}
 
 	// ── ③-2 无共享缓存：每侧各 2 页；引擎同 URL 复用省掉活动侧那 2 个 ──
@@ -874,15 +877,15 @@ export default async function runBatch2() {
 			&& cA.length === 4 && cA.filter((c) => c.url === CZN).length === 2,
 			JSON.stringify([recA.eventFail, cA.length]));
 
-		// B：p2 500 ⇒ 卡池侧当期 null（布蕾兹贝尔终点未知）⇒ nomatch；活动侧小课堂在 p1 ⇒ 照常出
+		// B：p2 500 ⇒ 卡池侧只吃 p1（布蕾兹贝尔那帖就在 p1）⇒ 照常出；活动侧小课堂也在 p1 ⇒ 照常出
 		const cB = [];
 		const eB = engineAt(CZN_NOW, cB, only, { fail: (u) => u === CZN_P2 });
 		const recB = (await eB.refresh()).games["czn"] || {};
-		check("B p2 500 ⇒ 卡池侧 nomatch（无当期），不是 down",
-			!!recB.gachaFail && recB.gachaFail.kind === "nomatch" && !recB.banner,
+		check("B p2 500 ⇒ 卡池侧照常出布蕾兹贝尔（只吃 p1），不是 down",
+			recB.gachaFail == null && recB.banner === "全新主战员「布蕾兹贝尔」& 辅战员「薇薇安」营救概率提升",
 			JSON.stringify([recB.gachaFail, recB.banner]));
-		check("B p2 500 ⇒ 活动侧照常出「卡厄思小课堂」（p1 就够）/ 请求 4",
-			recB.eventFail == null && recB.event === "卡厄思小课堂" && cB.length === 4,
+		check("B p2 500 ⇒ 活动侧照常出「卡厄思小课堂」（p1 就够）/ 请求 2（活动侧复用卡池载荷）",
+			recB.eventFail == null && recB.event === "卡厄思小课堂" && cB.length === 2,
 			JSON.stringify([recB.event, cB.length]));
 
 		// C：两页都 500 ⇒ 两侧 down。HTTP 500 属**瞬时失败** ⇒ 调度层会退避后重试该条目
@@ -904,8 +907,8 @@ export default async function runBatch2() {
 		const cD = [];
 		const eD = engineAt(CZN_NOW, cD, only, { override: (u) => (u === CZN_P2 ? "<html><body>没有 payload</body></html>" : null) });
 		const recD = (await eD.refresh()).games["czn"] || {};
-		check("D p2 坏 HTML ⇒ 不重试（仍 2+2=4 个请求）；活动侧照常出小课堂",
-			cD.length === 4 && recD.event === "卡厄思小课堂", JSON.stringify([cD.length, recD.event]));
+		check("D p2 坏 HTML ⇒ 不重试（仍只 2 个请求：p1 一次 + 活动侧复用）；活动侧照常出小课堂",
+			cD.length === 2 && recD.event === "卡厄思小课堂", JSON.stringify([cD.length, recD.event]));
 		const cE = [];
 		const eE = engineAt(CZN_NOW, cE, only, { override: (u) => (u === CZN ? "<html></html>" : null) });
 		const recE = (await eE.refresh()).games["czn"] || {};
@@ -946,15 +949,21 @@ export default async function runBatch2() {
 		check("反证 C：删掉「概率提升时间：」行 ⇒ 0 条池（不硬凑）",
 			poolsOfDoc(noLabel).length === 0, JSON.stringify(poolsOfDoc(noLabel)));
 
-		// 反证 D：抹掉同页维护窗（docs 层清空 maint/ownMaint）⇒ 「维护结束后/前」两端都解不出；维护活动也消失
+		// 反证 D：抹掉同页维护窗（docs 层清空 maint/ownMaint）⇒ 「维护结束后」仍解不出（起点如实留空）；
+			// 「维护开始前」按实测维护开始钟点 08:00 推定（2026-12-26 拍板）⇒ 仍成池，但起点未知 ⇒ 不算在期；维护活动也消失
 		const docsNoMaint = docs.map((d) => Object.assign({}, d, { maint: [], ownMaint: [] }));
 		const poolsNoMaint = [];
 		for (const d of docsNoMaint) for (const p of poolsOfDoc(d)) poolsNoMaint.push(p);
 		const rowsNoMaint = [];
 		for (const d of docsNoMaint) for (const r of B.ns_batch2_cznEventRowsOf(d, "Asia/Shanghai", CZN_NOW)) rowsNoMaint.push(r);
-		check("反证 D：抹掉维护窗 ⇒ 布蕾兹贝尔两端都解不出 ⇒ 只剩蒂菲拉那条池（不猜锚点）",
-			poolsNoMaint.length === 1 && /蒂菲拉/.test(poolsNoMaint[0].title),
-			JSON.stringify(poolsNoMaint.map((x) => x.title)));
+		check("反证 D：抹掉维护窗 ⇒ 布蕾兹贝尔起点留空、终点按 08:00 推定 ⇒ 仍成池（起点未知）",
+			poolsNoMaint.length === 2
+			&& poolsNoMaint.find((x) => /布蕾兹贝尔/.test(x.title)).startTs === null
+			&& poolsNoMaint.find((x) => /布蕾兹贝尔/.test(x.title)).endTs === Date.UTC(2026, 11, 2, 0, 0),
+			JSON.stringify(poolsNoMaint.map((x) => [x.title, x.startTs, x.endTs])));
+			const payNoMaint = B.ns_batch2_cznGachaPayloadOf(poolsNoMaint, "Asia/Shanghai", CZN_NOW);
+			check("反证 D：起点未知不算在期 ⇒ 当期池退回蒂菲拉（不拿终点推定的池顶替）",
+			!!payNoMaint && /蒂菲拉/.test(payNoMaint.banner), JSON.stringify(payNoMaint));
 		check("反证 D：抹掉维护窗 ⇒ 维护活动消失，活动事实只剩「卡厄思小课堂」",
 			rowsNoMaint.length === 1 && rowsNoMaint[0].title === "卡厄思小课堂",
 			JSON.stringify(rowsNoMaint.map((x) => x.title)));
@@ -975,9 +984,35 @@ export default async function runBatch2() {
 		});
 		const bzRows = B.ns_batch2_cznEventRowsOf(bzNoKw, "Asia/Shanghai", CZN_NOW);
 		check("反证 F：池帖去掉「营救概率提升」⇒ `➤活动时间` 才变成活动（证明不是漏解析）",
-			bzRows.length === 1 && bzRows[0].startTs === Date.UTC(2026, 10, 11, 5, 0) && bzRows[0].endTs === null,
+			bzRows.length === 1 && bzRows[0].startTs === Date.UTC(2026, 10, 11, 5, 0) && bzRows[0].endTs === Date.UTC(2026, 11, 2, 0, 0),
 			JSON.stringify(bzRows));
 
+		// 反证 H（2026-12-26 新口径的边界）：「维护开始前」按 08:00 推定**只在**「端点写明年份 + 同帖没有那天维护窗」时生效
+			const cznEndOf = (text, maint) => {
+			const w = B.ns_batch2_cznPeriodWindowOf(text, maint, "Asia/Shanghai");
+			return w ? w.endTs : "no-window";
+			};
+			check("反证 H①：端点省年份（「12/02 维护开始前」）⇒ 不推定（连哪一年都推不出）",
+			cznEndOf("2026/11/11 维护结束后 ~ 12/02 维护开始前", []) === null,
+			JSON.stringify(cznEndOf("2026/11/11 维护结束后 ~ 12/02 维护开始前", [])));
+			check("反证 H②：「维护完成后 / 更新后 / 开服后」没有可推的钟点 ⇒ 仍如实留空",
+			cznEndOf("2026/11/11 维护结束后 ~ 2026/12/02 维护完成后", []) === null
+			&& cznEndOf("2026/11/11 维护结束后 ~ 2026/12/02 更新后", []) === null
+			&& cznEndOf("2026/11/11 维护结束后 ~ 2026/12/02 开服后", []) === null,
+			JSON.stringify([
+			cznEndOf("2026/11/11 维护结束后 ~ 2026/12/02 维护完成后", []),
+			cznEndOf("2026/11/11 维护结束后 ~ 2026/12/02 更新后", []),
+			cznEndOf("2026/11/11 维护结束后 ~ 2026/12/02 开服后", [])
+			]));
+			check("反证 H③：同帖有那天的维护窗 ⇒ 用真实窗口（不覆盖成 08:00）",
+			cznEndOf("2026/11/11 维护结束后 ~ 2026/12/02 维护开始前",
+			[{ startTs: Date.UTC(2026, 11, 2, 1, 0), endTs: Date.UTC(2026, 11, 2, 6, 0) }]) === Date.UTC(2026, 11, 2, 1, 0),
+			JSON.stringify(cznEndOf("2026/11/11 维护结束后 ~ 2026/12/02 维护开始前",
+			[{ startTs: Date.UTC(2026, 11, 2, 1, 0), endTs: Date.UTC(2026, 11, 2, 6, 0) }])));
+			check("反证 H④：写明年份 + 同帖没有维护窗 ⇒ 终点 = 该日 08:00 +08（UTC 00:00）",
+			cznEndOf("2026/11/11 维护结束后 ~ 2026/12/02 维护开始前", []) === Date.UTC(2026, 11, 2, 0, 0),
+			JSON.stringify(cznEndOf("2026/11/11 维护结束后 ~ 2026/12/02 维护开始前", [])));
+			
 		// 反证 G：换源不是删源 —— bwiki 备选抓取器仍登记
 		const e = engineAt(CZN_NOW, []);
 		check("反证 G：bwiki 备选抓取器 `czn-bwiki` 仍登记在 GACHA_FETCHERS（停更但未删）",

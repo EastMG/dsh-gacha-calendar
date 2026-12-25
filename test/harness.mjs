@@ -260,6 +260,80 @@ export function assertHoverConvention(label, text, { requireSet = false } = {}) 
 	return false;
 }
 
+// ── 悬停元信息：输出层守卫（2026-12-26）──────────────────────────────────────
+// 取代 `cases-rule-lint.mjs` 原先对 `30-game-*.js` 字符串字面量的静态扫词：
+// 词表一样，但判的是**实际产出的悬停文本**（夹具跑出的 `bannerHover` / `eventHover`）——
+// 不再猜"某个字面量会不会进悬停"（来源标签/错误文案等合法字符串不再误伤，也就不用
+// `stripEntries` 按缩进挖掉 `registerSource({…})` 整段）。
+//
+// 只查「名称/说明」段：悬停的档期段允许原样印源站原文（raw），源站本来就写着
+// 「9月29日维护后~11月9日23:59」「2026年12月17日 03:59（UTC+8）」——那是源站原文，
+// 不是我们塞的元信息，所以档期段不参与比对。档期外的一切（名称行 / 额外说明行）才查。
+const HOVER_OUTPUT_META_PATTERNS = [
+	[/end_date\s*=|start_date\s*=/, "源站字段名"],
+	[/\bclosedAt\s*=|\bpublishedAt\s*=/, "源站字段名"],
+	[/哨兵/, "实现细节（哨兵值）"],
+	[/未列出|未计入/, "抓取统计"],
+	[/非官方时刻表|按日服时差推算/, "来源/推算说明"],
+	[/源站为|源站只有|无卡池名/, "来源说明"],
+	[/^\s*——\s|\s——\s*$/, "分隔线装饰"],
+	[/（id[ 　]/, "内部 id"],
+	[/以及常驻活动\s*\$\{/, "未求值的常驻计数模板"],
+	[/社区页|非官方源|非官方|社区维护|社区推算|社区数据库/, "来源可信度说明"],
+	[/推测|推断|估算/, "时区/时刻推定说明"],
+	[/tz\s*=|UTC[+-]\d|时区/, "时区说明"],
+	[/自标|源站正文/, "源站字段/正文说明"],
+	[/来源|官方公告|api\.|bwiki|bilibili|biligames|game_base_id|gameExtensionId|typeId|post_id|结构化字段/, "来源/内部字段"],
+	[/▶/, "装饰符号"],
+	[/另有/, "抓取统计说明"]
+];
+
+// 严格格式化档期（`hoverWindowTextOf` 的 `fmtWindow` 产物）。
+const HOVER_FORMATTED_WINDOW_RE = /^(\d{4}-)?\d{2}-\d{2} \d{2}:\d{2} ~ (\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}$/;
+// 一段文本是不是「纯档期段」（该跳过元信息比对）：
+//   · 严格匹配生成器格式化出来的档期（对，若有人在后面接了说明就不再匹配 ⇒ 会被查出来）；
+//   · 或源站相对表述原文（`版本更新后` / `维护后` / `开服后` / `即日起`… —— 悬停按产品口径逐字印 raw，
+//     源站原文里的「维护后」「UTC+8」不是元信息；判据直接用产品唯一那份 `T.hoverRawIsRelative`，不另写词表）。
+function hoverWindowLikeOf(s) {
+	const t = String(s).trim();
+	if (HOVER_FORMATTED_WINDOW_RE.test(t)) return true;
+	return T.hoverRawIsRelative(t) && /[~～]|\s-\s|至/.test(t);
+}
+
+// 把悬停文本拆成要查的「名称/说明」段：
+//   · 活动单行式「名称 + 3 空格 + 档期」→ 只查 3 空格左侧的名称（右侧不像档期才一并查）
+//   · 卡池两行式：名称行查；纯档期行（日期区间）跳过
+function hoverOutputSegmentsOf(text) {
+	const out = [];
+	for (const line of String(text == null ? "" : text).split("\n")) {
+		if (line.trim() === "") continue;
+		const idx = line.indexOf("   ");
+		if (idx > 0) {
+			out.push(line.slice(0, idx));
+			const right = line.slice(idx + 3);
+			if (!hoverWindowLikeOf(right)) out.push(right);
+			continue;
+		}
+		if (hoverWindowLikeOf(line)) continue;
+		out.push(line);
+	}
+	return out;
+}
+
+/** 输出层悬停元信息判定：返回命中的元信息说明（空数组 = 合规）。 */
+export function hoverOutputMetaHits(text) {
+	const hits = [];
+	for (const seg of hoverOutputSegmentsOf(text)) {
+		for (const [re, why] of HOVER_OUTPUT_META_PATTERNS) {
+			const m = seg.match(re);
+			if (!m) continue;
+			hits.push(`${why}「${m[0]}」`);
+			break;
+		}
+	}
+	return hits;
+}
+
 export function summary() {
 	console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
 	if (failures.length) console.log("失败项：" + failures.join(" | "));

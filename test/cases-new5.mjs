@@ -348,6 +348,11 @@ export default async function run() {
 		// ① 10-27 那批：维护公告 `维护时间：10月27日10:00-14:00` ⇒ 开服 = 窗口结束（14:00）；
 		// ② 11-11 那批：公告里**没有** 11-11 的维护公告 ⇒ 退常量 14:00（同一个值，来源不同）。
 		const PA = T.parsers.wqmt;
+		// ⚠️ 2026-12-26 修：直调 `T.parsers` 走的是 `T.setCoreEnv` 那份 env（本文件第一次注入在下面 ⑥ 段），
+		//    在那之前默认是 `92-dsh-env.js` 注入的**真实** transport ⇒ 这条断言一直在打现网 `/api/news`，
+		//    现网最新维护公告一换（2026-12-23 那期）就红。断言写的是「从真夹具解出」，这里补上夹具 transport，
+		//    让它只读 `wqmt-news-list` + `wqmt-news-2099`（下面 ③/⑥ 段各自另注入，互不影响）。
+		T.setCoreEnv({ transport: makeTransport(), timer: { setTimeout, clearTimeout } });
 		const anchors = await PA.wqmtGachaAnchorsOf(undefined, TZ_CN);
 		check("wqmt 卡池锚点：从真夹具的维护公告解出 10-27 14:00（窗口结束）",
 			anchors["10-27"] === Date.UTC(2026, 9, 27, 6, 0), JSON.stringify(anchors));
@@ -1262,17 +1267,29 @@ export default async function run() {
 	//   · `hl-cn-list`（20 条裁到 5 条：置顶的概率公示 + 最近 4 篇维护公告）
 	//   · `hl-cn-detail-18574`（11-12 维护公告原样 49 KB；正文是 Word 富文本，每个 run 一个 `<span>`）
 	//   · `hl-jp-list`（`/api/news/list?index=1&size=10` 裁到 5 行：2 条 offset 回绕的老行 + 771/770/769）
-	section("2026-11-15 碧蓝航线（hl 国服只接活动 / hl-jp 日服卡池 + 活动）：真夹具逐字 + 反证");
+	//   · `hl-bwiki-archive`（2026-12-26 抓的 bwiki「建造模拟器/限时建造/存档区」整页 wikitext；2026-12-26 起降为
+	//     `altSources` 手动备选 —— 卡池侧新默认源（官方维护公告）的逐字断言与反证在 `test/cases-hl-gacha.mjs`，
+	//     这里只钉注册项、备选源登记与请求预算）
+	section("2026-11-15 碧蓝航线（hl 国服：卡池 + 活动 = B 站维护公告（2026-12-26 起）/ 备选 bwiki 存档区；hl-jp 日服卡池 + 活动）：真夹具逐字 + 反证");
 	{
 		const HL = T.parsers.hl;
 		const TZ_JP = "Asia/Tokyo";
 		const LIST_CN = HL.HL_CN_LIST_URL;
+		const ARCHIVE = HL.HL_BWIKI_ARCHIVE_URL;
 		const DETAIL_CN = HL.HL_CN_DETAIL_BASE + "18574";
 		const LIST_JP = HL.HL_JP_LIST_URL;
 		const ALL_IDS = T.SOURCES.map((x) => x.id);
+		// 旧列表夹具里还有 3 篇 11 月的维护公告（18549 / 18495 / 18457）：卡池侧要顺序扫最新 4 篇，
+		// 这里给它们各放一份「没有限时建造段」的最小详情，好让请求预算可断言（真夹具只抓了 18574）。
+		const stubDetail = (id, title) => JSON.stringify({ data: { id, title, displayTime: "", content: "<p>占位：旧公告没有限时建造段</p>" } });
+		const STUBS = {
+			[HL.hlCnDetailUrlOf("18549")]: stubDetail("18549", "2026维护公告（2026年11月5日10:00）"),
+			[HL.hlCnDetailUrlOf("18495")]: stubDetail("18495", "2026维护公告（2026年10月29日10:00）"),
+			[HL.hlCnDetailUrlOf("18457")]: stubDetail("18457", "2026维护公告（2026年10月22日10:00）")
+		};
 		// 真夹具（`origin=*` 是 bwiki/biligame 出口自动补的，比对前先剥掉）
 		const norm = (u) => String(u).replace(/[?&]origin=\*/, "");
-		const BODY = { [LIST_CN]: FIX("hl-cn-list"), [DETAIL_CN]: FIX("hl-cn-detail-18574"), [LIST_JP]: FIX("hl-jp-list") };
+		const BODY = { [LIST_CN]: FIX("hl-cn-list"), [DETAIL_CN]: FIX("hl-cn-detail-18574"), [LIST_JP]: FIX("hl-jp-list"), [ARCHIVE]: FIX("hl-bwiki-archive"), ...STUBS };
 		const transportOf = (sink, overrides) => ({
 			async fetchRaw(u) { throw new Error("hl 两侧都走宿主代理（mode=proxy）：" + u); },
 			async fetchViaProxy(u) {
@@ -1296,11 +1313,17 @@ export default async function run() {
 		// ── ① 注册 ──
 		const srcHl = srcOf("hl");
 		const srcJp = srcOf("hl-jp");
-		check("hl 注册：卡池侧 `url: \"\"` 且**不写 source**（= 未配置，面板显示「未配置」而不是失败）",
-			!!srcHl && srcHl.url === "" && srcHl.source === void 0 && srcHl.eventUrl === LIST_CN,
-			srcHl ? JSON.stringify([srcHl.url, srcHl.source, srcHl.eventUrl]) : "缺失");
-		check("hl 活动侧标签逐字 = 「官网公告」；tz = Asia/Shanghai；出厂不展示（缺卡池侧，2026-11-19 口径）",
-			!!srcHl && srcHl.eventSource === "官网公告" && srcHl.tz === "Asia/Shanghai" && srcHl.defaultHidden === true,
+		check("hl 注册：卡池侧与活动侧**同一条**官方维护公告列表、两侧标签逐字「官网公告」（2026-12-26 改默认卡池源）",
+			!!srcHl && srcHl.url === LIST_CN && srcHl.source === "官网公告" && srcHl.eventUrl === LIST_CN && srcHl.eventSource === "官网公告",
+			srcHl ? JSON.stringify([srcHl.url, srcHl.source, srcHl.eventUrl, srcHl.eventSource]) : "缺失");
+		check("hl 的 altSources 1 条：label 逐字「Bwiki（不可靠）」+ url = 存档区 + fetcher hl-bwiki-archive（手动备选、无自动回退）",
+			!!srcHl && Array.isArray(srcHl.altSources) && srcHl.altSources.length === 1
+			&& srcHl.altSources[0].label === HL.HL_CN_ALT_BWIKI_LABEL && srcHl.altSources[0].url === ARCHIVE
+			&& srcHl.altSources[0].fetcher === "hl-bwiki-archive" && typeof T.GACHA_FETCHERS["hl-bwiki-archive"] === "function"
+			&& !srcHl.eventAltSources,
+			srcHl ? JSON.stringify([srcHl.altSources, srcHl.eventAltSources]) : "缺失");
+		check("hl 活动侧标签逐字 = 「官网公告」；tz = Asia/Shanghai；出厂展示（两侧都有来源）",
+			!!srcHl && srcHl.eventSource === "官网公告" && srcHl.tz === "Asia/Shanghai" && srcHl.defaultHidden === false,
 			srcHl ? JSON.stringify([srcHl.eventSource, srcHl.tz, srcHl.defaultHidden]) : "缺失");
 		check("hl-jp 注册：卡池与活动**同一条**新闻列表；标签「官网公告」（2026-12-03 去后缀）；tz = Asia/Tokyo；默认展示",
 			!!srcJp && srcJp.url === LIST_JP && srcJp.eventUrl === LIST_JP
@@ -1346,14 +1369,18 @@ export default async function run() {
 		const r1 = await e1.refresh();
 		const recHl = r1.games.hl || {};
 		const recJp = r1.games["hl-jp"] || {};
-		check("首轮请求 = 3 次（国服列表 + 国服当期详情 + 日服列表；日服两轮内共享同一次列表）",
-			calls1.length === 3
+		check("首轮请求 = 6 次（国服列表 1 + 详情 4 篇（18574/18549/18495/18457：卡池侧扫最新 4 篇维护公告）+ 日服列表 1；国服列表两侧轮内共享 1 次）",
+			calls1.length === 6
 			&& calls1.filter((u) => u === LIST_CN).length === 1
 			&& calls1.filter((u) => u === DETAIL_CN).length === 1
-			&& calls1.filter((u) => u === LIST_JP).length === 1,
+			&& Object.keys(STUBS).every((u) => calls1.filter((x) => x === u).length === 1)
+			&& calls1.filter((u) => u === LIST_JP).length === 1
+			&& calls1.filter((u) => u === ARCHIVE).length === 0,
 			"requests=" + calls1.length + " " + JSON.stringify(calls1));
-		check("国服卡池侧一个请求都不发、也不记失败（未配置 ≠ 抓取失败）",
-			recHl.banner === "" && recHl.gachaFail === null, JSON.stringify([recHl.banner, recHl.gachaFail]));
+		check("国服卡池侧 at 2026-11-15（旧夹具那 4 篇都没有限时建造段）⇒ 如实 nomatch（未公布 ≠ 抓取失败）；默认源一次 archive 都不碰",
+			recHl.banner === "" && String((recHl.gachaFail || {}).kind) === "nomatch"
+			&& calls1.filter((u) => u === ARCHIVE).length === 0,
+			JSON.stringify([recHl.banner, recHl.gachaFail, calls1.filter((u) => u === ARCHIVE).length]));
 		check("国服活动外显 = 开幕！天使们的碧蓝舞台 / 11-12 15:00 ~ 11-26 23:59（原文 `维护后` 保留在 *Raw）",
 			recHl.event === "开幕！天使们的碧蓝舞台" && recHl.eventDates === "11-12 15:00 ~ 11-26 23:59"
 			&& recHl.eventDatesRaw === "11月12日维护后 ~ 11月26日23:59" && recHl.eventFail === null,
@@ -1373,8 +1400,9 @@ export default async function run() {
 		// 稳态：详情进 24h 缓存 ⇒ 只发列表（国服 1 / 日服 1）
 		calls1.length = 0;
 		const r1b = await e1.refresh();
-		check("稳态第 2 轮 = 2 次（国服只列表 + 日服只列表；国服详情 / 日服行解析都在 24h 缓存里）",
+		check("稳态第 2 轮 = 2 次（国服只列表 + 日服只列表；国服 4 篇详情 / 日服行解析都在 24h 缓存里）",
 			calls1.length === 2 && calls1.filter((u) => u === DETAIL_CN).length === 0
+			&& Object.keys(STUBS).every((u) => calls1.filter((x) => x === u).length === 0)
 			&& (r1b.games.hl || {}).event === recHl.event && (r1b.games["hl-jp"] || {}).event === recJp.event,
 			"requests=" + calls1.length + " " + JSON.stringify(calls1));
 
@@ -1506,11 +1534,11 @@ export default async function run() {
 		const rEmpty = await eEmpty.refresh();
 		const hlEmpty = rEmpty.games.hl || {};
 		const jpEmpty = rEmpty.games["hl-jp"] || {};
-		check("反证（端到端）：源站回 `{}` / meta.ok=false ⇒ 两侧都记 **down**（抓取失败 ≠ 未公布）",
-			String((hlEmpty.eventFail || {}).kind) === "down"
+		check("反证（端到端）：源站回 `{}` / meta.ok=false ⇒ hl 两侧 + 日服两侧都记 **down**（抓取失败 ≠ 未公布）",
+			String((hlEmpty.gachaFail || {}).kind) === "down" && String((hlEmpty.eventFail || {}).kind) === "down"
 			&& String((jpEmpty.gachaFail || {}).kind) === "down"
 			&& String((jpEmpty.eventFail || {}).kind) === "down",
-			JSON.stringify([hlEmpty.eventFail, jpEmpty.gachaFail, jpEmpty.eventFail]));
+			JSON.stringify([hlEmpty.gachaFail, hlEmpty.eventFail, jpEmpty.gachaFail, jpEmpty.eventFail]));
 	}
 
 	// ───────── ⑨ 2026-11-15：公主连结·繁中服（pcr-tw）/ 雷索纳斯（reso）─────────
@@ -2342,27 +2370,39 @@ export default async function run() {
 		PCR.pcrTwResetCache();
 	}
 
-	// ───────── ⑩ 2026-11-15：幻塔（tof，国服官网 gamenews，**只有卡池侧**）─────────
-	// 落点：`src/client/30-game-tof.js`（厂商级，一条来源）。
-	// 夹具全部真抓（2026-11-15）：
-	//   · `tof-list`（第 1 页 6 条版本公告裁到前 3 条：6.5 / 6.4 / 6.3；页脚页码表逐字未改）
-	//   · `tof-detail-264766`（6.5「时间背面的谜底」：黑利·佩茵特 / 圣谕权杖 / 10-28 12:00 ~ 12-16 04:59）
-	//   · `tof-detail-264156`（6.4「命运交叉的时空」：芮娜 / 破空 / 09-16 12:00 ~ 10-28 04:59）——
-	//     刻意留两版：证明正则不是只对"当前那一篇"成立（6.4 的月/日是**不补零**写法 `9月16日`）。
-	section("2026-11-15 幻塔（tof）：列表 + 6.5/6.4 两版逐字 + 请求 2→1 + 反证");
+	// ───────── ⑩ 2026-12-26：幻塔（tof，国服）—— 两侧都接官网 gamebroad，旧 gamenews 降为手动备选 ─────────
+	// 落点：`src/client/30-game-perfectworld.js` 的 `#region ⑤ gamebroad 新源` / `⑥ 抓取器` / `⑦ 条目登记`。
+	// 夹具全部真抓（2026-12-26）：
+	//   · `tof-gamebroad-list`（根页 6 条：6.6 跃迁服 / 6.6 正式服 / 两条先遣测试 / 6.4 正式服 / 6.4 跃迁服）
+	//   · `tof-gamebroad-index1`（第 2 页 6 条：先遣测试 / 6.3 跃迁 / 6.3 正式 / 先遣测试 / 6.2 跃迁 / 6.2 正式）
+	//   · `tof-gamebroad-265575`（6.6 正式服：3 池 + 10 活动 = 13 条；页头维护窗 12-16 03:00-06:00）
+	//   · `tof-gamebroad-265577`（6.6 跃迁服：0 池 + 10 活动）
+	//   · `tof-gamebroad-264154`（6.4 正式服：3 池 + 7 活动 —— 证明不是只对当前版本成立）
+	//   · 旧源仍保留：`tof-list` / `tof-detail-264766`（6.5）/ `tof-detail-264156`（6.4）
+	// ⚠️ 悬停不做 `assertHoverConvention`：含相对表述的行按**原文**印（`2026年12月16日更新后-2026年12月31日23:59`，
+	//    分隔符是 `-`），而 harness 的「原文档期行」只认 ` ~ `，两者不匹配 —— 这里逐字钉文本本身。
+	section("2026-12-26 幻塔（tof）：gamebroad 两侧 + 选篇翻页 + 分流 + 旧 gamenews 手动备选");
 	{
 		const TOF = T.parsers.tof;
 		const TZ_CN3 = "Asia/Shanghai";
-		const TOF_LIST = TOF.TOF_LIST_URL;
-		const TOF_D_264766 = "https://ht.wanmei.com/news/gamenews/20261027/264766.html";
-		const TOF_D_264156 = "https://ht.wanmei.com/news/gamenews/20260915/264156.html";
+		const HOME3 = "https://ht.wanmei.com";
+		const L0 = HOME3 + "/news/gamebroad/";
+		const L1 = HOME3 + "/news/gamebroad/index1.html";
+		const D3 = (d, id) => HOME3 + "/news/gamebroad/" + d + "/" + id + ".html";
+		const D_66 = D3("20261215", "265575");
+		const D_66J = D3("20261215", "265577");
+		const D_64 = D3("20260915", "264154");
+		const D_63 = D3("20260811", "263511");
 		const ALL_IDS3 = T.SOURCES.map((x) => x.id);
 		const BODY3 = {
-			[TOF_LIST]: FIX("tof-list"),
-			[TOF_D_264766]: FIX("tof-detail-264766"),
-			[TOF_D_264156]: FIX("tof-detail-264156")
+			[L0]: FIX("tof-gamebroad-list"),
+			[L1]: FIX("tof-gamebroad-index1"),
+			[D_66]: FIX("tof-gamebroad-265575"),
+			[D_66J]: FIX("tof-gamebroad-265577"),
+			[D_64]: FIX("tof-gamebroad-264154")
 		};
-		// 记账 transport：`sink` = 实际发出去的地址；`refs` = 每条代理请求带的 Referer
+		// 记账 transport：`sink` = 实际发出去的地址；`refs` = 每条代理请求带的 Referer；
+		// 没登记的地址落回 map.json（旧源 gamenews 的夹具就是这么读的），仍找不到就抛（不静默）。
 		const transport3 = (sink, refs, overrides) => ({
 			async fetchRaw(u) { throw new Error("幻塔走宿主代理（mode=proxy）：" + u); },
 			async fetchViaProxy(u, opts) {
@@ -2371,7 +2411,7 @@ export default async function run() {
 				if (refs) refs.push({ url, referer: String((opts && opts.referer) || "") });
 				if (overrides && overrides[url] != null) return overrides[url];
 				if (BODY3[url] != null) return BODY3[url];
-				throw new Error("tof 用例没有这个 URL 的夹具：" + url);
+				return fixtureBody(url);
 			}
 		});
 		const engine3 = (now, sink, refs, overrides) => createEngine({
@@ -2380,158 +2420,331 @@ export default async function run() {
 			now: () => now,
 			timer: { setTimeout, clearTimeout }
 		});
-		// 夹具抓取那天上午（6.5 的池 10-28 12:00 已开，12-16 04:59 才收）
-		const NOW3 = Date.parse("2026-11-15T07:20:00+08:00");
+		const NOW3 = Date.parse("2026-12-26T12:00:00+08:00");
+		const errOf3 = (fn) => { try { fn(); return ""; } catch (e) { return String((e && e.message) || e); } };
+		const throws3 = (fn) => { try { fn(); return false; } catch { return true; } };
 
-		// ── ① 注册（只有卡池侧；活动 = 未配置，不是失败）──
+		// ── ① 注册（两侧 gamebroad；旧 gamenews 只作手动备选，不做任何自动回退）──
 		const srcTof = srcOf("tof");
-		check("tof 注册：卡池 = gamenews 列表；标签逐字「官网公告」；tz = Asia/Shanghai；出厂不展示（缺活动侧，2026-11-19 口径）；活动侧 url 为空（未配置）",
-			!!srcTof && srcTof.url === TOF_LIST && srcTof.eventUrl === ""
-			&& srcTof.source === "官网公告" && srcTof.eventSource === void 0
-			&& srcTof.tz === TZ_CN3 && srcTof.defaultHidden === true && srcTof.name === "幻塔",
-			srcTof ? JSON.stringify([srcTof.url, srcTof.eventUrl, srcTof.source, srcTof.tz]) : "缺失");
-		check("tof 只登记卡池抓取器（`GACHA_FETCHERS.tof` 是函数、`EVENT_FETCHERS.tof` 不存在）",
-			typeof T.GACHA_FETCHERS.tof === "function" && !T.EVENT_FETCHERS.tof,
-			JSON.stringify([typeof T.GACHA_FETCHERS.tof, typeof T.EVENT_FETCHERS.tof]));
+		check("tof 注册：两侧都接 gamebroad（url / eventUrl 逐字）；标签「官网公告」；tz = Asia/Shanghai；两侧齐全 ⇒ 不再出厂隐藏",
+			!!srcTof && srcTof.url === L0 && srcTof.eventUrl === L0
+			&& srcTof.source === "官网公告" && srcTof.eventSource === "官网公告"
+			&& srcTof.tz === TZ_CN3 && srcTof.defaultHidden === false && srcTof.name === "幻塔",
+			srcTof ? JSON.stringify([srcTof.url, srcTof.eventUrl, srcTof.source, srcTof.eventSource, srcTof.defaultHidden]) : "缺失");
+		check("tof 常量：TOFG_LIST_URL 逐字 = gamebroad 根路径（旧 TOF_LIST_URL 仍是 gamenews）",
+			TOF.TOFG_LIST_URL === L0 && TOF.TOF_LIST_URL === "https://ht.wanmei.com/news/gamenews/index.html",
+			JSON.stringify([TOF.TOFG_LIST_URL, TOF.TOF_LIST_URL]));
+		check("tof 抓取器：默认两侧都走新源；旧 gamenews 只挂在手动备选键 `tof-gamenews`（活动侧没有旧源）",
+			(() => {
+				const t = engine3(NOW3, [], []).__test;
+				return typeof t.GACHA_FETCHERS.tof === "function"
+					&& typeof t.GACHA_FETCHERS["tof-gamenews"] === "function"
+					&& !!t.EVENT_FETCHERS.tof && typeof t.EVENT_FETCHERS.tof.default === "function"
+					&& Object.keys(t.EVENT_FETCHERS.tof).length === 1;
+			})(), "fetcher keys");
+		check("tof 备选源 = 官网新闻（gamenews）：标签 / 地址 / 抓取器键逐字",
+			!!srcTof && (srcTof.altSources || []).length === 1
+			&& srcTof.altSources[0].label === "官网新闻（gamenews）"
+			&& srcTof.altSources[0].url === TOF.TOF_LIST_URL
+			&& srcTof.altSources[0].fetcher === "tof-gamenews",
+			JSON.stringify((srcTof && srcTof.altSources) || null));
 		check("tof 有配色（面板「颜色 = 游戏」）、id 全局唯一",
 			!!srcTof && /^#[0-9A-F]{6}$/i.test(String(srcTof.color))
 			&& new Set(ALL_IDS3).size === ALL_IDS3.length,
 			JSON.stringify([srcTof && srcTof.color]));
 
-		// ── ② 列表（3 条版本公告，按日期倒序）──
-		const tofRows = TOF.tofListOf(BODY3[TOF_LIST]);
-		check("tof 列表：3 条，按日期倒序 264766 / 264156 / 263524，版本号 6.5 / 6.4 / 6.3",
-			tofRows.length === 3 && tofRows.map((x) => x.id).join(",") === "264766,264156,263524"
-			&& tofRows.map((x) => x.version).join(",") === "6.5,6.4,6.3",
-			JSON.stringify(tofRows.map((x) => [x.id, x.version])));
-		check("tof 列表：栏目逐字「[新闻]」，详情 URL 补成绝对地址（源站写的是 `/news/gamenews/…`）",
-			tofRows.every((x) => x.label === "[新闻]") && tofRows[0].url === TOF_D_264766
-			&& tofRows[1].url === TOF_D_264156,
-			JSON.stringify(tofRows.map((x) => [x.label, x.url])));
-		check("tof 列表日期 `2026-10-28` → Asia/Shanghai 当日 00:00（= UTC 前一天 16:00）",
-			tofRows[0].dateTs === Date.UTC(2026, 9, 27, 16, 0), String(tofRows[0].dateTs));
-		check("tof 最新版本那一行 = 6.5（264766）；把版本号抹掉（改成普通公告）⇒ 选不出行（null，不是抛）",
-			TOF.tofVersionRowOf(tofRows).id === "264766"
-			&& TOF.tofVersionRowOf(tofRows.map((r) => ({ ...r, version: "" }))) === null,
-			JSON.stringify(TOF.tofVersionRowOf(tofRows) && TOF.tofVersionRowOf(tofRows).id));
+		// ── ② 列表与选篇 ──
+		const rows0 = TOF.tofBroadListOf(BODY3[L0]);
+		const rows1 = TOF.tofBroadListOf(BODY3[L1]);
+		check("gamebroad 根页 6 条，按日期倒序：265577 / 265575 / 265386 / 264660 / 264154 / 264152",
+			rows0.length === 6 && rows0.map((x) => x.id).join(",") === "265577,265575,265386,264660,264154,264152",
+			JSON.stringify(rows0.map((x) => [x.id, x.date])));
+		check("gamebroad 列表：栏目逐字「[公告]」；版本号只从「6.6「…」」这类标题取（先遣测试通知为空）；详情 URL 补成绝对地址",
+			rows0.every((x) => x.label === "[公告]") && rows0[0].url === D_66J && rows0[1].url === D_66
+			&& rows0[0].version === "6.6" && rows0[2].version === "" && rows0[4].version === "6.4",
+			JSON.stringify(rows0.map((x) => [x.label, x.version])));
+		check("gamebroad 列表日期 `2026-12-15` / `2026-09-15` → Asia/Shanghai 当日 00:00（= UTC 前一天 16:00）",
+			rows0[0].dateTs === Date.UTC(2026, 11, 14, 16, 0) && rows0[4].dateTs === Date.UTC(2026, 8, 14, 16, 0),
+			JSON.stringify([rows0[0].dateTs, rows0[4].dateTs]));
+		check("选篇：根页第一篇是**跃迁服** ⇒ 按标题取「版本更新公告 + 正式服」= 265575（跃迁服 / 先遣测试都排除）",
+			!!TOF.tofBroadVersionRowOf(rows0) && TOF.tofBroadVersionRowOf(rows0).id === "265575"
+			&& TOF.tofBroadVersionRowOf(rows0).title === "6.6「迎接永夜的黎明」版本更新公告-正式服",
+			JSON.stringify(TOF.tofBroadVersionRowOf(rows0)));
+		check("选篇反证：正式服标题全改成跃迁服 / 只剩先遣测试 / 普通公告 ⇒ 选不出行（null = 当期没有，不是抛）",
+			TOF.tofBroadVersionRowOf(TOF.tofBroadListOf(BODY3[L0].replace(/版本更新公告-正式服/g, "版本更新公告-跃迁服"))) === null
+			&& TOF.tofBroadVersionRowOf([{ title: "《幻塔》先遣测试招募通知" }]) === null
+			&& TOF.tofBroadVersionRowOf([{ title: "普通公告" }]) === null,
+			"null rows");
+		check("第 2 页（index1）6 条：6.3 / 6.2 成对 + 两条先遣测试；选篇 = 6.3 正式服 263511",
+			rows1.length === 6 && rows1.map((x) => x.id).join(",") === "263927,263513,263511,263402,262933,262931"
+			&& TOF.tofBroadVersionRowOf(rows1).id === "263511",
+			JSON.stringify(rows1.map((x) => [x.id, x.version])));
+		check("列表反证：`{}` / 空串 / 改版页 ⇒ `tof-broad-list-changed:no-list`；容器里一条都没有 ⇒ `:no-item`",
+			errOf3(() => TOF.tofBroadListOf({})) === "tof-broad-list-changed:no-list"
+			&& errOf3(() => TOF.tofBroadListOf("")) === "tof-broad-list-changed:no-list"
+			&& errOf3(() => TOF.tofBroadListOf("<html><body>改版页</body></html>")) === "tof-broad-list-changed:no-list"
+			&& errOf3(() => TOF.tofBroadListOf('<div class="list"><div class="page"></div></div>')) === "tof-broad-list-changed:no-item",
+			JSON.stringify([errOf3(() => TOF.tofBroadListOf({})), errOf3(() => TOF.tofBroadListOf('<div class="list"><div class="page"></div></div>'))]));
 
-		// ── ③ 6.5 正文逐字（池名 + 角色 + 武器 + 起止到分）──
-		const d65 = TOF.tofDetailOf(BODY3[TOF_D_264766], TZ_CN3);
-		check("tof 详情 6.5：标题 / 页头日期逐字",
-			d65.title === "时间背面的谜底 《幻塔》6.5全新版本今日上线" && d65.date === "2026-10-28",
-			JSON.stringify([d65.title, d65.date]));
-		check("tof 详情 6.5：1 口池 —— 池名「黑利·佩茵特订购活动」/ 角色「黑利·佩茵特」/ 武器「圣谕权杖」",
-			d65.pools.length === 1 && d65.pools[0].banner === "黑利·佩茵特订购活动"
-			&& d65.pools[0].role === "黑利·佩茵特" && d65.pools[0].weapon === "圣谕权杖",
-			JSON.stringify(d65.pools.map((x) => [x.banner, x.role, x.weapon])));
-		check("tof 详情 6.5：起止 = 2026-10-28 12:00 ~ 12-16 04:59 +08（UTC 手算 04:00 / 20:59）",
-			d65.pools[0].startTs === Date.UTC(2026, 9, 28, 4, 0)
-			&& d65.pools[0].endTs === Date.UTC(2026, 11, 15, 20, 59),
-			JSON.stringify([d65.pools[0].startTs, d65.pools[0].endTs]));
-		check("tof 详情 6.5：raw 保留源站原文、display 是补全后的可读文本（两份文本不混）",
-			d65.pools[0].raw === "2026年10月28日12:00-2026年12月16日04:59"
-			&& d65.pools[0].display === "10-28 12:00 ~ 12-16 04:59",
-			JSON.stringify([d65.pools[0].raw, d65.pools[0].display]));
+		// ── ③ 6.6 正式服正文（3 池 + 10 活动）──
+		const d66 = TOF.tofBroadDetailOf(BODY3[D_66], TZ_CN3);
+		const pools66 = d66.items.filter((x) => x.kind === "pool");
+		const events66 = d66.items.filter((x) => x.kind === "event");
+		check("6.6 正式服详情：标题 / 页头日期逐字；13 条 = 3 池 + 10 活动",
+			d66.title === "6.6「迎接永夜的黎明」版本更新公告-正式服" && d66.date === "2026-12-15"
+			&& d66.items.length === 13 && pools66.length === 3 && events66.length === 10,
+			JSON.stringify([d66.title, d66.date, d66.items.length]));
+		const p1 = pools66[0], p2 = pools66[1], p3 = pools66[2];
+		check("6.6 池①限定订购：池名 / 角色 / 起止（2026-12-16 12:00 ~ 2027-01-20 04:59 +08）逐字",
+			p1.name === "奈美西斯·曜影 限定订购" && p1.roles === "奈美西斯·曜影"
+			&& p1.startTs === Date.UTC(2026, 11, 16, 4, 0) && p1.endTs === Date.UTC(2027, 0, 19, 20, 59)
+			&& p1.raw === "2026年12月16日12:00-2027年1月20日04:59" && p1.display === "2026-12-16 12:00 ~ 2027-01-20 04:59",
+			JSON.stringify(p1));
+		check("6.6 池②自选UP：角色取正文「以下是活动期间开放的 N 个自选UP：…」（12 个）；起点 = 页头维护窗结束 12-16 06:00",
+			p2.name === "迎接永夜的黎明·自选UP"
+			&& p2.roles === "碎骨、莎乐迪、莱可西丝、佐伊、莓、南斗、芮娜、赫莫菲斯、薇洛妮卡、格尔菲茵、阿格蕾娅、海伦"
+			&& p2.startTs === Date.UTC(2026, 11, 15, 22, 0) && p2.endTs === Date.UTC(2026, 11, 31, 15, 59)
+			&& p2.raw === "2026年12月16日更新后-2026年12月31日23:59" && p2.display === "12-16 06:00 ~ 12-31 23:59",
+			JSON.stringify(p2));
+		check("6.6 池③自选复刻：标题里 `&` 拆成角色名单；起点同样是维护窗结束",
+			p3.name === "拉娜&奈美西斯·裂空&诺菈&南音&菲欧娜&凛夜 自选复刻"
+			&& p3.roles === "拉娜、奈美西斯·裂空、诺菈、南音、菲欧娜、凛夜"
+			&& p3.startTs === Date.UTC(2026, 11, 15, 22, 0) && p3.endTs === Date.UTC(2027, 0, 19, 20, 59),
+			JSON.stringify(p3));
+		check("6.6 活动 10 条名称逐字（登录 / 福利 / 罗盘 / 主题活动都在）",
+			events66.map((x) => x.name).join("|") === [
+				"榴实华礼罗盘·限时开启", "绵绵颂歌·限时复刻", "庆生赠礼·登录即送", "元旦赠礼·登录即送",
+				"五周年登录福利", "迎接永夜的黎明·执行供给", "捧起初冬暖阳", "幸运翻翻乐", "狂舞热潮", "推车大冒险"
+			].join("|"),
+			events66.map((x) => x.name).join("|"));
+		check("6.6 纯商业化被剔除：暖冬奇妙夜 / 圣雪王爵（正文写「售价：」）两侧都不进",
+			!d66.items.some((x) => /暖冬奇妙夜|圣雪王爵/.test(x.name))
+			&& /暖冬奇妙夜礼包（售价：2980钛晶/.test(BODY3[D_66]) && /时装-圣雪王爵\*1（售价：68元）/.test(BODY3[D_66]),
+			JSON.stringify(d66.items.map((x) => x.name).filter((n) => /暖冬|圣雪/.test(n))));
 
-		// ── ④ 6.4 正文（证明正则不是只对当前那一版成立：月/日不补零）──
-		const d64 = TOF.tofDetailOf(BODY3[TOF_D_264156], TZ_CN3);
-		check("tof 详情 6.4：芮娜 / 破空 /「芮娜订购活动」；`2026年9月16日12:00-2026年10月28日04:59` 解成 09-16 12:00 ~ 10-28 04:59",
-			d64.pools.length === 1 && d64.pools[0].banner === "芮娜订购活动"
-			&& d64.pools[0].role === "芮娜" && d64.pools[0].weapon === "破空"
-			&& d64.pools[0].raw === "2026年9月16日12:00-2026年10月28日04:59"
-			&& d64.pools[0].startTs === Date.UTC(2026, 8, 16, 4, 0)
-			&& d64.pools[0].endTs === Date.UTC(2026, 9, 27, 20, 59)
-			&& d64.pools[0].display === "09-16 12:00 ~ 10-28 04:59",
-			JSON.stringify(d64.pools));
-		check("tof 条目事实：`roles` = 角色名、`isMain` = true、**武器不进条目事实**（载荷不新造字段）",
-			(() => {
-				const it = TOF.tofPoolItemsOf(d65)[0];
-				return !!it && it.roles === "黑利·佩茵特" && it.isMain === true && it.banner === "黑利·佩茵特订购活动"
-					&& it.raw === "2026年10月28日12:00-2026年12月16日04:59" && !("weapon" in it);
-			})(),
-			JSON.stringify(TOF.tofPoolItemsOf(d65)[0]));
+		// ── ④ 跃迁服那篇（0 池）与 6.4 那篇（证明不是只对当前版本成立）──
+		const d66j = TOF.tofBroadDetailOf(BODY3[D_66J], TZ_CN3);
+		check("6.6 **跃迁服**那篇：10 条活动、0 口池 —— 误选它 ⇒ 卡池侧判空（所以选篇必须排除跃迁服）",
+			d66j.items.length === 10 && d66j.items.every((x) => x.kind === "event"),
+			JSON.stringify([d66j.items.length, d66j.items.filter((x) => x.kind === "pool").length]));
+		const d64 = TOF.tofBroadDetailOf(BODY3[D_64], TZ_CN3);
+		check("6.4 正式服：3 池 + 7 活动；限定订购 / 限时复刻 / 自选UP 的角色名单逐字",
+			d64.items.length === 10 && d64.items.filter((x) => x.kind === "pool").length === 3
+			&& d64.items.filter((x) => x.kind === "event").length === 7
+			&& d64.items[0].name === "芮娜·限定订购" && d64.items[0].roles === "芮娜"
+			&& d64.items[0].startTs === Date.UTC(2026, 8, 16, 4, 0) && d64.items[0].endTs === Date.UTC(2026, 9, 27, 20, 59)
+			&& d64.items[1].name === "赫莫菲斯&薇洛妮卡&希佩尔&安托莉亚 限时复刻"
+			&& d64.items[1].roles === "赫莫菲斯、薇洛妮卡、希佩尔、安托莉亚"
+			&& d64.items[2].name === "格尔菲茵&碎骨&拉娜&莓 自选UP"
+			&& d64.items[2].roles === "格尔菲茵、碎骨、拉娜、莓",
+			JSON.stringify(d64.items.slice(0, 3).map((x) => [x.kind, x.name, x.roles])));
+		check("6.4 相对起点同样落到页头维护窗结束（09-16 06:00 +08 = 09-15 22:00Z）",
+			d64.items[1].startTs === Date.UTC(2026, 8, 15, 22, 0) && d64.items[1].raw === "2026年9月16日更新后-2026年10月28日04:59",
+			JSON.stringify([d64.items[1].startTs, d64.items[1].raw]));
 
-		// ── ⑤ 端到端 + 请求预算（列表 1 + 只对最新版本那篇取详情 1）──
-		TOF.tofResetCache();
+		// ── ⑤ 分流 / 角色纯函数 ──
+		check("分流纯函数：订购活动 + 赤核/特种凭证 ⇒ 池；标题含扭蛋/通行证/…或正文「售价：」⇒ 两侧都不进；其余 ⇒ 活动",
+			TOF.tofBroadKindOf("X限定订购", "订购活动 赤核") === "pool"
+			&& TOF.tofBroadKindOf("限时复刻", "订购活动 特种凭证") === "pool"
+			&& TOF.tofBroadKindOf("暖冬奇妙夜", "售价：68元") === ""
+			&& TOF.tofBroadKindOf("暖冬奇妙夜", "直购礼包") === "event"
+			&& TOF.tofBroadKindOf("通行证", "无") === ""
+			&& TOF.tofBroadKindOf("普通活动", "无") === "event",
+			JSON.stringify([TOF.tofBroadKindOf("限时复刻", "订购活动 特种凭证"), TOF.tofBroadKindOf("暖冬奇妙夜", "售价：68元")]));
+		check("角色纯函数：限定订购取标题 / 复刻按 & 拆 / 自选UP 优先正文 / 版本名带 & 也不误当角色",
+			TOF.tofBroadRolesOf("黑利·佩茵特限定订购", "") === "黑利·佩茵特"
+			&& TOF.tofBroadRolesOf("胡萝贝 & 佩佩 自选复刻", "") === "胡萝贝、佩佩"
+			&& TOF.tofBroadRolesOf("迎接永夜的黎明·自选UP", "以下是活动期间开放的 3 个自选UP：阿波菲斯、艾莉丝、诺亚") === "阿波菲斯、艾莉丝、诺亚"
+			&& TOF.tofBroadRolesOf("迎接永夜的黎明·自选UP", "无") === ""
+			&& TOF.tofBroadRolesOf("普通活动", "") === "",
+			JSON.stringify([TOF.tofBroadRolesOf("胡萝贝 & 佩佩 自选复刻", "")]));
+
+		// ── ⑥ 引擎整轮（根页 1 + 6.6 正式服详情 1；两侧共用同一次选篇）──
+		TOF.tofBroadResetCache();
 		const calls3 = [];
 		const refs3 = [];
 		const e3 = engine3(NOW3, calls3, refs3);
 		const r3 = await e3.refresh();
 		const recTof = r3.games.tof || {};
-		check("tof 首轮请求 = 2 次（列表 1 + 6.5 那篇详情 1；6.4 那篇**不取**）",
-			calls3.length === 2 && calls3.filter((u) => u === TOF_LIST).length === 1
-			&& calls3.filter((u) => u === TOF_D_264766).length === 1
-			&& calls3.indexOf(TOF_D_264156) < 0,
+		check("首轮请求 = 2 次（gamebroad 根页 1 + 6.6 正式服详情 1；跃迁服那篇 / index1 都**不取**）",
+			calls3.length === 2 && calls3[0] === L0 && calls3[1] === D_66,
 			"requests=" + calls3.length + " " + JSON.stringify(calls3));
-		check("tof 卡池外显 = 黑利·佩茵特订购活动 / 黑利·佩茵特 / 10-28 12:00 ~ 12-16 04:59",
-			recTof.banner === "黑利·佩茵特订购活动" && recTof.roles === "黑利·佩茵特"
-			&& recTof.bannerDates === "10-28 12:00 ~ 12-16 04:59"
-			&& recTof.bannerDatesRaw === "2026年10月28日12:00-2026年12月16日04:59"
-			&& recTof.gachaFail === null,
-			JSON.stringify([recTof.banner, recTof.roles, recTof.bannerDates, recTof.bannerDatesRaw]));
-		check("tof gacha[] 1 条（只有 1 口在期池 ⇒ 不设 bannerHover，交回 UI 两行式；key 前缀 tof）",
-			Array.isArray(recTof.gacha) && recTof.gacha.length === 1
-			&& recTof.gacha[0].key === "tof:gacha:0" && !recTof.bannerHover
-			&& recTof.gacha[0].endTs === Date.UTC(2026, 11, 15, 20, 59),
-			JSON.stringify([(recTof.gacha || []).map((x) => [x.key, x.title, x.endTs]), recTof.bannerHover]));
-		check("tof 活动侧如实「未配置」：event / eventDates 空串、**没有** eventFail（不抓取、不算失败）",
-			recTof.event === "" && recTof.eventDates === "" && recTof.eventFail == null
-			&& (!Array.isArray(recTof.events) || recTof.events.length === 0),
-			JSON.stringify([recTof.event, recTof.eventDates, recTof.eventFail]));
-		// 稳态：详情进缓存 ⇒ 只发列表
-		calls3.length = 0;
-		const r3b = await e3.refresh();
-		check("tof 稳态第 2 轮 = 1 次（只列表；详情按 URL 缓存 24h）",
-			calls3.length === 1 && calls3[0] === TOF_LIST
-			&& (r3b.games.tof || {}).banner === recTof.banner,
-			"requests=" + calls3.length + " " + JSON.stringify(calls3));
-		check("tof 每个代理请求都带 `Referer: https://ht.wanmei.com/`",
+		check("**不做任何自动回退**：默认源整轮一次都没碰 gamenews（备选源只在设置页手动选中才生效）",
+			!calls3.some((u) => /gamenews/.test(u)), JSON.stringify(calls3));
+		check("每个代理请求都带 `Referer: https://ht.wanmei.com/`",
 			refs3.length > 0 && refs3.every((x) => x.referer === "https://ht.wanmei.com/"),
 			JSON.stringify(refs3.slice(0, 2)));
+		check("卡池外显 = 迎接永夜的黎明·自选UP / 12 个角色 / 12-16 06:00 ~ 12-31 23:59 / raw 逐字 / gachaFail = null",
+			recTof.banner === "迎接永夜的黎明·自选UP"
+			&& recTof.roles === "碎骨、莎乐迪、莱可西丝、佐伊、莓、南斗、芮娜、赫莫菲斯、薇洛妮卡、格尔菲茵、阿格蕾娅、海伦"
+			&& recTof.bannerDates === "12-16 06:00 ~ 12-31 23:59"
+			&& recTof.bannerDatesRaw === "2026年12月16日更新后-2026年12月31日23:59"
+			&& recTof.gachaFail === null,
+			JSON.stringify([recTof.banner, recTof.roles, recTof.bannerDates]));
+		check("卡池悬停逐字 6 行（3 口在期池；含相对表述的行按**原文**印，不改写成推算钟点）",
+			recTof.bannerHover === [
+				"迎接永夜的黎明·自选UP：碎骨、莎乐迪、莱可西丝、佐伊、莓、南斗、芮娜、赫莫菲斯、薇洛妮卡、格尔菲茵、阿格蕾娅、海伦",
+				"2026年12月16日更新后-2026年12月31日23:59",
+				"拉娜&奈美西斯·裂空&诺菈&南音&菲欧娜&凛夜 自选复刻：拉娜、奈美西斯·裂空、诺菈、南音、菲欧娜、凛夜",
+				"2026年12月16日更新后-2027年1月20日04:59",
+				"奈美西斯·曜影 限定订购：奈美西斯·曜影",
+				"2026-12-16 12:00 ~ 2027-01-20 04:59"
+			].join("\n"),
+			JSON.stringify(recTof.bannerHover));
+		check("gacha[] 3 条（key 前缀 tof:gacha；primary 带角色数组，hover 条目 title = 「池名：角色」；tz = Asia/Shanghai）",
+			Array.isArray(recTof.gacha) && recTof.gacha.length === 3
+			&& recTof.gacha[0].key === "tof:gacha:0" && recTof.gacha[0].source === "primary"
+			&& recTof.gacha[0].title === "迎接永夜的黎明·自选UP"
+			&& Array.isArray(recTof.gacha[0].roles) && recTof.gacha[0].roles.length === 12
+			&& recTof.gacha[0].startTs === Date.UTC(2026, 11, 15, 22, 0)
+			&& recTof.gacha[1].key === "tof:gacha:1" && recTof.gacha[1].source === "hover"
+			&& recTof.gacha[1].title === "拉娜&奈美西斯·裂空&诺菈&南音&菲欧娜&凛夜 自选复刻：拉娜、奈美西斯·裂空、诺菈、南音、菲欧娜、凛夜"
+			&& recTof.gacha[2].key === "tof:gacha:2" && recTof.gacha.every((x) => x.tz === "Asia/Shanghai"),
+			JSON.stringify((recTof.gacha || []).map((x) => [x.key, x.source, x.title])));
+		check("活动外显 = 榴实华礼罗盘·限时开启 / 12-16 06:00 ~ 12-31 23:59 / raw 逐字 / eventFail = null",
+			recTof.event === "榴实华礼罗盘·限时开启" && recTof.eventDates === "12-16 06:00 ~ 12-31 23:59"
+			&& recTof.eventDatesRaw === "2026年12月16日更新后-2026年12月31日23:59" && recTof.eventFail === null,
+			JSON.stringify([recTof.event, recTof.eventDates, recTof.eventFail]));
+		check("活动悬停逐字 7 行（活动单行式「名称 + 3 空格 + 档期」；相对表述印原文）",
+			recTof.eventHover === [
+				"榴实华礼罗盘·限时开启   2026年12月16日更新后-2026年12月31日23:59",
+				"绵绵颂歌·限时复刻   2026-12-24 00:00 ~ 2027-01-07 23:59",
+				"庆生赠礼·登录即送   2026年12月16日更新后-2027年1月20日04:59",
+				"五周年登录福利   2026年12月16日更新后-2027年1月20日04:59",
+				"迎接永夜的黎明·执行供给   2026年12月16日更新后-2027年1月20日04:59",
+				"捧起初冬暖阳   2026年12月16日更新后-2027年1月20日04:59",
+				"幸运翻翻乐   2026-12-25 12:00 ~ 2027-01-20 04:59"
+			].join("\n"),
+			JSON.stringify(recTof.eventHover));
+		check("events[] 7 条（key 前缀 tof:event；primary / hover；tz = Asia/Shanghai）",
+			Array.isArray(recTof.events) && recTof.events.length === 7
+			&& recTof.events[0].key === "tof:event:0" && recTof.events[0].source === "primary"
+			&& recTof.events[0].title === "榴实华礼罗盘·限时开启"
+			&& recTof.events[0].startTs === Date.UTC(2026, 11, 15, 22, 0)
+			&& recTof.events[6].key === "tof:event:6" && recTof.events[6].source === "hover"
+			&& recTof.events.every((x) => x.tz === "Asia/Shanghai"),
+			JSON.stringify((recTof.events || []).map((x) => [x.key, x.source])));
+		calls3.length = 0;
+		const r3b = await e3.refresh();
+		check("稳态第 2 轮 = 1 次（只列表；详情按 URL 缓存 24h；两侧共用同一次选篇）",
+			calls3.length === 1 && calls3[0] === L0 && (r3b.games.tof || {}).banner === recTof.banner
+			&& (r3b.games.tof || {}).event === recTof.event,
+			"requests=" + calls3.length + " " + JSON.stringify(calls3));
 
-		// ── ⑥ 反证（结构变了要看得见；抹掉时间锚点 ⇒ 不进外显）──
-		const throws3 = (fn) => { try { fn(); return false; } catch { return true; } };
-		check("tof 反证：列表 `{}` / 空串 / 没有 `.list` 容器 / 容器里一条都没有 ⇒ 抛错（不是 nomatch）",
+		// ── ⑦ 选篇翻页 / 陈旧停翻 ──
+		const rootNoFormal = BODY3[L0].replace(/版本更新公告-正式服/g, "版本更新公告-跃迁服");
+		TOF.tofBroadResetCache();
+		const callsP = [];
+		const rP = await engine3(Date.parse("2026-09-20T12:00:00+08:00"), callsP, null,
+			{ [L0]: rootNoFormal, [D_63]: BODY3[D_64] }).refresh();
+		const recP = rP.games.tof || {};
+		check("选篇翻页：根页没有正式服那篇 ⇒ 继续翻 index1 取 6.3 正式服（请求 = 根页 + index1 + 那篇详情）",
+			callsP.length === 3 && callsP[0] === L0 && callsP[1] === L1 && callsP[2] === D_63,
+			"requests=" + callsP.length + " " + JSON.stringify(callsP));
+		check("翻页后按那篇正文出数：卡池 = 芮娜·限定订购（同窗口复刻池的角色并进 roles）/ 活动 = 命运交叉的时空·执行供给",
+			recP.banner === "芮娜·限定订购" && recP.roles === "芮娜、赫莫菲斯、薇洛妮卡、希佩尔、安托莉亚"
+			&& recP.bannerDates === "09-16 12:00 ~ 10-28 04:59"
+			&& recP.event === "命运交叉的时空·执行供给" && recP.eventDates === "09-16 06:00 ~ 10-28 04:59"
+			&& recP.gachaFail === null && recP.eventFail === null,
+			JSON.stringify([recP.banner, recP.roles, recP.event]));
+		TOF.tofBroadResetCache();
+		const callsS = [];
+		const rS = await engine3(Date.parse("2027-03-01T12:00:00+08:00"), callsS, null, { [L0]: rootNoFormal }).refresh();
+		check("陈旧停翻：本页最新一条已早于 40 天 ⇒ 只请求根页就判「当期没有」（不硬翻 3 页）",
+			callsS.length === 1 && callsS[0] === L0
+			&& ((rS.games.tof || {}).banner) === "" && String((((rS.games.tof || {}).gachaFail) || {}).kind) === "nomatch"
+			&& String((((rS.games.tof || {}).eventFail) || {}).kind) === "nomatch",
+			"requests=" + callsS.length + " " + JSON.stringify(callsS));
+
+		// ── ⑧ 两侧各自判空（跃迁服那篇被选中：卡池 nomatch、活动照出）──
+		const rootSwap = BODY3[L0].replace("6.6「迎接永夜的黎明」版本更新公告-跃迁服", "6.6「迎接永夜的黎明」版本更新公告-正式服");
+		TOF.tofBroadResetCache();
+		const rJ = await engine3(NOW3, null, null, { [L0]: rootSwap }).refresh();
+		const recJ = rJ.games.tof || {};
+		check("两侧各自判空：选中跃迁服那篇（0 池）⇒ 卡池 nomatch，**活动侧照常 7 条**（不互相丢弃）",
+			recJ.banner === "" && String((recJ.gachaFail || {}).kind) === "nomatch"
+			&& recJ.event === "榴实华礼罗盘·限时开启" && recJ.eventFail === null
+			&& (recJ.events || []).length === 7
+			&& (recJ.eventHover || "").includes("酒蛾醉恋罗盘·限时开启   2026-12-25 00:00 ~ 2027-01-06 23:59"),
+			JSON.stringify([recJ.banner, recJ.gachaFail, recJ.event, (recJ.events || []).length]));
+
+		// ── ⑨ 反证（结构变了要看得见；起点未知不产出；开服前 / 全结束 ⇒ nomatch）──
+		check("详情反证：`{}` / 空串 / 只有 `<h1>` ⇒ `tof-broad-detail-changed:no-body`；只有正文没有标题 ⇒ `:no-title`",
+			errOf3(() => TOF.tofBroadDetailOf({})) === "tof-broad-detail-changed:no-body"
+			&& errOf3(() => TOF.tofBroadDetailOf("")) === "tof-broad-detail-changed:no-body"
+			&& errOf3(() => TOF.tofBroadDetailOf("<h1>只有标题</h1>")) === "tof-broad-detail-changed:no-body"
+			&& errOf3(() => TOF.tofBroadDetailOf('<div class="text_cont"><p>正文</p></div>')) === "tof-broad-detail-changed:no-title",
+			JSON.stringify([errOf3(() => TOF.tofBroadDetailOf({})), errOf3(() => TOF.tofBroadDetailOf('<div class="text_cont"><p>正文</p></div>'))]));
+		const noMaintBody = BODY3[D_66].replace("12月16日03:00-06:00", "12月16日");
+		const dNoMaint = TOF.tofBroadDetailOf(noMaintBody, TZ_CN3);
+		check("反证：页头没有维护时刻 ⇒ 「更新后」起点未知的小节**不产出**（13 → 6 条：1 池 + 5 活动），整篇不抛、不推定固定钟点",
+			noMaintBody !== BODY3[D_66] && dNoMaint.items.length === 6
+			&& dNoMaint.items.filter((x) => x.kind === "pool").length === 1
+			&& dNoMaint.items.filter((x) => x.kind === "event").length === 5
+			&& dNoMaint.items.every((x) => !/更新后/.test(x.raw)),
+			JSON.stringify(dNoMaint.items.map((x) => x.name)));
+		check("反向守卫：把「更新后」改成绝对时刻 12-16 06:00 ⇒ 13 条全回来，且与维护窗锚出来的起点逐字相同",
+			(() => {
+				const abs = TOF.tofBroadDetailOf(BODY3[D_66].replace(/2026年12月16日更新后/g, "2026年12月16日06:00"), TZ_CN3);
+				const up = abs.items.filter((x) => /自选UP/.test(x.name))[0];
+				return abs.items.length === 13 && !!up && up.startTs === pools66[1].startTs;
+			})(), "absolute start equals anchored start");
+		TOF.tofBroadResetCache();
+		const rBefore = await engine3(Date.parse("2026-12-15T12:00:00+08:00"), null, null).refresh();
+		check("反证（端到端）：6.6 的池 12-16 才开 ⇒ 12-15 跑出来两侧都是 nomatch（不提前假在期）",
+			((rBefore.games.tof || {}).banner) === "" && String((((rBefore.games.tof || {}).gachaFail) || {}).kind) === "nomatch"
+			&& ((rBefore.games.tof || {}).event) === "" && String((((rBefore.games.tof || {}).eventFail) || {}).kind) === "nomatch",
+			JSON.stringify([(rBefore.games.tof || {}).gachaFail, (rBefore.games.tof || {}).eventFail]));
+		TOF.tofBroadResetCache();
+		const rEnd = await engine3(Date.parse("2027-03-01T12:00:00+08:00"), null, null).refresh();
+		check("反证（端到端）：2027-03-01 全部档期都结束过 ⇒ 两侧 nomatch（不硬凑过期档期）",
+			((rEnd.games.tof || {}).banner) === "" && String((((rEnd.games.tof || {}).gachaFail) || {}).kind) === "nomatch"
+			&& ((rEnd.games.tof || {}).event) === "" && String((((rEnd.games.tof || {}).eventFail) || {}).kind) === "nomatch",
+			JSON.stringify([(rEnd.games.tof || {}).gachaFail, (rEnd.games.tof || {}).eventFail]));
+		TOF.tofBroadResetCache();
+		const rDown = await engine3(NOW3, null, null, { [L0]: "{}", [D_66]: "{}" }).refresh();
+		check("反证（端到端）：列表 `{}` / 详情 `{}` ⇒ 两侧都记 **down**（结构变了 ≠ 未公布）",
+			String((((rDown.games.tof || {}).gachaFail) || {}).kind) === "down"
+			&& String((((rDown.games.tof || {}).eventFail) || {}).kind) === "down",
+			JSON.stringify([(rDown.games.tof || {}).gachaFail, (rDown.games.tof || {}).eventFail]));
+
+		// ── ⑩ 旧源（gamenews）保留为**手动备选**：解析器与抓取器键都还在 ──
+		const TOF_LIST = TOF.TOF_LIST_URL;
+		const oldRows = TOF.tofListOf(FIX("tof-list"));
+		const d65 = TOF.tofDetailOf(FIX("tof-detail-264766"), TZ_CN3);
+		const d64o = TOF.tofDetailOf(FIX("tof-detail-264156"), TZ_CN3);
+		check("旧源（备选）列表：3 条 264766 / 264156 / 263524，版本号 6.5 / 6.4 / 6.3，栏目逐字「[新闻]」，选篇 = 6.5",
+			oldRows.length === 3 && oldRows.map((x) => x.id).join(",") === "264766,264156,263524"
+			&& oldRows.map((x) => x.version).join(",") === "6.5,6.4,6.3" && oldRows.every((x) => x.label === "[新闻]")
+			&& TOF.tofVersionRowOf(oldRows).id === "264766",
+			JSON.stringify(oldRows.map((x) => [x.id, x.version, x.label])));
+		check("旧源（备选）6.5 / 6.4 正文逐字：黑利·佩茵特 / 圣谕权杖 / 芮娜 / 破空（武器只在解析层，不进条目事实）",
+			d65.pools.length === 1 && d65.pools[0].banner === "黑利·佩茵特订购活动" && d65.pools[0].role === "黑利·佩茵特"
+			&& d65.pools[0].weapon === "圣谕权杖"
+			&& d65.pools[0].startTs === Date.UTC(2026, 9, 28, 4, 0) && d65.pools[0].endTs === Date.UTC(2026, 11, 15, 20, 59)
+			&& d64o.pools.length === 1 && d64o.pools[0].banner === "芮娜订购活动" && d64o.pools[0].role === "芮娜"
+			&& d64o.pools[0].weapon === "破空"
+			&& d64o.pools[0].startTs === Date.UTC(2026, 8, 16, 4, 0) && d64o.pools[0].endTs === Date.UTC(2026, 9, 27, 20, 59)
+			&& TOF.tofPoolItemsOf(d65)[0].roles === "黑利·佩茵特" && !("weapon" in TOF.tofPoolItemsOf(d65)[0]),
+			JSON.stringify([d65.pools[0], d64o.pools[0]]));
+		check("旧源（备选）反证：列表 / 详情结构坏 ⇒ 抛错；抹掉「正式服活动时间」⇒ 0 个窗口（不进外显，不抛）",
 			throws3(() => TOF.tofListOf({})) && throws3(() => TOF.tofListOf(""))
 			&& throws3(() => TOF.tofListOf("<html><body>改版页</body></html>"))
-			&& throws3(() => TOF.tofListOf('<div class="list"><div class="page"></div></div>')));
-		check("tof 反证：详情 `{}` / 空串 / 没有 text_cont / 没有 h1 ⇒ 抛错",
-			throws3(() => TOF.tofDetailOf({})) && throws3(() => TOF.tofDetailOf(""))
-			&& throws3(() => TOF.tofDetailOf('<h1>只有标题</h1>'))
-			&& throws3(() => TOF.tofDetailOf('<div class="text_cont"><p>正文</p></div>')));
-		// 抹掉「正式服活动时间」这个唯一时间锚 ⇒ 这一篇 0 个窗口（不进外显，但**不抛**）
-		const noLabel = BODY3[TOF_D_264766].replace(/正式服活动时间/g, "活动时间");
-		check("tof 反证：抹掉「正式服活动时间」⇒ 这篇 0 个窗口（不进外显，也不算失败）",
-			TOF.tofDetailOf(noLabel, TZ_CN3).pools.length === 0
-			&& TOF.tofPoolItemsOf(TOF.tofDetailOf(noLabel, TZ_CN3)).length === 0,
-			JSON.stringify(TOF.tofDetailOf(noLabel, TZ_CN3).pools));
-		// 只留起点、抹掉终点 ⇒ 两端不齐 ⇒ 不认（不拿"下一次版本"凑终点）
-		const noEnd = BODY3[TOF_D_264766].replace("2026年12月16日04:59", "");
-		check("tof 反证：只有起点没有终点 ⇒ 0 口池（仓库口径：两端都明确才算池）",
-			TOF.tofDetailOf(noEnd, TZ_CN3).pools.length === 0,
-			JSON.stringify(TOF.tofDetailOf(noEnd, TZ_CN3).pools));
-		TOF.tofResetCache();
-		const eNoLabel = engine3(NOW3, null, null, { [TOF_D_264766]: noLabel });
-		const rNoLabel = await eNoLabel.refresh();
-		check("tof 反证（端到端）：最新版本那篇没有窗口 ⇒ 卡池如实 nomatch（不硬凑过期档期）",
-			(rNoLabel.games.tof || {}).banner === ""
-			&& String((((rNoLabel.games.tof || {}).gachaFail) || {}).kind) === "nomatch",
-			JSON.stringify([(rNoLabel.games.tof || {}).banner, (rNoLabel.games.tof || {}).gachaFail]));
-		// 详情全失败（源站回 `{}`）⇒ 记 down（抓取失败 ≠ 未公布）
-		TOF.tofResetCache();
-		const eDown3 = engine3(NOW3, null, null, { [TOF_LIST]: "{}", [TOF_D_264766]: "{}" });
-		const rDown3 = await eDown3.refresh();
-		check("tof 反证（端到端）：列表 `{}` / 详情 `{}` ⇒ 记 **down**（不是 nomatch）",
-			String((((rDown3.games.tof || {}).gachaFail) || {}).kind) === "down",
-			JSON.stringify((rDown3.games.tof || {}).gachaFail));
-		// now 在池开始之前（10-27）⇒ 解出来了但不覆盖 ⇒ null（未公布）
-		TOF.tofResetCache();
-		const eBefore = engine3(Date.parse("2026-10-27T12:00:00+08:00"), null, null);
-		const rBefore = await eBefore.refresh();
-		check("tof 反证（端到端）：池 10-28 12:00 才开 ⇒ 10-27 跑出来是 nomatch（不提前假在期）",
-			(rBefore.games.tof || {}).banner === ""
-			&& String((((rBefore.games.tof || {}).gachaFail) || {}).kind) === "nomatch",
-			JSON.stringify([(rBefore.games.tof || {}).banner, (rBefore.games.tof || {}).gachaFail]));
+			&& throws3(() => TOF.tofDetailOf({})) && throws3(() => TOF.tofDetailOf(""))
+			&& TOF.tofDetailOf(FIX("tof-detail-264766").replace(/正式服活动时间/g, "活动时间"), TZ_CN3).pools.length === 0,
+			"old source negatives");
+		check("旧源抓取器仍是「认得」的：手动选中 `tof-gamenews` 时给出旧外显（6.5 那口池）",
+			await (async () => {
+				const OLD_NOW = Date.parse("2026-11-15T07:20:00+08:00");
+				TOF.tofResetCache();
+				const t = engine3(OLD_NOW, [], []).__test;
+				const out = await t.GACHA_FETCHERS["tof-gamenews"](TOF_LIST, undefined, TZ_CN3, OLD_NOW);
+				TOF.tofResetCache();
+				return !!out && out.banner === "黑利·佩茵特订购活动" && out.roles === "黑利·佩茵特"
+					&& out.bannerDates === "10-28 12:00 ~ 12-16 04:59"
+					&& out.bannerDatesRaw === "2026年10月28日12:00-2026年12月16日04:59";
+			})(), "old fetcher via alt key");
+		TOF.tofBroadResetCache();
 	}
 
 	// ───────── ⑪ 2026-11-15：プリンセスコネクト！Re:Dive·日服（pcr-jp）─────────

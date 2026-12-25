@@ -291,6 +291,16 @@
 			// 页面拿到了却连一行候选都没有 → 活动表结构变了（抛错 = "活动失败"）；
 			// 有候选但当期没有覆盖现在的 → 下面返回 null（未公布）
 			if (items.length === 0) throw new Error("bwiki-event-no-table");
+			// 起点补齐（**可选**，由调用方给表）：只动 startTs == null 的行，补不出就原样留空。
+			// 目前唯一使用者 = 星铁活动侧（用官方卡池公告的版本日期补「X.Y版本更新后」）；
+			// 不传这个选项时行为与从前逐字相同（绝区零 Bwiki 备选源仍走老路径）。
+			if (opts && typeof opts.fillStartTs === "function") {
+				for (const it of items) {
+					if (it.startTs != null) continue;
+					const ts = opts.fillStartTs(it);
+					if (typeof ts === "number" && Number.isFinite(ts)) it.startTs = ts;
+				}
+			}
 			// 快照带上类别事实（多值时 `category` = 首项、`tags` = 其余项）：`isPermanentEvent` /
 			// `pickEventPrimary`（→ `eventTier`）与下面的 `itemFacts` 都从这份快照读，漏一个字段
 			// 就等于"源站给了、数据层之前就丢了"（实测：漏 `tags` 时多值的第二项直接消失）。
@@ -430,6 +440,7 @@
 		// `opts.noOrigin`（只对 mode:"proxy" 有意义）= 宿主代理**不发** `Origin` 头（代理 URL 上拼
 		// `&origin=0`）。真机依据（2026-11-18）：闪耀暖暖 `nikki4` 卡池的 `/api/` 路径带 Origin ⇒ 403、
 		// 不带 ⇒ 200；同域首页带 Origin 也 200 ⇒ 只有卡池侧需要这个开关，见 30-game-papergames.js。
+		// `opts.signal` 两种模式都透传：直连交给 transport.fetchRaw，代理交给 proxyFetchText → 宿主代理 fetch。
 		async function fetchText(url, opts) {
 			const o = opts || {};
 			if (o.mode === "direct") {
@@ -437,7 +448,7 @@
 				if (!res.ok) throw new Error("http-" + res.status);
 				return res.text();
 			}
-			return proxyFetchText(url, o.referer || "", o.headers, o.body, { noOrigin: o.noOrigin });
+			return proxyFetchText(url, o.referer || "", o.headers, o.body, { noOrigin: o.noOrigin, signal: o.signal });
 		}
 
 		async function fetchJson(url, opts) {

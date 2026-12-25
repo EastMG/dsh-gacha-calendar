@@ -1793,6 +1793,24 @@ async function ns_umapyoi_gachaUmapyoi(url, signal, tz = "Asia/Tokyo", now = now
 		 *  为什么按文章 id 比先后：Daum 文章 id 在同一板块内随时间递增（实测 790→810 连续），
 		 *  指数组顺序只是源站渲染顺序，用 id 比较才不会被"索引顺序变了"带偏。
 		 */
+		/** 页尾索引里**最新**的一条日程稿（置顶槽位已无日程帖时用）。
+		 *  判据与置顶列表同一套（`UMA_KR_SCHEDULE_TITLE_RE` 命中、`UMA_KR_NOT_SCHEDULE_RE` 不命中）；
+		 *  按文章 id 取最大（同板块内 id 随时间递增）；索引为空 / 没有日程稿 / 没有板块字段 ⇒ `null`。
+		 */
+		function umaKrLatestScheduleRowOf(html) {
+			const index = umaKrArticleIndexOf(html);
+			let best = null;
+			for (const r of index) {
+				if (!r.board) continue;
+				const id = Number(r.id);
+				if (!Number.isFinite(id)) continue;
+				if (UMA_KR_NOT_SCHEDULE_RE.test(r.title)) continue;
+				if (!UMA_KR_SCHEDULE_TITLE_RE.test(r.title)) continue;
+				if (!best || id > Number(best.id)) best = r;
+			}
+			return best;
+		}
+
 		function umaKrPreviousScheduleRowOf(html, latest) {
 			const index = umaKrArticleIndexOf(html);
 			if (index.length === 0) return null;
@@ -2042,8 +2060,8 @@ async function ns_umapyoi_gachaUmapyoi(url, signal, tz = "Asia/Tokyo", now = now
 			const tzUse = tz || UMA_KR_TZ;
 			const listHtml = await proxyFetchText(UMA_KR_BOARD_URL);
 			const notices = umaKrNoticesOf(listHtml);
-			const row = umaKrScheduleRowOf(notices);
-			// 列表里没有日程帖（置顶槽位换了）⇒ 回退到配置的 url（默认 = 上一个已知的日程帖）
+			const row = umaKrScheduleRowOf(notices) || umaKrLatestScheduleRowOf(listHtml);
+			// 置顶槽位没有日程帖 ⇒ 先看页尾索引里最新那条；两处都没有才回退到配置的 url（默认 = 上一个已知的日程帖）
 			const articleUrl = row ? umaKrArticleUrlOf(row) : (url || UMA_KR_SCHEDULE_URL);
 			const html = await proxyFetchText(articleUrl);
 			const hint = umaKrHintOf(html);

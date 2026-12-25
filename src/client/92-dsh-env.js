@@ -20,11 +20,14 @@
 		//   · 参数拼在**代理 URL** 上（`?url=…&referer=…`），目标站地址一个字节都不改；`api` 每次
 		//     从空前缀重新拼 ⇒ `origin=0` 天然不会出现第二次（幂等）。
 		//   · 缺省 / `noOrigin` 为假 ⇒ 完全不追加，旧行为逐字不变。
-		function dshProxyApiOf(proxyUrl, { referer, headers: extraHeaders, body, contentType, noOrigin } = {}) {
+		//   · `signal`（可选）原样放进 fetch init：条目预算到点（50-refresh.js 的 AbortController）取消时，
+		//     渲染进程到宿主代理的请求立刻中止，不再在后台空跑到宿主 15s 超时；未传时不加 `signal` 键（老调用不变）。
+		function dshProxyApiOf(proxyUrl, { referer, headers: extraHeaders, body, contentType, noOrigin, signal } = {}) {
 			let api = DSH_PROXY_PREFIX + "?url=" + encodeURIComponent(proxyUrl) + "&referer=" + encodeURIComponent(referer || "");
 			if (extraHeaders) api += "&headers=" + encodeURIComponent(JSON.stringify(extraHeaders));
 			if (noOrigin) api += "&origin=0";
 			const opts = { headers: { "Accept": "application/json" } };
+			if (signal) opts.signal = signal;
 			if (body !== void 0) {
 				const ct = contentType || "application/json; charset=utf-8";
 				api += "&contentType=" + encodeURIComponent(ct);
@@ -47,7 +50,18 @@
 		async function dshFetchViaProxy(proxyUrl, opts) {
 			const { api, opts: init } = dshProxyApiOf(proxyUrl, opts);
 			const res = await fetch(api, init);
-			if (!res.ok) throw new Error("proxy-http-" + res.status);
+			if (!res.ok) {
+				// 宿主代理自己的 15s 超时（src/index.js：502 + {error:"timeout"}）单独归类成 proxy-timeout：
+				// ① normErr 显示「超时」；② 可被 50-refresh.js 的 retryClassOf 认成瞬时类；
+				// ③ imas 据此不串行补抓上一月页。其它非 2xx / 非 JSON 维持 proxy-http-<status>（老口径不变）。
+				let errText = "";
+				try {
+					const ej = await res.json();
+					if (ej && typeof ej.error === "string") errText = ej.error;
+				} catch { /* 非 JSON / 响应体已坏：只按 HTTP 状态码归类 */ }
+				if (res.status === 502 && errText === "timeout") throw new Error("proxy-timeout");
+				throw new Error("proxy-http-" + res.status);
+			}
 			const j = await res.json();
 			if (!j || j.status !== 200 || typeof j.body !== "string") throw new Error("proxy-bad:" + (j?.error || j?.status));
 			return j.body;

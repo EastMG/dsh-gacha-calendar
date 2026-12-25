@@ -745,6 +745,174 @@ export async function runUmaKr() {
 			&& afterHandoff.gacha.length === 1 && !/사토노 크라운/.test(afterHandoff.gacha[0].title),
 			JSON.stringify(afterHandoff && [afterHandoff.banner, afterHandoff.bannerDates, afterHandoff.gacha.length]));
 	}
+
+	// ════════════════════════════════════════════════════════════════════════════
+	section("赛马娘·韩服 ⑧：置顶槽位没有日程帖时，改抓页尾索引里最新的日程稿（2026-12 修复）");
+	// ── 本段守什么 ──
+	//   置顶槽位（`link_cafe` 行）一换，旧代码直接回退到配置 url（799）；
+	//   这里用**合成看板页**（无新夹具）钉住修复后的优先级：
+	//     置顶有日程帖 ⇒ 置顶优先；置顶没有 ⇒ 页尾 articles 索引里 id 最大的日程稿；
+	//     两处都没有 ⇒ 仍回退配置 url；非日程/缺板块的索引条目不算数。
+	{
+		// 合成输入全部在本地：看板页沿用源站同一套 `link_cafe` / `articles.push({...})` 形状，
+		// 日程帖 = 一个卡池块 + 一个活动块（都跨 12-05，两侧载荷齐全 ⇒ 每轮共用一份、不重复请求）。
+		const KR_INDEX_NOW = Date.UTC(2026, 11, 5, 3, 0);              // 2026-12-05 12:00 KST
+		const KR_ART_OF = (id) => `https://m.cafe.daum.net/umamusume-kor/Z4os/${id}`;
+		const KR_NON_SCHED = "11월 25일(수) 임시 점검 안내 [완료]";
+		const KR_DEC = "우마무스메 프리티 더비 12월 스케줄";
+		const KR_JAN = "우마무스메 프리티 더비 1월 스케줄";
+		const KR_OCT = "우마무스메 프리티 더비 10월 스케줄";
+		const krNoticeLink = (id, title) =>
+			`<a href="/umamusume-kor/Z4os/${id}?" class="link_cafe"><span class="txt_detail">${title}</span></a>`;
+		const krIndexPush = (r) => {
+			const board = r.board === undefined ? "Z4os" : r.board;
+			return `articles.push({ dataid: ${r.id}, ${board == null ? "" : `fldid: "${board}", `}title: "${r.title}" });`;
+		};
+		const krBoard = (notices, indexRows) =>
+			`<html><body><div>${notices.join("")}</div><script>var articles = [];${indexRows.join("")}</script></body></html>`;
+		const krArticle = (poolName) =>
+			`<html><body><div class="view_subject"><span>작성시간</span> <span class="num_subject">26.12.01</span></div>`
+			+ `<div id="article">`
+			+ `<p>❖ ${poolName}</p><p>- 2026년 12월 3일(목) 12:00 ~ 2026년 12월 13일(일) 11:59</p>`
+			+ `<p>- 픽업 육성 우마무스메</p><p>· ★★★ [테스트] 테스트 우마</p>`
+			+ `<p>❖ 테스트 이벤트</p><p>- 2026년 12월 1일(화) 12:00 ~ 2026년 12월 10일(목) 11:59</p>`
+			+ `</div></body></html>`;
+		const KR_ART_A = krArticle("픽업 테스트 A 뽑기");
+		const KR_ART_B = krArticle("픽업 테스트 B 뽑기");
+		const KR_BANNER_A = "픽업 테스트 A 뽑기（[테스트] 테스트 우마）";
+		const KR_BANNER_B = "픽업 테스트 B 뽑기（[테스트] 테스트 우마）";
+		const krIndexRun = async (files) => {
+			const sink = [];
+			const e = createEngine({
+				transport: makeKrFilesTransport(sink, files),
+				storage: makeKrStore(),
+				now: () => KR_INDEX_NOW,
+				timer: { setTimeout, clearTimeout }
+			});
+			const rec = (await e.refresh()).games["uma-kr"] || {};
+			return { rec, calls: krCallsOf(sink) };
+		};
+
+		// ── C1：置顶无日程帖 + 索引有一条日程稿 ⇒ 抓索引那条（2 次请求）──
+		const boardC1 = krBoard([krNoticeLink(811, KR_NON_SCHED)], [
+			krIndexPush({ id: 810, title: KR_NON_SCHED }),
+			krIndexPush({ id: 809, title: KR_DEC })
+		]);
+		const rowC1 = KK.umaKrLatestScheduleRowOf(boardC1);
+		check("C1：置顶无日程帖时，索引最新日程稿 = Z4os/809「… 12월 스케줄」",
+			!!rowC1 && rowC1.board === "Z4os" && rowC1.id === "809" && rowC1.title === KR_DEC,
+			JSON.stringify(rowC1));
+		check("C1：只认置顶列表（umaKrScheduleRowOf）时确实没有日程帖",
+			KK.umaKrScheduleRowOf(KK.umaKrNoticesOf(boardC1)) === null,
+			JSON.stringify(KK.umaKrScheduleRowOf(KK.umaKrNoticesOf(boardC1))));
+		const runC1 = await krIndexRun({ [LIST_URL]: boardC1, [KR_ART_OF(809)]: KR_ART_A });
+		check("C1：整轮 2 次请求 = 看板 → 索引里的 Z4os/809",
+			runC1.calls.length === 2 && runC1.calls[0].url === LIST_URL && runC1.calls[1].url === KR_ART_OF(809)
+			&& runC1.calls.every((x) => x.via === "proxy"),
+			JSON.stringify(runC1.calls));
+		check("C1：抓到的载荷非空（卡池/活动都来自 809 合成帖）",
+			runC1.rec.gachaFail == null && runC1.rec.eventFail == null
+			&& runC1.rec.banner === KR_BANNER_A && runC1.rec.bannerDates === "12-03 12:00 ~ 12-13 11:59"
+			&& runC1.rec.event === "테스트 이벤트" && runC1.rec.eventDates === "12-01 12:00 ~ 12-10 11:59"
+			&& Array.isArray(runC1.rec.gacha) && runC1.rec.gacha.length === 1
+			&& runC1.rec.gacha[0].startTs === Date.UTC(2026, 11, 3, 3, 0),
+			JSON.stringify([runC1.rec.gachaFail, runC1.rec.eventFail, runC1.rec.banner, runC1.rec.bannerDates, runC1.rec.event]));
+
+		// ── C2：置顶有日程帖（809），索引里最新是另一条（900）⇒ 仍用置顶 ──
+		const boardC2 = krBoard([krNoticeLink(809, KR_DEC)], [
+			krIndexPush({ id: 900, title: KR_JAN }),
+			krIndexPush({ id: 809, title: KR_DEC })
+		]);
+		const latestC2 = KK.umaKrLatestScheduleRowOf(boardC2);
+		check("C2 对照：索引里最新的是 900（证明若误看索引会抓 900）",
+			!!latestC2 && latestC2.id === "900", JSON.stringify(latestC2));
+		const runC2 = await krIndexRun({ [LIST_URL]: boardC2, [KR_ART_OF(809)]: KR_ART_A, [KR_ART_OF(900)]: KR_ART_B });
+		check("C2：置顶有日程帖 ⇒ 仍优先抓置顶的 Z4os/809（不抓索引的 900，共 2 次请求）",
+			runC2.calls.length === 2 && runC2.calls[0].url === LIST_URL && runC2.calls[1].url === KR_ART_OF(809)
+			&& !runC2.calls.some((x) => x.url === KR_ART_OF(900)),
+			JSON.stringify(runC2.calls));
+		check("C2：载荷来自置顶帖 A（不是索引那条 B）",
+			runC2.rec.gachaFail == null && runC2.rec.banner === KR_BANNER_A && runC2.rec.banner !== KR_BANNER_B,
+			JSON.stringify([runC2.rec.gachaFail, runC2.rec.banner]));
+
+		// ── C3：置顶与索引都没有日程帖 ⇒ 回退配置 url（799）──
+		const boardC3 = krBoard([krNoticeLink(811, KR_NON_SCHED)], [
+			krIndexPush({ id: 810, title: KR_NON_SCHED })
+		]);
+		check("C3：两处都没有日程稿 ⇒ umaKrLatestScheduleRowOf = null",
+			KK.umaKrLatestScheduleRowOf(boardC3) === null,
+			JSON.stringify(KK.umaKrLatestScheduleRowOf(boardC3)));
+		const runC3 = await krIndexRun({ [LIST_URL]: boardC3, [ART_URL]: KR_ART_A });
+		check("C3：回退到配置的 url（Z4os/799），整轮仍是 2 次请求",
+			runC3.calls.length === 2 && runC3.calls[0].url === LIST_URL && runC3.calls[1].url === ART_URL,
+			JSON.stringify(runC3.calls));
+		check("C3：回退帖载荷照常非空（卡池 A + 活动）",
+			runC3.rec.gachaFail == null && runC3.rec.eventFail == null
+			&& runC3.rec.banner === KR_BANNER_A && runC3.rec.event === "테스트 이벤트",
+			JSON.stringify([runC3.rec.gachaFail, runC3.rec.eventFail, runC3.rec.banner, runC3.rec.event]));
+
+		// ── C4：索引多条日程稿 ⇒ 取 id 最大的 900（不是第一条 809、不是末条 795）──
+		const boardC4 = krBoard([krNoticeLink(811, KR_NON_SCHED)], [
+			krIndexPush({ id: 809, title: KR_DEC }),
+			krIndexPush({ id: 900, title: KR_JAN }),
+			krIndexPush({ id: 795, title: KR_OCT })
+		]);
+		const rowC4 = KK.umaKrLatestScheduleRowOf(boardC4);
+		check("C4：索引三条日程稿（809 / 900 / 795）⇒ 取 id 最大的 900（不是首条 809、不是末条 795）",
+			!!rowC4 && rowC4.id === "900" && rowC4.board === "Z4os" && rowC4.title === KR_JAN,
+			JSON.stringify(rowC4));
+		const runC4 = await krIndexRun({ [LIST_URL]: boardC4, [KR_ART_OF(900)]: KR_ART_B, [KR_ART_OF(809)]: KR_ART_A });
+		check("C4：抓取器改抓 Z4os/900（随后跨月补全再抓次新 809，共 3 次请求）",
+			runC4.calls.length === 3 && runC4.calls[0].url === LIST_URL
+			&& runC4.calls[1].url === KR_ART_OF(900) && runC4.calls[2].url === KR_ART_OF(809),
+			JSON.stringify(runC4.calls));
+		check("C4：外显池来自 900（B），809 只补进数组（2 条，含 A）",
+			runC4.rec.gachaFail == null && runC4.rec.banner === KR_BANNER_B
+			&& Array.isArray(runC4.rec.gacha) && runC4.rec.gacha.length === 2
+			&& runC4.rec.gacha.some((x) => x.title === KR_BANNER_A),
+			JSON.stringify([runC4.rec.banner, runC4.rec.gacha && runC4.rec.gacha.map((x) => x.title)]));
+
+		// ── C5：命中非日程词 / 缺板块字段的索引条目不算日程稿 ──
+		//   901 标题同时命中 `스케줄` 与 `업데이트`（UMA_KR_NOT_SCHEDULE_RE）⇒ 必须被剔；
+		//   902 标题合格但没有 `fldid`（board = ""）⇒ 拼不出文章地址，必须被剔。
+		const KR_NOT_SCHED = "우마무스메 프리티 더비 12월 스케줄 업데이트 안내";
+		const boardC5Only = krBoard([krNoticeLink(811, KR_NON_SCHED)], [
+			krIndexPush({ id: 901, title: KR_NOT_SCHED }),
+			krIndexPush({ id: 902, board: null, title: KR_DEC })
+		]);
+		const idxC5 = KK.umaKrArticleIndexOf(boardC5Only);
+		check("C5 对照：两条干扰条目确实被索引解析出来（不是没认出来）",
+			idxC5.length === 2 && idxC5[0].id === "901" && idxC5[0].board === "Z4os"
+			&& idxC5[1].id === "902" && idxC5[1].board === "",
+			JSON.stringify(idxC5));
+		check("C5：非日程词命中（901）/ 缺板块字段（902）⇒ 都不算日程稿（latest = null）",
+			KK.umaKrLatestScheduleRowOf(boardC5Only) === null,
+			JSON.stringify(KK.umaKrLatestScheduleRowOf(boardC5Only)));
+		const boardC5Mix = krBoard([krNoticeLink(811, KR_NON_SCHED)], [
+			krIndexPush({ id: 901, title: KR_NOT_SCHED }),
+			krIndexPush({ id: 902, board: null, title: KR_DEC }),
+			krIndexPush({ id: 809, title: KR_DEC })
+		]);
+		const rowC5Mix = KK.umaKrLatestScheduleRowOf(boardC5Mix);
+		check("C5 对照：同一索引里加回一条带板块的日程稿 ⇒ 选 809，两条干扰条目不参与",
+			!!rowC5Mix && rowC5Mix.id === "809" && rowC5Mix.board === "Z4os",
+			JSON.stringify(rowC5Mix));
+
+		// ── C6 反向证明：不经过 umaKrLatestScheduleRowOf（只用 umaKrScheduleRowOf）拿不到 809 ──
+		const boardC6 = krBoard([krNoticeLink(811, KR_NON_SCHED)], [
+			krIndexPush({ id: 809, title: KR_DEC })
+		]);
+		const rowC6 = KK.umaKrScheduleRowOf(KK.umaKrNoticesOf(boardC6));
+		const latestC6 = KK.umaKrLatestScheduleRowOf(boardC6);
+		const legacyUrlC6 = rowC6 ? `https://m.cafe.daum.net/umamusume-kor/${rowC6.board}/${rowC6.id}` : ART_URL;
+		check("C6 反向证明：只用 umaKrScheduleRowOf 时置顶无日程帖 ⇒ null（索引里确有 809 也拿不到）",
+			rowC6 === null && KK.umaKrArticleIndexOf(boardC6).length === 1
+			&& !!latestC6 && latestC6.id === "809",
+			JSON.stringify([rowC6, KK.umaKrArticleIndexOf(boardC6), latestC6]));
+		check("C6 反向证明：旧路径因此回退配置 url（Z4os/799），到不了索引里的 809",
+			legacyUrlC6 === ART_URL && legacyUrlC6 !== KR_ART_OF(809),
+			JSON.stringify([legacyUrlC6, latestC6 && `https://m.cafe.daum.net/umamusume-kor/${latestC6.board}/${latestC6.id}`]));
+	}
 }
 
 // 记账 transport（uma-kr 专用）：只认置顶列表与当月日程帖两条 URL，其余 404

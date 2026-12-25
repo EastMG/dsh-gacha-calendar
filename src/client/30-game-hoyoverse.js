@@ -510,12 +510,91 @@
 		}
 
 
+		// 官方公告列表：**卡池侧与活动侧轮内共用同一次请求** —— 活动侧要拿「版本 → 更新日期」补起点。
+		// 用法与 30-game-cygames.js 的 GameTora manifest 同一套：按 fetchRoundSeqOf() 判定「同一轮」，
+		// 轮外（设置页「测试来源」/ 离线用例直调抓取器）**不缓存**（调用方可能正是在验「源站此刻返回什么」）。
+		const HSR_CMS_ROUND_TTL_MS = 30000;
+		let hsrCmsListCache = null;   // { url, round, at, promise }
+		async function hsrCmsListOf(url) {
+			const key = String(url == null ? "" : url).trim() || HSR_CMS_LIST_URL;
+			const at = nowMs();
+			const round = fetchRoundSeqOf();
+			const hit = hsrCmsListCache;
+			let promise;
+			if (fetchRoundActive() && hit && hit.url === key && hit.round === round && at - hit.at < HSR_CMS_ROUND_TTL_MS) {
+				promise = hit.promise;
+			} else {
+				promise = proxyFetchJson(key, "https://sr.mihoyo.com/");
+				hsrCmsListCache = { url: key, round, at, promise };
+				promise.catch(() => { if (hsrCmsListCache && hsrCmsListCache.promise === promise) hsrCmsListCache = null; });
+			}
+			return promise;
+		}
+
+
 		// 星铁官方公告列表抓取器（契约：async (url, signal, tz, now) → 载荷 | null）
 		// ⚠️ 不自动回退 bwiki（全站口径：默认源失败 = 失败）。要看 bwiki 请在设置里把卡池来源切到
-		//    「Bwiki 历史跃迁」备选源（`GACHA_FETCHERS["hsr-bwiki"]`）。
+		//    「Bwiki 历史跃迁」备选源（GACHA_FETCHERS["hsr-bwiki"]）。
 		async function fetchHsrGacha(url, signal, tz, now = nowMs()) {
-			const payload = await proxyFetchJson(url || HSR_CMS_LIST_URL, "https://sr.mihoyo.com/");
+			const payload = await hsrCmsListOf(url);
 			return parseHsrWarp(payload, now, tz || "Asia/Shanghai");
+		}
+
+
+		// 「X.Y版本更新后」→ 该版本的更新时刻（**只认官方公告里写明日期的那一条**）。
+		// 公告正文写「2026/12/23 4.8版本更新后」⇒ 版本 4.8 → 2026-12-23 10:00（+08，钟点沿用
+		// HSR_UPDATE_ANCHOR_HOUR，与卡池侧同一处锚定）；公告里也只有版本标签（没有日期）的版本不进表。
+		function hsrVersionStartMapOf(list, tz) {
+			const map = new Map();
+			for (const w of hsrWarpWindowsOf(list, tz)) {
+				if (!w.ver || w.startTs == null) continue;
+				if (w.startText.indexOf(w.ver + "版本更新后") < 0) continue;
+				const prev = map.get(w.ver);
+				if (prev == null || w.startTs < prev) map.set(w.ver, w.startTs);
+			}
+			return map;
+		}
+
+
+		// 活动侧补起点用的版本表。**辅助源失败一律不连累活动侧**：拿不到（网络 / HTTP / 格式不对 /
+		// 结构变了）都按「没有版本表」处理，起点照旧留空 —— 活动侧自己的来源成功就不该被辅助源拖成失败；
+		// CMS 真坏了会在卡池侧显形（默认卡池源就是它）。
+		async function hsrEventVersionStartsOf(tz) {
+			let payload = null;
+			try { payload = await hsrCmsListOf(HSR_CMS_LIST_URL); } catch { return new Map(); }
+			const list = payload && payload.data && payload.data.list;
+			if (!Array.isArray(list)) return new Map();
+			return hsrVersionStartMapOf(list, tz);
+		}
+
+
+		// 活动侧抓取器：bwiki 活动一览（api.php 直连，带 origin=*）+ 起点补齐。
+		// 表里的起点常写成「4.8版本更新后」—— **只有版本标签、没有日期**，按 2026-11-09 的口径它不参与
+		// 在期判定，于是整档版本活动被判成「未公布」。用户 2026-12-26 拍板：**用卡池官方公告已判定的
+		// 版本日期补起点**（只在对得上版本号时补，对不上仍留空 —— 不放开「起点未知算在期」）。
+		const HSR_EVENT_VERSION_START_RE = /(\d+\.\d+)\s*版本更新后/;
+		async function fetchHsrEvents(url, signal, tz) {
+			const apiUrl = url + (url.includes("?") ? "&" : "?") + "origin=*";
+			const res = await transportFetchRaw(apiUrl, { signal, headers: rawHeaders(apiUrl) });
+			if (!res.ok) throw new Error("http-" + res.status);
+			const json = await res.json();
+			const text = json?.parse?.text;
+			if (typeof text !== "string") throw new Error("bad-json");
+			const tzUse = tz || "Asia/Shanghai";
+			const versionStarts = await hsrEventVersionStartsOf(tzUse);
+			return genericEventPayload(text, tzUse, {
+				emitArrays: true,
+				id: "hsr",
+				categoryFacts: true,
+				// 只补「起点未知」的行：startText 是源站原文（如「4.8版本更新后」），版本表里没有这个版本
+				// 就返回 null（照旧留空）。raw 不动 ⇒ 档期原文仍是源站写法。
+				fillStartTs: (item) => {
+					const m = HSR_EVENT_VERSION_START_RE.exec(String((item && item.startText) || ""));
+					if (!m) return null;
+					const ts = versionStarts.get(m[1]);
+					return ts == null ? null : ts;
+				}
+			});
 		}
 
 
@@ -1138,7 +1217,8 @@ async function ns_miyoushe_eventsMiyoushe(url, signal, tz = ns_miyoushe_MIYOUSHE
 				defaultHidden: false,
 				tz: TZ_CN,
 				// 2026-11-09：卡池源换成**官方公告 CMS**（解析逻辑与来源同时变）⇒ 版本号 +1
-				parserVersion: 2,
+				// 2026-12-26：活动侧起点改用官方 CMS 的「版本 → 更新日期」补齐（「X.Y版本更新后」）⇒ 再 +1
+				parserVersion: 3,
 				name: "崩坏：星穹铁道",
 				icon: "https://storage.moegirl.org.cn/moegirl/commons/3/38/HonkaiStarRailIcon_StartingVer3.6_CHN.png!/fw/512",
 				// 默认卡池源 = 官方公告（api-takumi-static content_v2_user iChanId=257，经 host 代理）：
@@ -1261,8 +1341,8 @@ EVENT_FETCHERS["genshin"] = {
 			//    多值按 `<br />` 拆成 category + tags，见 22-fetcher-core.js 的 `categoryValuesOf`）。
 			//    绝区零的 TAG 列本批仍**不读**（留给后续决策）。
 EVENT_FETCHERS["hsr"] = {
-				default: mkMediaWiki((html, tz) => genericEventPayload(html, tz, { emitArrays: true, id: "hsr", categoryFacts: true }))
-			};
+	default: (url, signal, tz) => fetchHsrEvents(url, signal, tz)
+};
 					// 绝区零：默认=官方公告（api-takumi-static，与卡池侧同一接口；活动时间写在公告正文里，
 			// 含"X.Y版本更新后/版本结束"的换算；结束时间未知的活动保留并沉底）→ 备选=Bwiki 活动一览
 EVENT_FETCHERS["zzz"] = {

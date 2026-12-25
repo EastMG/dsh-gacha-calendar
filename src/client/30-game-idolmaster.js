@@ -315,9 +315,29 @@
 			};
 		}
 
-		async function imasMonthItemsOf(brandKey, year, mo, tz) {
+		// 传输层超时 / 取消的判定：`AbortError`（条目预算到点 / 外部取消）、宿主代理 15s 超时
+		// （`src/index.js` 回 502 {error:"timeout"}，92-dsh-env.js 归类成 `proxy-timeout`）以及底层
+		// `ETIMEDOUT` 一类。命中 ⇒ 不拿"当月页还没发布"的兜底去串行补抓上一月页：两次请求相加
+		// 会超过条目预算（25s），最后反而把真实原因盖成"超时"。
+		function imasIsTimeoutErr(err) {
+			const name = String((err && err.name) || "");
+			const msg = String((err && err.message) || err || "");
+			if (name === "AbortError" || /abort/i.test(msg)) return true;
+			if (/^(?:proxy-)?timeout$/i.test(msg)) return true;
+			if (/timed?[-_ ]?out/i.test(msg)) return true;
+			return false;
+		}
+		function imasAbortErrOf(signal) {
+			const reason = signal && signal.reason;
+			if (reason && typeof reason === "object" && reason.name) return reason;
+			const e = new Error("aborted");
+			e.name = "AbortError";
+			return e;
+		}
+
+		async function imasMonthItemsOf(brandKey, year, mo, tz, signal) {
 			const url = imasMonthUrlOf(IMAS_BRANDS[brandKey].slug, year, mo);
-			const html = await proxyFetchText(url, IMAS_REFERER);
+			const html = await proxyFetchText(url, IMAS_REFERER, undefined, undefined, { signal });
 			const table = imasTableOf(html, brandKey);
 			if (!table) throw new Error("imas-" + brandKey + "-no-table");   // 结构变了（不是"未公布"）
 			return imasItemsFromTable(table, brandKey, year, tz);
@@ -327,14 +347,14 @@
 			return (Array.isArray(items) ? items : []).some((x) => coversNow(x, now));
 		}
 
-		async function imasCollect(brandKey, tz) {
+		async function imasCollect(brandKey, tz, signal) {
 			const now = nowMs();
 			const wall = sourceWallParts(now, tz);
 			const prev = imasPrevMonthOf(wall.y, wall.mo);
 			let items = null;
 			let curErr = null;
 			try {
-				items = await imasMonthItemsOf(brandKey, wall.y, wall.mo, tz);
+				items = await imasMonthItemsOf(brandKey, wall.y, wall.mo, tz, signal);
 			} catch (err) {
 				curErr = err;   // 当月页还没发布（月初）/ 结构变 —— 先记下，下面尝试上一月页
 			}
@@ -342,10 +362,12 @@
 				// 结构错（`imas-*`）⇒ **立刻抛**，绝不拿上一月页掩盖「页面改版」；
 				// 只有"当月页还没发布 / 取不到"（传输层错）才用上一月页兜底。
 				if (curErr && /^imas-/.test(String(curErr.message || ""))) throw curErr;
+				// 传输层超时 / 取消 ⇒ 同样立刻抛：串行补抓上一月页只会再吃一次超时，把条目预算耗光。
+				if (curErr && (imasIsTimeoutErr(curErr) || (signal && signal.aborted))) throw curErr;
 				// 当月页取不到 ⇒ 用上一月页兜底（跨月条目本来也只在上一月页里带完整起点）；
 				// 两个都取不到才抛（真失败，用当月页那个错当原因）。
 				try {
-					items = await imasMonthItemsOf(brandKey, prev.y, prev.mo, tz);
+					items = await imasMonthItemsOf(brandKey, prev.y, prev.mo, tz, signal);
 				} catch (err2) {
 					throw curErr || err2;
 				}
@@ -357,9 +379,14 @@
 				// 的 `プラチナスタートレジャー～ダンス・ダンス・ダンス～` 只在上一月页里）。
 				// 上一月页取不到**不当整侧失败**：那只是优化没命中，本月页照用 → 无覆盖即 null。
 				// 代价：当月页某一侧整月都没有该类条目时，每轮会多 1 次请求（总预算仍 ≤2 次/款/轮）。
+				if (signal && signal.aborted) throw imasAbortErrOf(signal);
 				try {
-					items = imasMergeItems(items, await imasMonthItemsOf(brandKey, prev.y, prev.mo, tz));
-				} catch { /* 跨月补抓失败 ⇒ 只用当月页 */ }
+					items = imasMergeItems(items, await imasMonthItemsOf(brandKey, prev.y, prev.mo, tz, signal));
+				} catch (err2) {
+					if (err2 && err2.name === "AbortError") throw err2;
+					if (signal && signal.aborted) throw imasAbortErrOf(signal);
+					/* 跨月补抓失败（含上一月页结构坏）⇒ 只用当月页 */
+				}
 			}
 			return items;
 		}
@@ -368,12 +395,12 @@
 		// 键 =（轮次, 尝试）。失败**不**删缓存：同一次尝试里两侧是同一条地址，删掉只会让活动侧
 		// 对同一个地址再发一次请求（源站慢时两次超时相加，超过条目预算）。重试是新的一次尝试，
 		// 键不同 ⇒ 照常重新抓，分级重试不受影响。
-		function imasCollectInRound(brandKey, tz) {
-			if (!fetchRoundActive()) return imasCollect(brandKey, tz);
+		function imasCollectInRound(brandKey, tz, signal) {
+			if (!fetchRoundActive()) return imasCollect(brandKey, tz, signal);
 			const key = fetchRoundSeqOf() + ":" + fetchAttemptSeqOf();
 			const hit = IMAS_ROUND_CACHE[brandKey];
 			if (hit && hit.key === key) return hit.promise;
-			const promise = imasCollect(brandKey, tz);
+			const promise = imasCollect(brandKey, tz, signal);
 			IMAS_ROUND_CACHE[brandKey] = { key, promise };
 			return promise;
 		}
@@ -431,9 +458,9 @@
 			return out;
 		}
 
-		async function imasFetchBrand(brandKey, tz) {
+		async function imasFetchBrand(brandKey, tz, signal) {
 			const tzUse = tz || IMAS_TZ;
-			const items = await imasCollectInRound(brandKey, tzUse);
+			const items = await imasCollectInRound(brandKey, tzUse, signal);
 			const now = nowMs();
 			const g = imasSidePayloadOf(items.gacha, "gacha", brandKey, tzUse, now);
 			const e = imasSidePayloadOf(items.events, "event", brandKey, tzUse, now);
@@ -441,11 +468,11 @@
 			return Object.assign({}, g || {}, e || {});
 		}
 
-		const imasFetchGakumas = (url, signal, tz) => imasFetchBrand("gakumas", tz);
-		const imasFetchShinycolors = (url, signal, tz) => imasFetchBrand("shinycolors", tz);
-		const imasFetchMillisita = (url, signal, tz) => imasFetchBrand("millisita", tz);
-		const imasFetchDeresute = (url, signal, tz) => imasFetchBrand("deresute", tz);
-		const imasFetchShanison = (url, signal, tz) => imasFetchBrand("shanison", tz);
+		const imasFetchGakumas = (url, signal, tz) => imasFetchBrand("gakumas", tz, signal);
+		const imasFetchShinycolors = (url, signal, tz) => imasFetchBrand("shinycolors", tz, signal);
+		const imasFetchMillisita = (url, signal, tz) => imasFetchBrand("millisita", tz, signal);
+		const imasFetchDeresute = (url, signal, tz) => imasFetchBrand("deresute", tz, signal);
+		const imasFetchShanison = (url, signal, tz) => imasFetchBrand("shanison", tz, signal);
 
 		// ── 条目（每款一个；卡池/活动两侧同一条月份页 ⇒ 一次抓取出两侧）──
 		registerSource({
