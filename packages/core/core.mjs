@@ -719,10 +719,19 @@
 		function buildScrapeInfo(games, result, sources) {
 			const list = Array.isArray(games) ? games : [];
 			const rec = (result && result.games) || {};
-			// "成功"口径 = 两侧都没有**报错**（down）；只有 nomatch（未命中）仍算成功
-			const okCount = list.filter((g) => {
+			// 未配置条目（两侧都没写来源 / 本轮 skipped）不进成功分母（2026-11-09 口径）：
+			// 它们只在悬停明细里写「未配置有效来源」，不冒充成功也不拉低成功率。
+			const srcById = new Map((Array.isArray(sources) ? sources : []).map((x) => [x && x.id, x]));
+			const counted = list.filter((g) => {
 				const r = rec[g.id];
-				if (!r || r.skipped) return false;
+				if (r && r.skipped) return false;
+				const src = srcById.get(g.id);
+				return !(src && !src.url && !src.eventUrl);
+			});
+			// "成功"口径 = 两侧都没有**报错**（down）；只有 nomatch（未命中）仍算成功
+			const okCount = counted.filter((g) => {
+				const r = rec[g.id];
+				if (!r) return false;
 				return !isDown(r.gachaFail) && !isDown(r.eventFail);
 			}).length;
 			// 固定类别顺序：卡池失败 / 活动失败 / 新卡池未公布 / 新活动未公布
@@ -739,13 +748,12 @@
 					return f && f.kind === kind;
 				}).map((g) => g.name)
 			})).filter((grp) => grp.names.length > 0);
-			let info = `成功 ${okCount}/${list.length}`;
+			let info = `成功 ${okCount}/${counted.length}`;
 			groups.forEach((grp) => { info += ` ${grp.label}：${grp.names.join("、")}`; });
 			// 每条的悬停明细：失败/未命中项 + 「那一侧根本没写来源」的未配置项（：同一行、同一种排版，
 			// 名字后一个空格、餐与项用「、」隔开；不加【】）。未配置不算失败，也不进成功分母。
 			// 2026-11-10（用户要求删掉底部失败横条，并去掉「（沿用上次成功数据）」）：
 			// 失败项只写「原因」，不附加是否沿用旧值的说明；横幅那一行文字口径逐字不变。
-			const srcById = new Map((Array.isArray(sources) ? sources : []).map((x) => [x && x.id, x]));
 			const lines = list.map((g) => {
 				const r = rec[g.id] || {};
 				const parts = entryFailParts(r);
@@ -30799,7 +30807,8 @@ const ns_bd2o_LIST_URL = ns_bd2o_API + "/notices?locale=en-us&page=0&limit=10&ca
 const ns_bd2o_REFERER = "https://www.browndust2.com/en-us/news/";
 // 来源标签：用户 2026-12-03 定「官方公告」（不按域名/语言起名）
 const ns_bd2o_SOURCE_LABEL = "官方公告（英文）";
-const ns_bd2o_ICON = "https://www.browndust2.com/img/seo/favicon.png";
+// 官网只有 16×16 favicon（放大发虚）⇒ 用 NEOWIZ 官方 iOS App 的 512×512 图标（App Store CDN）。
+const ns_bd2o_ICON = "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1f/50/dc/1f50dc12-47f3-f3f2-3aa0-13acfcbc0d95/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg";
 // 解析结果缓存 6h：公告 2 周一次，窗口边界只在维护日变（旧源 24h 在新版公告当天会白板到次日）
 const ns_bd2o_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const ns_bd2o_ROUND_TTL_MS = ns_bd2_ROUND_TTL_MS;

@@ -307,7 +307,8 @@ const ns_bd2o_LIST_URL = ns_bd2o_API + "/notices?locale=en-us&page=0&limit=10&ca
 const ns_bd2o_REFERER = "https://www.browndust2.com/en-us/news/";
 // 来源标签：用户 2026-12-03 定「官方公告」（不按域名/语言起名）
 const ns_bd2o_SOURCE_LABEL = "官方公告（英文）";
-const ns_bd2o_ICON = "https://www.browndust2.com/img/seo/favicon.png";
+// 官网只有 16×16 favicon（放大发虚）⇒ 用 NEOWIZ 官方 iOS App 的 512×512 图标（App Store CDN）。
+const ns_bd2o_ICON = "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1f/50/dc/1f50dc12-47f3-f3f2-3aa0-13acfcbc0d95/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg";
 // 解析结果缓存 6h：公告 2 周一次，窗口边界只在维护日变（旧源 24h 在新版公告当天会白板到次日）
 const ns_bd2o_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const ns_bd2o_ROUND_TTL_MS = ns_bd2_ROUND_TTL_MS;

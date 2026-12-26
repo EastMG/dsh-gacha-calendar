@@ -110,8 +110,8 @@ export default async function run() {
 		check("两侧都配置 ⇒ 不再出厂隐藏（defaultHidden = false；活动侧细则见 cases-bd2-event.mjs）",
 			!!s && s.defaultHidden === false, s && String(s.defaultHidden));
 		check("有配色（面板「颜色 = 游戏」）", !!s && /^#[0-9A-F]{6}$/i.test(String(s.color)), s && String(s.color));
-		check("图标取自官方站（/img/seo/favicon.png）",
-			!!s && s.icon === "https://www.browndust2.com/img/seo/favicon.png", s && s.icon);
+		check("图标取自官方 App 图标（512×512；官网 favicon 只有 16×16 会发虚）",
+			!!s && s.icon === "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/1f/50/dc/1f50dc12-47f3-f3f2-3aa0-13acfcbc0d95/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg", s && s.icon);
 		check("id 全局唯一（没和既有来源撞 id）", new Set(allIds()).size === allIds().length, String(allIds().length));
 		check("常量与实现一致（两个源的 URL / 标签 / 缓存 TTL / tz）",
 			B.BROWNDUST2_TZ === "Asia/Seoul" && B.BROWNDUST2_SOURCE_ZONE === "Asia/Seoul"

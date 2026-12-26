@@ -111,7 +111,7 @@ export default async function run() {
 		const result = { games: { cfg: {}, half: {}, none: {} } };
 		const got = T.buildScrapeInfo(games, result, sources);
 		check("刷新横幅文字不再含「跳过」", !/跳过/.test(got.info), got.info);
-		check("横幅文字 = 成功 3/3（未配置不计入分母也不报跳过）", got.info === "成功 3/3", got.info);
+		check("横幅文字 = 成功 2/2（未配置条目不计入分母也不报跳过）", got.info === "成功 2/2", got.info);
 		check("两侧都没写来源 ⇒ 两项未配置同行（名字后一个空格，项目用「、」）",
 			got.lines.includes("未配置 卡池未配置有效来源、活动未配置有效来源"), JSON.stringify(got.lines));
 		check("只有卡池源 ⇒ 只报活动侧未配置",
@@ -121,6 +121,10 @@ export default async function run() {
 			const r2 = T.buildScrapeInfo(games, result);
 			return r2.info === "成功 3/3" && r2.lines.length === 0;
 		})());
+		check("结果里标记 skipped 的条目同样不进分母（不依赖 sources）", (() => {
+			const r3 = T.buildScrapeInfo(games, { games: { cfg: {}, half: {}, none: { skipped: true } } });
+			return r3.info === "成功 2/2";
+		})(), T.buildScrapeInfo(games, { games: { cfg: {}, half: {}, none: { skipped: true } } }).info);
 	}
 
 	// ─────────────────────① 注册项：5 条都在、字段齐全、id 唯一 ─────────────────────

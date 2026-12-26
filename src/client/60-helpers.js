@@ -392,10 +392,19 @@
 		function buildScrapeInfo(games, result, sources) {
 			const list = Array.isArray(games) ? games : [];
 			const rec = (result && result.games) || {};
-			// "成功"口径 = 两侧都没有**报错**（down）；只有 nomatch（未命中）仍算成功
-			const okCount = list.filter((g) => {
+			// 未配置条目（两侧都没写来源 / 本轮 skipped）不进成功分母（2026-11-09 口径）：
+			// 它们只在悬停明细里写「未配置有效来源」，不冒充成功也不拉低成功率。
+			const srcById = new Map((Array.isArray(sources) ? sources : []).map((x) => [x && x.id, x]));
+			const counted = list.filter((g) => {
 				const r = rec[g.id];
-				if (!r || r.skipped) return false;
+				if (r && r.skipped) return false;
+				const src = srcById.get(g.id);
+				return !(src && !src.url && !src.eventUrl);
+			});
+			// "成功"口径 = 两侧都没有**报错**（down）；只有 nomatch（未命中）仍算成功
+			const okCount = counted.filter((g) => {
+				const r = rec[g.id];
+				if (!r) return false;
 				return !isDown(r.gachaFail) && !isDown(r.eventFail);
 			}).length;
 			// 固定类别顺序：卡池失败 / 活动失败 / 新卡池未公布 / 新活动未公布
@@ -412,13 +421,12 @@
 					return f && f.kind === kind;
 				}).map((g) => g.name)
 			})).filter((grp) => grp.names.length > 0);
-			let info = `成功 ${okCount}/${list.length}`;
+			let info = `成功 ${okCount}/${counted.length}`;
 			groups.forEach((grp) => { info += ` ${grp.label}：${grp.names.join("、")}`; });
 			// 每条的悬停明细：失败/未命中项 + 「那一侧根本没写来源」的未配置项（：同一行、同一种排版，
 			// 名字后一个空格、餐与项用「、」隔开；不加【】）。未配置不算失败，也不进成功分母。
 			// 2026-11-10（用户要求删掉底部失败横条，并去掉「（沿用上次成功数据）」）：
 			// 失败项只写「原因」，不附加是否沿用旧值的说明；横幅那一行文字口径逐字不变。
-			const srcById = new Map((Array.isArray(sources) ? sources : []).map((x) => [x && x.id, x]));
 			const lines = list.map((g) => {
 				const r = rec[g.id] || {};
 				const parts = entryFailParts(r);
