@@ -1364,18 +1364,24 @@
 		//    `sourceInstant` 平移）。**不要**在这里加 tz 参数：60-helpers 在本仓库的两个产物里位置不同
 		//    （core 里在模块顶层、15-env 在 createEngine 内），在这里引用 `sourceInstant` 会静默退化成
 		//    本机时区（2026-11-07 实测过：core 产物里数组 ts 全体偏 8 小时，而 lib 里是对的）。
+		//   支持两种形态：`MM-DD HH:MM ~ MM-DD HH:MM`（无年份，按 now 补）与
+		//   `YYYY-MM-DD HH:MM ~ YYYY-MM-DD HH:MM`（两端带年份 —— `fmtWindow` 的跨年形态；
+		//   2026-12-26 修：以前只认无年份形态，跨年档期读不出 ⇒ 面板把有起止时间的档期显示成「长期」）。
+		//   两端各自可选年份（`YYYY-MM-DD` 或 `MM-DD`，时刻可省）。
 		function parseDisplayRange(str, now) {
 			if (typeof str !== "string") return null;
 			const parts = str.split(/~/).map((x) => x.trim());
 			if (parts.length < 2) return null;
 			const parsePart = (p) => {
-				const m = p.match(/^(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/);
+				const m = p.match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/);
 				if (!m) return null;
-				const mo = Number(m[1]), d = Number(m[2]);
+				const y = m[1] ? Number(m[1]) : null;
+				const mo = Number(m[2]), d = Number(m[3]);
 				if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-				const h = m[3] ? Number(m[3]) : 0;
-				const mi = m[4] ? Number(m[4]) : 0;
-				return { mo, d, h, mi, base: new Date(now.getFullYear(), mo - 1, d, h, mi).getTime() };
+				const h = m[4] ? Number(m[4]) : 0;
+				const mi = m[5] ? Number(m[5]) : 0;
+				if (h > 23 || mi > 59) return null;
+				return { y, mo, d, h, mi, base: new Date(y == null ? now.getFullYear() : y, mo - 1, d, h, mi).getTime() };
 			};
 			const a = parsePart(parts[0]);
 			const b = parsePart(parts[1]);
@@ -1392,8 +1398,16 @@
 			//   嵌套层不同（core 顶层 / lib 在 createEngine 内）⇒ 真机报 `endsNextYear is not defined`。
 			//   这里用数值键比较（月*100+日），不写明面的月/日两段条件。
 			const mdKey = (x) => x.mo * 100 + x.d;
-			if (mdKey(b) < mdKey(a)) {
-				// 起点年份：起点月比 now 月晚 6 个月以上 ⇒ 起点是上一年（与 `inferYear` 同一条界；
+			if (a.y != null) {
+				// 起点写了年份 ⇒ 终点未写年份时按"结束月日早于开始 ⇒ 次年"补（两端都写就用各自的）
+				const ey = b.y != null ? b.y : (mdKey(b) < mdKey(a) ? a.y + 1 : a.y);
+				endTs = new Date(ey, b.mo - 1, b.d, b.h, b.mi).getTime();
+			} else if (b.y != null) {
+				// 只写了终点年份（罕见）：起点未写时按"起月日晚于止 ⇒ 上一年"补
+				const sy = mdKey(a) > mdKey(b) ? b.y - 1 : b.y;
+				startTs = new Date(sy, a.mo - 1, a.d, a.h, a.mi).getTime();
+			} else if (mdKey(b) < mdKey(a)) {
+				// 两端都没写年份且跨年：起点年份：起点月比 now 月晚 6 个月以上 ⇒ 起点是上一年（与 `inferYear` 同一条界；
 				// 不这样锚的话，now 已进入次年 1 月时跨年窗口两端各晚一年）；终点恒为起点次年。
 				const sy = a.mo > now.getMonth() + 1 + 6 ? now.getFullYear() - 1 : now.getFullYear();
 				startTs = new Date(sy, a.mo - 1, a.d, a.h, a.mi).getTime();
@@ -20598,6 +20612,10 @@ GACHA_FETCHERS["tof-gamenews"] = (url, signal, tz, now) => ns_tof_gacha(url, sig
 		const YYS_SUMMON_TIME_RE = /^(?:[※*·●▸➤〓【\[]\s*)?(?:首期|第\s*\d+\s*期|本期|下期)?\s*召唤时间\s*[】\]]?\s*[：:]?\s*(.*)$/;
 		// 角色标签：`概率UP式神`（11-10）/ `自选概率UP式神范围`（12-01，标签下多一行「式神时间范围」）。
 		const YYS_UP_ROLES_RE = /^(?:[※*·●▸➤〓【\[]\s*)?(?:自选)?\s*概率\s*UP\s*式神\s*(?:范围)?\s*[】\]]?\s*[：:]?\s*(.*)$/i;
+		// 第三路兜底（2026-12-26 修）：标签行 `XX召唤活动开启时间`（前缀 = 池名，如「诞生之遇」）。
+		// 只认带「召唤活动」的档期标签，不吃 `※活动时间` / `※召唤活动`（后者只有起点、没有终点也不匹配）；
+		// 前缀限 16 字且不含空白/括号/冒号，避免把整句正文误当标签。
+		const YYS_SUMMON_OPEN_RE = /^(?:[※*·●▸➤〓【\[]\s*)?(?:[「『]([^」』]{1,24})[」』]\s*)?([^\s:：*·●▸➤〓【】\[\]「」『』]{0,16}?)\s*(?:限时)?召唤活动(?:开启)?时间\s*[】\]]?\s*[：:]?\s*(.*)$/;
 
 		function yysGachaRowsOf(blocks, tz, refYear, anchor) {
 			const out = [];
@@ -20619,7 +20637,29 @@ GACHA_FETCHERS["tof-gamenews"] = (url, signal, tz, now) => ns_tof_gacha(url, sig
 				}
 				// 轮换池（今忆召唤一类）：段头去掉 `N.` 前缀后取「池名」，档期/角色按标签取（见上方三只正则）。
 				const rot = YYS_ROTATING_RE.exec(head.replace(/^\d+\.\s*/, ""));
-				if (!rot) continue;
+				// 第三路（2026-12-26 修）：段头既不是「XX」限时召唤活动、也不是「池名」开头的轮换段，
+				// 但段内挂着 `XX召唤活动开启时间` 标签（12-09 公告 `6.师走「诞生庆典」开启！` 的
+				// `※诞生之遇召唤活动开启时间 / 12月17日0:00-12月31日23:59`）。
+				// 池名：标签前缀（诞生之遇）→ 标签里的「…」→ 段头「…」→ 段头文字；档期仍走同一套 yysWindowOf。
+				if (!rot) {
+					let open = null;
+					for (let i = 1; i < lines.length; i++) {
+						const lab = YYS_SUMMON_OPEN_RE.exec(lines[i]);
+						if (!lab) continue;
+						const rest = (lab[3] || "").trim();
+						const w = yysWindowOf(rest ? rest : (lines[i + 1] || ""), tz, refYear, anchor);
+						if (w) { open = { name: (lab[1] || lab[2] || "").trim(), win: w }; break; }
+					}
+					if (!open) continue;
+					let openName = open.name;
+					if (!openName) {
+						const hm = /[「『]([^」』]+)[」』]/.exec(head);
+						openName = hm ? hm[1].trim() : head.replace(/^\d+\.\s*/, "").replace(/\s+/g, " ").trim();
+					}
+					if (!openName) continue;
+					out.push({ banner: openName, roles: "", ...open.win });
+					continue;
+				}
 				// 档期：段内第一个 `(首期|第N期|本期)?召唤时间` 标签；同行有尾巴吃同行，否则吃下一行。
 				let win = null;
 				for (let i = 1; i < lines.length; i++) {
@@ -22355,25 +22395,31 @@ async function ns_sekai_eventsSekai(url, signal, tz = "Asia/Shanghai", now = now
 				}
 			}
 			// 4. 活动侧（两侧共用）
+			// 2026-12-26 修：活动名与档期解析**解耦** —— 国际服活动条目（743838）标题
+			// 现在只写活动名（「夏日约定复刻」，没有【…】档期），旧逻辑把整段包在 `if (rng)` 里，
+			// 标题解不出日期就连活动名一起丢（活动侧 nomatch）。现在先取活动名，档期有则用标题、
+			// 国际服无标题档期时由下方同页「当期卡池」表的窗口回填（见步骤 5 之后）。
 			let eventWindow = null;
+			let eventName = "";
 			const eventTitle = eventEntry ? await getTitle(eventEntry) : "";
 			if (eventTitle) {
+				// 活动名：只删可识别的游戏/服别前缀与"活动攻略整理"类后缀 + 末尾日期括号；
+				// 名字里的标点（! ~ ！ ～ 等）与「复刻」都保留
+				// 如 "蔚蓝档案国际服 比赛开始~目标！满贯全垒打！~ 复刻活动攻略整理【09/01~09/15】"
+				//    → "比赛开始~目标！满贯全垒打！~ 复刻"
+				const cleaned = String(eventTitle)
+					.replace(/【[^】]*\d[^】]*】/g, "")
+					.replace(/^蔚蓝档案\s*/, "")
+					.replace(/^(?:日服|国际服|国服)?\s*(?:当期)?\s*(?:活动|卡池)(?:攻略|评测)?[^：:]*[:：]\s*/, "")
+					.replace(/^(?:日服|国际服|国服)\s*(?:当期)?\s*(?:活动|卡池)\s*/, "")
+					.replace(/^(?:日服|国际服|国服)\s*[:：]?\s*/, "")
+					.replace(/活动一图攻略整理|活动攻略整理|攻略整理$/, "")
+					.trim();
+				eventName = cleaned || String(eventTitle).replace(/【[^】]*\d[^】]*】/g, "").trim();
 				const rng = parseGkRange(eventTitle, nowYear);
 				if (rng) {
 					eventWindow = rng;
-					// 活动名：只删可识别的游戏/服别前缀与"活动攻略整理"类后缀 + 末尾日期括号；
-					// 名字里的标点（! ~ ！ ～ 等）与「复刻」都保留
-					// 如 "蔚蓝档案国际服 比赛开始~目标！满贯全垒打！~ 复刻活动攻略整理【09/01~09/15】"
-					//    → "比赛开始~目标！满贯全垒打！~ 复刻"
-					const cleaned = String(eventTitle)
-						.replace(/【[^】]*\d[^】]*】/g, "")
-						.replace(/^蔚蓝档案\s*/, "")
-						.replace(/^(?:日服|国际服|国服)?\s*(?:当期)?\s*(?:活动|卡池)(?:攻略|评测)?[^：:]*[:：]\s*/, "")
-						.replace(/^(?:日服|国际服|国服)\s*(?:当期)?\s*(?:活动|卡池)\s*/, "")
-						.replace(/^(?:日服|国际服|国服)\s*[:：]?\s*/, "")
-						.replace(/活动一图攻略整理|活动攻略整理|攻略整理$/, "")
-						.trim();
-					data.event = cleaned || String(eventTitle).replace(/【[^】]*\d[^】]*】/g, "").trim();
+					data.event = eventName;
 					data.eventDates = rng.raw;
 					if (!isJp) {
 						// 国际服：标题里只有日期（GameKee 不写钟点）⇒ 按仓库通用约定展开成 `00:00 ~ 23:59`，
@@ -22406,6 +22452,15 @@ async function ns_sekai_eventsSekai(url, signal, tz = "Asia/Shanghai", now = now
 			data.bannerDates = fmtWindow(pool.win.startTs, pool.win.endTs);
 			data.bannerDatesRaw = pool.win.raw || "";
 			bannerWin = { startTs: pool.win.startTs, endTs: pool.win.endTs };
+			// 国际服活动标题没有【…】档期（2026-12-26 现场：「夏日约定复刻」）：
+			// 同页「当期卡池」表就是当期档期（与活动同步上下线）⇒ 用同一份 GameKee 响应的 pool.win 回填。
+			// 不跨源、不猜：池表没覆盖 now 时 fetchGkBaCurrentPool 已返回 null，这里不会凭空造窗口。
+			if (!eventWindow && eventName) {
+				eventWindow = { startTs: pool.win.startTs, endTs: pool.win.endTs };
+				data.event = eventName;
+				data.eventDates = data.bannerDates;
+				data.eventDatesRaw = pool.win.raw || data.bannerDatesRaw || "";
+			}
 			return emitGameKeeArrays(data);
 		}
 

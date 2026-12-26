@@ -60,7 +60,7 @@
 
 		// 源站墙钟文本 + 源站 tz → 本机时区文本。
 		// 返回 null = 换算不了（调用方回落原文，**绝不**显示一个错的钟点）：
-		//   · 文本不是「MM-DD HH:MM ~ MM-DD HH:MM」形态（跨年带年份 / "版本更新后 ~ …" / "长期"）
+		//   · 文本不是「[YYYY-]MM-DD HH:MM ~ [YYYY-]MM-DD HH:MM」形态（"版本更新后 ~ …" / "长期"）
 		//   · 条目没声明 tz（自定义条目；`sourceOffsetMinutes` 也不认识的时区名）
 		function localWinText(text, tz, now) {
 			if (!tz) return null;

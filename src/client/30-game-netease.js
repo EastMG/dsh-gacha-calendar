@@ -850,6 +850,10 @@
 		const YYS_SUMMON_TIME_RE = /^(?:[※*·●▸➤〓【\[]\s*)?(?:首期|第\s*\d+\s*期|本期|下期)?\s*召唤时间\s*[】\]]?\s*[：:]?\s*(.*)$/;
 		// 角色标签：`概率UP式神`（11-10）/ `自选概率UP式神范围`（12-01，标签下多一行「式神时间范围」）。
 		const YYS_UP_ROLES_RE = /^(?:[※*·●▸➤〓【\[]\s*)?(?:自选)?\s*概率\s*UP\s*式神\s*(?:范围)?\s*[】\]]?\s*[：:]?\s*(.*)$/i;
+		// 第三路兜底（2026-12-26 修）：标签行 `XX召唤活动开启时间`（前缀 = 池名，如「诞生之遇」）。
+		// 只认带「召唤活动」的档期标签，不吃 `※活动时间` / `※召唤活动`（后者只有起点、没有终点也不匹配）；
+		// 前缀限 16 字且不含空白/括号/冒号，避免把整句正文误当标签。
+		const YYS_SUMMON_OPEN_RE = /^(?:[※*·●▸➤〓【\[]\s*)?(?:[「『]([^」』]{1,24})[」』]\s*)?([^\s:：*·●▸➤〓【】\[\]「」『』]{0,16}?)\s*(?:限时)?召唤活动(?:开启)?时间\s*[】\]]?\s*[：:]?\s*(.*)$/;
 
 		function yysGachaRowsOf(blocks, tz, refYear, anchor) {
 			const out = [];
@@ -871,7 +875,29 @@
 				}
 				// 轮换池（今忆召唤一类）：段头去掉 `N.` 前缀后取「池名」，档期/角色按标签取（见上方三只正则）。
 				const rot = YYS_ROTATING_RE.exec(head.replace(/^\d+\.\s*/, ""));
-				if (!rot) continue;
+				// 第三路（2026-12-26 修）：段头既不是「XX」限时召唤活动、也不是「池名」开头的轮换段，
+				// 但段内挂着 `XX召唤活动开启时间` 标签（12-09 公告 `6.师走「诞生庆典」开启！` 的
+				// `※诞生之遇召唤活动开启时间 / 12月17日0:00-12月31日23:59`）。
+				// 池名：标签前缀（诞生之遇）→ 标签里的「…」→ 段头「…」→ 段头文字；档期仍走同一套 yysWindowOf。
+				if (!rot) {
+					let open = null;
+					for (let i = 1; i < lines.length; i++) {
+						const lab = YYS_SUMMON_OPEN_RE.exec(lines[i]);
+						if (!lab) continue;
+						const rest = (lab[3] || "").trim();
+						const w = yysWindowOf(rest ? rest : (lines[i + 1] || ""), tz, refYear, anchor);
+						if (w) { open = { name: (lab[1] || lab[2] || "").trim(), win: w }; break; }
+					}
+					if (!open) continue;
+					let openName = open.name;
+					if (!openName) {
+						const hm = /[「『]([^」』]+)[」』]/.exec(head);
+						openName = hm ? hm[1].trim() : head.replace(/^\d+\.\s*/, "").replace(/\s+/g, " ").trim();
+					}
+					if (!openName) continue;
+					out.push({ banner: openName, roles: "", ...open.win });
+					continue;
+				}
 				// 档期：段内第一个 `(首期|第N期|本期)?召唤时间` 标签；同行有尾巴吃同行，否则吃下一行。
 				let win = null;
 				for (let i = 1; i < lines.length; i++) {

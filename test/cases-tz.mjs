@@ -92,7 +92,20 @@ export default async function run() {
 
 		// 换算不了的一律 null（宁可显示源站原文，也不显示一个错的本地钟点）
 		check("没有 tz（自定义条目）→ null，回落原文", localWinText("09-28 07:00 ~ 10-21 11:59", null, now) === null);
-		check("带年份的跨年文本 → null（解析不了就不换算）", localWinText("2026-12-28 06:00 ~ 2027-01-05 04:59", "Asia/Tokyo", now) === null);
+		// 2026-12-26 修：带年份的跨年文本（fmtWindow 的跨年形态）也要能换算 —— 以前返回 null，面板会把
+		// 有起止时间的跨年档期显示成「长期」。这里与独立算法 sourceInstant + fmtWindow 交叉验证。
+		const crossYear = "2026-12-28 06:00 ~ 2027-01-05 04:59";
+		const crossExpect = fmtWindow(sourceInstant(2026, 12, 28, 6, 0, "Asia/Tokyo"), sourceInstant(2027, 1, 5, 4, 59, "Asia/Tokyo"));
+		check("带年份的跨年文本 → 按原文年份换算（不再返回 null）",
+			localWinText(crossYear, "Asia/Tokyo", now) === crossExpect,
+			JSON.stringify([localWinText(crossYear, "Asia/Tokyo", now), crossExpect]));
+		const prYear = T.parseDisplayRange("2026-12-16 10:00 ~ 2027-01-26 14:59", new Date(2026, 11, 26, 12, 0, 0));
+		check("parseDisplayRange 带年份：2026-12-16 10:00 ~ 2027-01-26 14:59（年份照原文，不按 now 补）",
+			!!prYear && prYear.startTs === new Date(2026, 11, 16, 10, 0).getTime()
+				&& prYear.endTs === new Date(2027, 0, 26, 14, 59).getTime(), JSON.stringify(prYear));
+		const prMixed = T.parseDisplayRange("2026-12-30 11:00 ~ 01-05 10:59", new Date(2026, 11, 26, 12, 0, 0));
+		check("parseDisplayRange 只有起点带年份 + 跨年 ⇒ 终点补次年",
+			!!prMixed && prMixed.endTs === new Date(2027, 0, 5, 10, 59).getTime(), JSON.stringify(prMixed));
 		check("不是区间文本（「版本更新后 ~ …」/「长期」/ 空串）→ null",
 			localWinText("版本更新后 ~ 10-21 11:59", "Asia/Tokyo", now) === null
 			&& localWinText("长期", "Asia/Tokyo", now) === null
@@ -202,6 +215,33 @@ export default async function run() {
 		check("轮播那一行的事项名与表格同口径（tickerItemsOf.title === scheduleNormalize.show）",
 			tick.length === 1 && tick[0].title === pool.show && tick[0].title !== g.banner,
 			JSON.stringify(tick.map((x) => [x.key, x.title])));
+	}
+
+	// ── ⑥b 跨年档期（2026-12-26 修）：带年份的窗口要算出绝对起止，不能退化成「无结束时间 · 长期」 ──
+	// 现场（2026-12-26 截图）：原神活动「她所眷爱的世界」（2026-12-16 10:00 ~ 2027-01-26 14:59）与
+	// 崩坏3卡池「时光追忆丨服装补给限时开启！」（2026-12-25 12:00 ~ 2027-01-08 12:00）明明是跨年窗口，
+	// 面板却显示「长期 / 无结束时间」—— parseDisplayRange 以前只认不带年份的 MM-DD 形态。
+	{
+		const nowX = new Date(2026, 11, 26, 12, 0, 0);
+		const evX = scheduleNormalize({
+			id: "genshin", tz: "Asia/Shanghai", event: "「她所眷爱的世界」",
+			eventDates: "2026-12-16 10:00 ~ 2027-01-26 14:59"
+		}, "event", nowX);
+		check("跨年活动档期（带年份）⇒ state = live、绝对起止 = 2026-12-16 02:00Z ~ 2027-01-26 06:59Z（不再 long）",
+			!!evX && evX.state === "live" && evX.startTs === Date.UTC(2026, 11, 16, 2, 0)
+				&& evX.endTs === Date.UTC(2027, 0, 26, 6, 59),
+			JSON.stringify(evX && [evX.state, evX.startTs, evX.endTs]));
+		const gcX = scheduleNormalize({
+			id: "bh3", tz: "Asia/Shanghai", banner: "时光追忆丨服装补给限时开启！",
+			bannerDates: "2026-12-25 12:00 ~ 2027-01-08 12:00"
+		}, "gacha", nowX);
+		check("跨年卡池档期（带年份）⇒ state = live、绝对起止 = 2026-12-25 04:00Z ~ 2027-01-08 04:00Z（不再 long）",
+			!!gcX && gcX.state === "live" && gcX.startTs === Date.UTC(2026, 11, 25, 4, 0)
+				&& gcX.endTs === Date.UTC(2027, 0, 8, 4, 0),
+			JSON.stringify(gcX && [gcX.state, gcX.startTs, gcX.endTs]));
+		check("反证：真「长期」（没有窗口文本）仍为 long 且 endTs = 0",
+			scheduleNormalize({ id: "x", event: "长期活动", eventDates: "长期" }, "event", nowX).state === "long"
+			&& scheduleNormalize({ id: "x", event: "长期活动", eventDates: "长期" }, "event", nowX).endTs === 0);
 	}
 
 	// ── ⑦ 源站墙钟原文（`*Raw`）跨时区逐字相同（2026-11-07 修：`range2` / `fmtWindow` 漏传 tz）──────

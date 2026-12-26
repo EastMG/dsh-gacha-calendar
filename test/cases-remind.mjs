@@ -232,10 +232,9 @@ export default async function run() {
 				!!a && !!b && a.startTs === b.startTs && a.endTs === b.endTs,
 				JSON.stringify([a, b]));
 		}
-		// 跨年档期（`12-30 ~ 01-05`）**故意不与面板对比**：面板那条链会先把档期换算成本机文本，
-		// 跨年时 fmtWindow 给两端补上年份，而 parseDisplayRange 读不出带年份的文本 ⇒ 面板在部分本机时区下
-		// 直接判"读不出"（既有行为，不是本次引入）。提醒这一侧只按源站 tz 算，与运行环境时区无关，
-		// 所以这里用 sourceInstant 独立对照（CI 跑 UTC、开发机跑 +08 都必须绿）。
+		// 跨年档期（`12-30 ~ 01-05`）：提醒侧只按源站 tz 算，与运行环境时区无关，
+		// 这里用 sourceInstant 独立对照（CI 跑 UTC、开发机跑 +08 都必须绿）。
+		// （2026-12-26 起 parseDisplayRange 也支持带年份的跨年文本 ⇒ 面板侧不再把跨年档期判成读不出。）
 		{
 			const crossText = "12-30 10:00 ~ 01-05 10:00";
 			const w = remindWindowOf(crossText, NOW, "Asia/Shanghai");
@@ -263,13 +262,16 @@ export default async function run() {
 					JSON.stringify([wx && new Date(wx.startTs).toISOString(), wx && new Date(wx.endTs).toISOString()]));
 			}
 		}
-		// 跨年档期在抓取契约里是**两端带年份**的（test/README 的契约）；面板那边读不出（会退化成原文），
-		// 提醒这一侧按契约读得出来 —— 这是**有意的差异**，两条都钉住，免得哪天被"对齐"掉：
+		// 跨年档期在抓取契约里是**两端带年份**的（test/README 的契约）；2026-12-26 起面板侧也读得出来，
+		// 两侧对同一段文本必须给出同一个绝对窗口：
 		const yearText = "2026-10-26 15:00 ~ 2027-01-31 23:59";
+		const yearRemind = remindWindowOf(yearText, NOW, tz);
 		check("带年份的跨年档期：提醒侧读得出绝对窗口（按抓取契约）",
-			!!remindWindowOf(yearText, NOW, tz) && remindWindowOf(yearText, NOW, tz).endTs === sourceInstant(2027, 1, 31, 23, 59, tz));
-		check("同一段文本：面板 dueWindowOf 读不出（提醒侧是有意的补充，不是分叉）",
-			dueWindowOf({ bannerDates: yearText, tz }, true, new Date(NOW)) === null);
+			!!yearRemind && yearRemind.endTs === sourceInstant(2027, 1, 31, 23, 59, tz));
+		const yearPanel = dueWindowOf({ bannerDates: yearText, tz }, true, new Date(NOW));
+		check("同一段文本：面板 dueWindowOf 也读得出，且与提醒侧逐毫秒一致",
+			!!yearPanel && !!yearRemind && yearPanel.startTs === yearRemind.startTs && yearPanel.endTs === yearRemind.endTs,
+			JSON.stringify([yearPanel, yearRemind]));
 
 		check("读不出来的档期一律 null（绝不硬凑一个猜的时刻）",
 			remindWindowOf("版本更新后 ~ 10-21 11:59", NOW, tz) === null

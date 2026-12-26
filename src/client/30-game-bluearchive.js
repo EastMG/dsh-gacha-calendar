@@ -664,25 +664,31 @@
 				}
 			}
 			// 4. 活动侧（两侧共用）
+			// 2026-12-26 修：活动名与档期解析**解耦** —— 国际服活动条目（743838）标题
+			// 现在只写活动名（「夏日约定复刻」，没有【…】档期），旧逻辑把整段包在 `if (rng)` 里，
+			// 标题解不出日期就连活动名一起丢（活动侧 nomatch）。现在先取活动名，档期有则用标题、
+			// 国际服无标题档期时由下方同页「当期卡池」表的窗口回填（见步骤 5 之后）。
 			let eventWindow = null;
+			let eventName = "";
 			const eventTitle = eventEntry ? await getTitle(eventEntry) : "";
 			if (eventTitle) {
+				// 活动名：只删可识别的游戏/服别前缀与"活动攻略整理"类后缀 + 末尾日期括号；
+				// 名字里的标点（! ~ ！ ～ 等）与「复刻」都保留
+				// 如 "蔚蓝档案国际服 比赛开始~目标！满贯全垒打！~ 复刻活动攻略整理【09/01~09/15】"
+				//    → "比赛开始~目标！满贯全垒打！~ 复刻"
+				const cleaned = String(eventTitle)
+					.replace(/【[^】]*\d[^】]*】/g, "")
+					.replace(/^蔚蓝档案\s*/, "")
+					.replace(/^(?:日服|国际服|国服)?\s*(?:当期)?\s*(?:活动|卡池)(?:攻略|评测)?[^：:]*[:：]\s*/, "")
+					.replace(/^(?:日服|国际服|国服)\s*(?:当期)?\s*(?:活动|卡池)\s*/, "")
+					.replace(/^(?:日服|国际服|国服)\s*[:：]?\s*/, "")
+					.replace(/活动一图攻略整理|活动攻略整理|攻略整理$/, "")
+					.trim();
+				eventName = cleaned || String(eventTitle).replace(/【[^】]*\d[^】]*】/g, "").trim();
 				const rng = parseGkRange(eventTitle, nowYear);
 				if (rng) {
 					eventWindow = rng;
-					// 活动名：只删可识别的游戏/服别前缀与"活动攻略整理"类后缀 + 末尾日期括号；
-					// 名字里的标点（! ~ ！ ～ 等）与「复刻」都保留
-					// 如 "蔚蓝档案国际服 比赛开始~目标！满贯全垒打！~ 复刻活动攻略整理【09/01~09/15】"
-					//    → "比赛开始~目标！满贯全垒打！~ 复刻"
-					const cleaned = String(eventTitle)
-						.replace(/【[^】]*\d[^】]*】/g, "")
-						.replace(/^蔚蓝档案\s*/, "")
-						.replace(/^(?:日服|国际服|国服)?\s*(?:当期)?\s*(?:活动|卡池)(?:攻略|评测)?[^：:]*[:：]\s*/, "")
-						.replace(/^(?:日服|国际服|国服)\s*(?:当期)?\s*(?:活动|卡池)\s*/, "")
-						.replace(/^(?:日服|国际服|国服)\s*[:：]?\s*/, "")
-						.replace(/活动一图攻略整理|活动攻略整理|攻略整理$/, "")
-						.trim();
-					data.event = cleaned || String(eventTitle).replace(/【[^】]*\d[^】]*】/g, "").trim();
+					data.event = eventName;
 					data.eventDates = rng.raw;
 					if (!isJp) {
 						// 国际服：标题里只有日期（GameKee 不写钟点）⇒ 按仓库通用约定展开成 `00:00 ~ 23:59`，
@@ -715,6 +721,15 @@
 			data.bannerDates = fmtWindow(pool.win.startTs, pool.win.endTs);
 			data.bannerDatesRaw = pool.win.raw || "";
 			bannerWin = { startTs: pool.win.startTs, endTs: pool.win.endTs };
+			// 国际服活动标题没有【…】档期（2026-12-26 现场：「夏日约定复刻」）：
+			// 同页「当期卡池」表就是当期档期（与活动同步上下线）⇒ 用同一份 GameKee 响应的 pool.win 回填。
+			// 不跨源、不猜：池表没覆盖 now 时 fetchGkBaCurrentPool 已返回 null，这里不会凭空造窗口。
+			if (!eventWindow && eventName) {
+				eventWindow = { startTs: pool.win.startTs, endTs: pool.win.endTs };
+				data.event = eventName;
+				data.eventDates = data.bannerDates;
+				data.eventDatesRaw = pool.win.raw || data.bannerDatesRaw || "";
+			}
 			return emitGameKeeArrays(data);
 		}
 

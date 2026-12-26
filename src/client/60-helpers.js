@@ -1040,18 +1040,24 @@
 		//    `sourceInstant` 平移）。**不要**在这里加 tz 参数：60-helpers 在本仓库的两个产物里位置不同
 		//    （core 里在模块顶层、15-env 在 createEngine 内），在这里引用 `sourceInstant` 会静默退化成
 		//    本机时区（2026-11-07 实测过：core 产物里数组 ts 全体偏 8 小时，而 lib 里是对的）。
+		//   支持两种形态：`MM-DD HH:MM ~ MM-DD HH:MM`（无年份，按 now 补）与
+		//   `YYYY-MM-DD HH:MM ~ YYYY-MM-DD HH:MM`（两端带年份 —— `fmtWindow` 的跨年形态；
+		//   2026-12-26 修：以前只认无年份形态，跨年档期读不出 ⇒ 面板把有起止时间的档期显示成「长期」）。
+		//   两端各自可选年份（`YYYY-MM-DD` 或 `MM-DD`，时刻可省）。
 		function parseDisplayRange(str, now) {
 			if (typeof str !== "string") return null;
 			const parts = str.split(/~/).map((x) => x.trim());
 			if (parts.length < 2) return null;
 			const parsePart = (p) => {
-				const m = p.match(/^(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/);
+				const m = p.match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/);
 				if (!m) return null;
-				const mo = Number(m[1]), d = Number(m[2]);
+				const y = m[1] ? Number(m[1]) : null;
+				const mo = Number(m[2]), d = Number(m[3]);
 				if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-				const h = m[3] ? Number(m[3]) : 0;
-				const mi = m[4] ? Number(m[4]) : 0;
-				return { mo, d, h, mi, base: new Date(now.getFullYear(), mo - 1, d, h, mi).getTime() };
+				const h = m[4] ? Number(m[4]) : 0;
+				const mi = m[5] ? Number(m[5]) : 0;
+				if (h > 23 || mi > 59) return null;
+				return { y, mo, d, h, mi, base: new Date(y == null ? now.getFullYear() : y, mo - 1, d, h, mi).getTime() };
 			};
 			const a = parsePart(parts[0]);
 			const b = parsePart(parts[1]);
@@ -1068,8 +1074,16 @@
 			//   嵌套层不同（core 顶层 / lib 在 createEngine 内）⇒ 真机报 `endsNextYear is not defined`。
 			//   这里用数值键比较（月*100+日），不写明面的月/日两段条件。
 			const mdKey = (x) => x.mo * 100 + x.d;
-			if (mdKey(b) < mdKey(a)) {
-				// 起点年份：起点月比 now 月晚 6 个月以上 ⇒ 起点是上一年（与 `inferYear` 同一条界；
+			if (a.y != null) {
+				// 起点写了年份 ⇒ 终点未写年份时按"结束月日早于开始 ⇒ 次年"补（两端都写就用各自的）
+				const ey = b.y != null ? b.y : (mdKey(b) < mdKey(a) ? a.y + 1 : a.y);
+				endTs = new Date(ey, b.mo - 1, b.d, b.h, b.mi).getTime();
+			} else if (b.y != null) {
+				// 只写了终点年份（罕见）：起点未写时按"起月日晚于止 ⇒ 上一年"补
+				const sy = mdKey(a) > mdKey(b) ? b.y - 1 : b.y;
+				startTs = new Date(sy, a.mo - 1, a.d, a.h, a.mi).getTime();
+			} else if (mdKey(b) < mdKey(a)) {
+				// 两端都没写年份且跨年：起点年份：起点月比 now 月晚 6 个月以上 ⇒ 起点是上一年（与 `inferYear` 同一条界；
 				// 不这样锚的话，now 已进入次年 1 月时跨年窗口两端各晚一年）；终点恒为起点次年。
 				const sy = a.mo > now.getMonth() + 1 + 6 ? now.getFullYear() - 1 : now.getFullYear();
 				startTs = new Date(sy, a.mo - 1, a.d, a.h, a.mi).getTime();

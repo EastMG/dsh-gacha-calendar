@@ -1622,6 +1622,80 @@ export default async function runBatch2() {
 				&& ev2.events.some((x) => x.title === "「狼影云结」活动开启" && x.endTs === Date.UTC(2026, 11, 15, 15, 59)),
 				JSON.stringify(ev2 && ev2.events && ev2.events.slice(0, 4).map((x) => [x.title, x.endTs])));
 		}
+
+		// ── 2026-12-26 修复：第三路兜底 `XX召唤活动开启时间`（诞生之遇）────────────────────
+		// 现场：12-26 刷新 yys 卡池侧 nomatch。12-09 公告 §6「师走『诞生庆典』开启！」段内挂着
+		//   `※诞生之遇召唤活动开启时间 / 12月17日0:00-12月31日23:59`（在期），但段头既不是
+		//   `「…」限时召唤活动` 也不是 `「…」` 开头的轮换段 ⇒ 前两路都没匹配，整条漏掉。
+		// 夹具 = `yys-update-list-20261226` + `yys-update-detail-20261222/20261215/20261208`（2026-12-26 真抓）。
+		//   · 12-23 公告只有 `※召唤活动` + 起点「12月30日维护后」⇒ 不猜终点、不产出；
+		//   · 12-16 公告无召唤条 ⇒ 不产出；
+		//   · 12-09 公告：弈命破局（已过期）+ 诞生之遇（12-17 00:00 ~ 12-31 23:59 在期）。
+		{
+			const LIST3 = "https://yys.163.com/news/update/index.html";
+			const D1222 = "https://yys.163.com/news/update/20261222/23024_1323662.html";
+			const D1215 = "https://yys.163.com/news/update/20261215/23024_1322971.html";
+			const D1208 = "https://yys.163.com/news/update/20261208/23024_1322399.html";
+			const bodyOf = (name) => fixtureBody(name, { [name]: name + "/response.txt" });
+			const list3Raw = bodyOf("yys-update-list-20261226");
+			const raw3 = {
+				[LIST3]: list3Raw,
+				[D1222]: bodyOf("yys-update-detail-20261222"),
+				[D1215]: bodyOf("yys-update-detail-20261215"),
+				[D1208]: bodyOf("yys-update-detail-20261208")
+			};
+			const calls3 = [];
+			const NOW_YYS3 = Date.parse("2026-12-26T08:00:00+08:00");
+			const tr3 = makeTransport(calls3, { override: (u) => (raw3[u] != null ? raw3[u] : null) });
+			const e3 = createEngine({ transport: tr3, storage: makeStore(), now: () => NOW_YYS3, timer: { setTimeout, clearTimeout } });
+			const s3 = e3.__test.SOURCES.find((x) => x.id === "yys");
+			const g3 = await e3.__test.GACHA_FETCHERS["yys"](s3.url, undefined, s3.tz);
+			check("yys 12-26：请求数 = 4（列表 1 + 最新 3 篇维护更新公告 20261222/20261215/20261208）",
+				calls3.length === 4
+				&& calls3.slice(1).map((c) => (c.url.match(/\/(\d{8})\//) || [])[1]).join(",") === "20261222,20261215,20261208",
+				JSON.stringify(calls3.map((c) => c.url.slice(-36))));
+			check("【修】yys 卡池（12-26 08:00）：外显 = 诞生之遇 / 12-17 00:00 ~ 12-31 23:59（原文保留）",
+				!!g3 && g3.banner === "诞生之遇" && g3.roles === ""
+				&& g3.bannerDates === "12-17 00:00 ~ 12-31 23:59"
+				&& g3.bannerDatesRaw === "12月17日0:00 ~ 12月31日23:59"
+				&& g3.startTs === Date.UTC(2026, 11, 16, 16, 0) && g3.endTs === Date.UTC(2026, 11, 31, 15, 59),
+				JSON.stringify(g3 && [g3.banner, g3.roles, g3.bannerDates, g3.bannerDatesRaw]));
+			check("【修】yys 卡池数组 = 1 条（弈命破局已过期；诞生之遇当主条，无悬停）",
+				!!g3 && Array.isArray(g3.gacha) && g3.gacha.length === 1
+				&& g3.gacha[0].title === "诞生之遇"
+				&& g3.gacha[0].startTs === Date.UTC(2026, 11, 16, 16, 0)
+				&& g3.gacha[0].endTs === Date.UTC(2026, 11, 31, 15, 59)
+				&& g3.bannerHover === void 0,
+				JSON.stringify(g3 && g3.gacha));
+			// 纯函数：12-09 公告抽出两条（弈命破局 + 诞生之遇）；12-23 / 12-16 无产出（不猜）
+			const parseAt = (raw) => {
+				const d = YY.yysParseDetail(raw);
+				const blocks = YY.yysBlocksOf(d.html);
+				const anchor = YY.yysMaintenanceOf(blocks[0] || []);
+				return YY.yysGachaRowsOf(blocks, YY.YYS_TZ, YY.yysRefYearOf(d, anchor), anchor);
+			};
+			const rows09 = parseAt(raw3[D1208]);
+			const born = rows09.find((x) => x.banner === "诞生之遇") || null;
+			check("yys 12-09 公告：第三路解出「诞生之遇」（banner / 档期 / 原文逐字；不是段头「师走诞生庆典」）",
+				!!born && born.roles === "" && born.display === "12-17 00:00 ~ 12-31 23:59"
+				&& born.raw === "12月17日0:00 ~ 12月31日23:59",
+				JSON.stringify(rows09.map((x) => [x.banner, x.display])));
+			check("yys 12-23 公告：只有 `※召唤活动` + 起点「12月30日维护后」⇒ 不产出（不猜终点、不拿未来期）",
+				parseAt(raw3[D1222]).length === 0, JSON.stringify(parseAt(raw3[D1222])));
+			check("yys 12-16 公告：无召唤条 ⇒ 不产出（0 条）",
+				parseAt(raw3[D1215]).length === 0, JSON.stringify(parseAt(raw3[D1215])));
+			// 反证 ①：标签是硬锚点（把 `※诞生之遇召唤活动开启时间` 换掉 ⇒ 诞生之遇消失，弈命破局仍在）
+			const mutLabel = raw3[D1208].replace(/※诞生之遇召唤活动开启时间/g, "※活动说明");
+			const rowsMut = parseAt(mutLabel);
+			check("反证：把 `※诞生之遇召唤活动开启时间` 换掉 ⇒ 诞生之遇不产出（弈命破局仍在 ⇒ 不是整篇解析坏了）",
+				!rowsMut.some((x) => x.banner === "诞生之遇") && rowsMut.some((x) => x.banner === "弈命破局·藏愿于心"),
+				JSON.stringify(rowsMut.map((x) => x.banner)));
+			// 反证 ②：窗口行是硬锚点（把连接号抹掉 ⇒ 诞生之遇不产出）
+			const mutWin = raw3[D1208].replace(/12月17日0:00-12月31日23:59/g, "12月17日0:00 12月31日23:59");
+			check("反证：把诞生之遇窗口行的连接号抹掉 ⇒ 不产出（不拿下一行/别的段顶替）",
+				!parseAt(mutWin).some((x) => x.banner === "诞生之遇"),
+				JSON.stringify(parseAt(mutWin).map((x) => x.banner)));
+		}
 	}
 
 	// ═══════════════ ⑥ 以闪亮之名（yslz）—— bwiki 两个分类：卡池 / 活动 ═══════════════

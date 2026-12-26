@@ -10,7 +10,8 @@
 // `ns_bwiki_eventPayload` 新增**可选第 6 参** `{ includeOpenStart }`（默认 off）：
 //   · 悬停 / `events[]` 候选 = `coveredOrOpen`（起点未知、终点未过 ⇒ 列出来）；
 //   · 外显（`event` / `eventDates`）仍只取**两端明确且覆盖 now** 的那条（不猜起点、不拿未来期）。
-// 只有 `ns_cytq_events` 传 `true`；其余 9 个 bwiki 源的调用点一个都没改（静态守卫见 ⑤）。
+// 显式传 `true` 的现在只有三个调用点：cytq（30-game-wfskey.js）、promilia / promilia-global（30-game-manjuu.js）、
+// 棕色尘埃2 活动侧（30-game-neowiz.js）；其余来源调用点不传（静态守卫见 ⑥）。
 // 数组侧再把解析器已知的 `endTs` 补回这些条目（`startTs` 仍 null），使它排得进结束时间序。
 //
 // ── 本段守什么（夹具 = 既有的 `cytq-*` 真抓，2026-11-15 快照）──
@@ -20,7 +21,7 @@
 //   ④ 反向证明：旧判据 `coversNow` 在这份夹具上只收 4 条、`coveredOrOpen` 收 8 条，差集 == 那 4 条
 //      「维护后」条目；开放终点（`2026/8/12 维护后 ~`，没有终点）两条**仍然不进**（画不出来的行不硬凑）；
 //   ⑤ 只剩起点未知的条目时（now = 2026-11-26）⇒ 两侧 `nomatch`，不编一个外显出来（保留"外显不拿未来期"）；
-//   ⑥ 静态守卫：`includeOpenStart` 只在共用生成器 + cytq 两处出现（局部修复，不是全局放宽）。
+//   ⑥ 静态守卫：`includeOpenStart` 只在共用生成器 + 三个显式 opt-in 调用点（wfskey=cytq / manjuu=promilia / neowiz=browndust2）出现（局部修复，不是全局放宽）。
 
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -174,9 +175,22 @@ export default async function runCytqMaintenance() {
 			const text = readFileSync(path.join(srcDir, f), "utf8");
 			return /ns_bwiki_eventPayload\([^)]*includeOpenStart/.test(text);
 		});
-		check("静态守卫：`includeOpenStart` 只出现在「共用生成器 + cytq 调用点」——其余 9 个 bwiki 源仍走严格 `coversNow`（局部修复，不是全局放宽）",
-			JSON.stringify(hits.sort()) === JSON.stringify(["30-game-bwiki-common.js", "30-game-manjuu.js", "30-game-neowiz.js", "30-game-wfskey.js"])
-			&& JSON.stringify(callers) === JSON.stringify(["30-game-manjuu.js", "30-game-neowiz.js", "30-game-wfskey.js"]),
+		// 白名单按文件：共用生成器本身 + 三个**显式 opt-in** 的调用点（局部修复，不是全局放宽）
+		const HITS_WANT = [
+			"30-game-bwiki-common.js",
+			"30-game-manjuu.js",
+			// 棕色尘埃2 活动侧：查不到维护锚点 ⇒ 起点未知（只进悬停/数组，外显仍只取两端明确的）
+			"30-game-neowiz.js",
+			"30-game-wfskey.js"
+		];
+		const CALLERS_WANT = [
+			"30-game-manjuu.js",
+			"30-game-neowiz.js",
+			"30-game-wfskey.js"
+		];
+		check("静态守卫：`includeOpenStart` 只出现在「共用生成器 + 三个显式 opt-in 调用点（wfskey=cytq / manjuu=promilia / neowiz=browndust2）」——其余来源仍走严格 `coversNow`（局部修复，不是全局放宽）",
+			JSON.stringify(hits.sort()) === JSON.stringify(HITS_WANT)
+			&& JSON.stringify(callers) === JSON.stringify(CALLERS_WANT),
 			JSON.stringify({ hits, callers }));
 	}
 }

@@ -904,4 +904,68 @@ export default async function run() {
 			&& cur.win.raw === "11月24日 12:00 ～ 12月8日 09:59",
 			JSON.stringify(cur && [T.fmtWindow(cur.win.startTs, cur.win.endTs), cur.win.raw]));
 	}
+
+	// ── ⑧ 2026-12-26 修复：国际服活动条目只有活动名（没有【…】档期）→ 不再整段丢弃，
+	//    活动档期由同页「当期卡池」表的窗口回填（同一份 GameKee 响应，不跨源、不猜）。
+	// 夹具全是 2026-12-26 真抓：`ba-global-gk-1226-tree` / `...-event-743838`（title「夏日约定复刻」）
+	//   / `...-detail-609133` / `...-cdn-609133`（当期卡池表「12月22日 ～ 1月5日」跨年）。
+	{
+		const NOW_1226 = Date.parse("2026-12-26T08:00:00+08:00");
+		const TREE = "https://www.gamekee.com/v1/wiki/entry?id=15";
+		const EV = "https://www.gamekee.com/v1/content/detail/743838";
+		const DET = "https://www.gamekee.com/v1/content/detail/609133";
+		const det = JSON.parse(fx("ba-global-gk-1226-detail-609133/response.txt"));
+		const cdn = String(det?.data?.content_cdn || "");
+		const cdnUrl = cdn.startsWith("//") ? "https:" + cdn : cdn;
+		const evTitle = String(JSON.parse(fx("ba-global-gk-1226-event-743838/response.txt"))?.data?.title || "");
+		check("ba-global：2026-12-26 夹具前提 —— 活动标题只有活动名「夏日约定复刻」（没有【…】档期）",
+			evTitle === "夏日约定复刻" && !/【/.test(evTitle), evTitle);
+		const routes = [
+			[TREE, fx("ba-global-gk-1226-tree/response.txt")],
+			[EV, fx("ba-global-gk-1226-event-743838/response.txt")],
+			[DET, fx("ba-global-gk-1226-detail-609133/response.txt")],
+			[cdnUrl, fx("ba-global-gk-1226-cdn-609133/response.txt")]
+		];
+		const runGk = async (now, side = "gacha") => {
+			T.setCoreEnv({
+				now: () => now,
+				transport: {
+					async fetchRaw(u) { throw new Error("unexpected-direct:" + u); },
+					async fetchViaProxy(u) {
+						const s = String(u);
+						const hit = routes.find((r) => s === r[0]);
+						if (!hit) throw new Error("unexpected-url:" + s.slice(0, 100));
+						return hit[1];
+					}
+				}
+			});
+			return side === "gacha" ? T.GACHA_FETCHERS["ba-global"]() : T.EVENT_FETCHERS["ba-global"].default();
+		};
+		const g = await runGk(NOW_1226);
+		check("ba-global：跨年卡池表 → 12-22 00:00 ~ 2027-01-05 23:59（起 00:00 / 止 23:59，跨年终点带年份）",
+			!!g && g.bannerDates === "2026-12-22 00:00 ~ 2027-01-05 23:59"
+			&& g.bannerDatesRaw === "12月22日 ～ 1月5日",
+			JSON.stringify(g && [g.bannerDates, g.bannerDatesRaw]));
+		check("ba-global：活动名不再因为标题没有日期而丢失（= 「夏日约定复刻」）",
+			!!g && g.event === "夏日约定复刻", JSON.stringify(g && g.event));
+		check("ba-global：活动档期由同页当期卡池窗口回填（与卡池逐字同一窗口 + raw）",
+			!!g && g.eventDates === g.bannerDates && g.eventDatesRaw === g.bannerDatesRaw
+			&& g.eventDates === "2026-12-22 00:00 ~ 2027-01-05 23:59",
+			JSON.stringify(g && [g.eventDates, g.eventDatesRaw]));
+		check("ba-global：events[] 主条 title/startTs/endTs 正确（UTC 绝对时刻：2026-12-22T00:00Z ~ 2027-01-05T23:59Z）",
+			!!g && Array.isArray(g.events) && g.events.length === 1
+			&& g.events[0].title === "夏日约定复刻"
+			&& g.events[0].startTs === Date.UTC(2026, 11, 22, 0, 0)
+			&& g.events[0].endTs === Date.UTC(2027, 0, 5, 23, 59)
+			&& g.events[0].raw === "12月22日 ～ 1月5日",
+			JSON.stringify(g && g.events));
+		const ge = await runGk(NOW_1226, "event");
+		check("ba-global：活动侧默认源与卡池同一份载荷 ⇒ 活动字段逐字一致",
+			!!ge && ge.event === g.event && ge.eventDates === g.eventDates && ge.eventDatesRaw === g.eventDatesRaw,
+			JSON.stringify(ge && [ge.event, ge.eventDates, ge.eventDatesRaw]));
+		// 反向：档期外（2027-02-01）池表没有覆盖 now 的组 ⇒ 整个抓取器 null（不得把旧活动名/窗口漏出来）
+		const outOfRange = await runGk(Date.parse("2027-02-01T08:00:00+08:00"));
+		check("ba-global 反证：now 在档期外 ⇒ fetch 返回 null（活动名不会脱离当期窗口单独外显）",
+			outOfRange === null, JSON.stringify(outOfRange && [outOfRange.event, outOfRange.eventDates]));
+	}
 }
