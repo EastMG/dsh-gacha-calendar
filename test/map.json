@@ -480,12 +480,12 @@
   "https://api.biligame.com/news/18727": "hl-cn-detail-18727/response.txt",
   "https://api.biligame.com/news/18694": "hl-cn-detail-18694/response.txt",
   "https://api.biligame.com/news/18663": "hl-cn-detail-18663/response.txt",
-  "https://www.silverpalace.cn/server/index.php/home/news_list?lang=zh-cn&type=events&page=1&size=10": "byzc-news-events-1226/response.txt",
-  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=33": "byzc-news-detail-33/response.txt",
-  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=35": "byzc-news-detail-35/response.txt",
-  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=36": "byzc-news-detail-36/response.txt",
-  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=34": "byzc-news-detail-34/response.txt",
-  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=32": "byzc-news-detail-32/response.txt",
-  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=26": "byzc-news-detail-26/response.txt",
-  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=5": "byzc-news-detail-5/response.txt"
+  "https://www.silverpalace.cn/server/index.php/home/news_list?lang=zh-cn&type=events&page=1&size=10": "silver-news-events-1226/response.txt",
+  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=33": "silver-news-detail-33/response.txt",
+  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=35": "silver-news-detail-35/response.txt",
+  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=36": "silver-news-detail-36/response.txt",
+  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=34": "silver-news-detail-34/response.txt",
+  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=32": "silver-news-detail-32/response.txt",
+  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=26": "silver-news-detail-26/response.txt",
+  "https://www.silverpalace.cn/server/index.php/home/news_detail?id=5": "silver-news-detail-5/response.txt"
 }

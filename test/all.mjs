@@ -67,7 +67,7 @@ import runCytqMaintenance from "./cases-cytq-maintenance.mjs";
 import runBatch3a from "./cases-batch3a.mjs";
 import runBnbPlaceholder from "./cases-bnb-placeholder.mjs";
 import runScheduleExport from "./cases-schedule-export.mjs";
-import runByzc from "./cases-byzc.mjs";
+import runSilver from "./cases-silver.mjs";
 
 const LIVE = process.argv.includes("--live");
 
@@ -145,7 +145,7 @@ section("夹具卫生");
 	// 2026-11-26：活网审计 A 的两款修复夹具（`wuwa-*`：鸣潮官方公告 11-26 快照 entrypoint + zh-Hans；
 	// `cytq-*` 前缀本来就在清单里）。前缀按来源 id 取名，一眼能看出属于哪一条。
 	check("夹具命名带批次前缀（便于溯源）",
-		fx.every((f) => /^(p3|p4|p5|p6|p7|p8|p9|p5x|pw|b1|bwiki|bandori|gf2|ournotes|fgo|uma|sekai|bestdori|ba|arknights|wqmt|pengpeng|wd|hlr|bh3|spica|czn|bjhl|yys|dhmmr|bh2|yslz|wxnn|cytq|hl|pcr-tw|reso|tof|gachaparty|gbf|kancolle|pcr-jp|longhun|nikki4|imas|bd2|b5|wuwa|promilia|hna|planet|byzc)/.test(f)),
+		fx.every((f) => /^(p3|p4|p5|p6|p7|p8|p9|p5x|pw|b1|bwiki|bandori|gf2|ournotes|fgo|uma|sekai|bestdori|ba|arknights|wqmt|pengpeng|wd|hlr|bh3|spica|czn|bjhl|yys|dhmmr|bh2|yslz|wxnn|cytq|hl|pcr-tw|reso|tof|gachaparty|gbf|kancolle|pcr-jp|longhun|nikki4|imas|bd2|b5|wuwa|promilia|hna|planet|silver)/.test(f)),
 	);
 }
 //#endregion
@@ -201,7 +201,7 @@ const batches = [
 	["第五批第三方来源（棕色尘埃2 browndust2：bannerhistory.app 的 RSC flight 负载 `rows[].groups[]` —— 池名 + 角色 + 绝对毫秒起止；只有卡池侧、24h 缓存）", runBatch5],
 	["棕色尘埃2 活动侧（2026-12-26 接入官方公告 API 的 event 分类：汇总贴 / 独立贴两种体裁 + 11 种档期句式 + 自取维护锚点 + 起点未知不算已开始 + 抓取失败容忍 / 解析错不吞 / 单侧隔离）", runBd2Event],
 	["碧蓝航线·国服卡池侧（2026-12-26 改读官方维护公告「◆限时建造◆」段：绑定同篇活动档期 + 最新 4 篇扫描 + 解析错不吞 / 抓取失败单篇容忍；bwiki 存档区降为手动备选）", runHlGacha],
-	["白银之城（2026-12-26 接入官网新闻 API：卡池「限时剧目/独白开场」+ 活动「活动时间/开启时间」+ 服务器时间 UTC+8 + 开服/1.0 起点锚 + 两侧独立错误隔离）", runByzc],
+	["白银之城（2026-12-26 接入官网新闻 API：卡池「限时剧目/独白开场」+ 活动「活动时间/开启时间」+ 服务器时间 UTC+8 + 开服/1.0 起点锚 + 两侧独立错误隔离）", runSilver],
 	["第五批新来源（2 款 bwiki：粉碎狂热 / 怪物弹珠；SMW ask + Data JSON + 活动数据页 Widget:活动数据）", runBatch6],
 	["外显名（banner / event）：① 源站体裁尾巴归一（白名单 + 剥完 ≥3 码点保护）/ ② 泛名让位（原文先判一次）/ ③ 过长名的有源站措辞归一（加长体裁尾巴 /「新登場」领句 /「」真名 / 剥「推荐召唤 · 纪念活动」/ bh3 取核心名 / 探头与并列条显示各自短名；**不做程序截断**）", runDisplayName],
 	["2026-11-26 鸣潮（活网审计 A）：活动 tag 口径失效 + 「角色忆旅唤取」池被过滤", runWuwa20261126],

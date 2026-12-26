@@ -304,15 +304,15 @@ NEXT_SOURCES.push(
 		gacha: { url: T.parsers.batch5.GWDZ_GACHA_URL, kind: "wiki", mode: "proxy", fetcher: resolve("batch5.gwdzGacha") },
 		event: { url: T.parsers.batch5.GWDZ_CAL_URL, kind: "wiki", mode: "proxy", fetcher: resolve("batch5.gwdzEvents") }
 	},
-	// 2026-12-26 白银之城（byzc）—— 官网新闻 API（events 分类：卡池「限时剧目/独白开场」+ 活动
+	// 2026-12-26 白银之城（silver）—— 官网新闻 API（events 分类：卡池「限时剧目/独白开场」+ 活动
 	// 「活动时间/开启时间」）；两侧同一条列表 URL；响应无 ACAO ⇒ proxy（域名已登记
 	// src/index.js 的 PROXY_ALLOW_HOSTS）。
 	{
-		id: "byzc",
-		tz: T.parsers.byzc.BYZC_TZ,
+		id: "silver",
+		tz: T.parsers.silver.SILVER_TZ,
 		name: "白银之城",
-		gacha: { url: T.parsers.byzc.BYZC_LIST_URL, kind: "official-api", mode: "proxy", fetcher: resolve("byzc.byzcGacha") },
-		event: { url: T.parsers.byzc.BYZC_LIST_URL, kind: "official-api", mode: "proxy", fetcher: resolve("byzc.byzcEvents") }
+		gacha: { url: T.parsers.silver.SILVER_LIST_URL, kind: "official-api", mode: "proxy", fetcher: resolve("silver.silverGacha") },
+		event: { url: T.parsers.silver.SILVER_LIST_URL, kind: "official-api", mode: "proxy", fetcher: resolve("silver.silverEvents") }
 	}
 );
 

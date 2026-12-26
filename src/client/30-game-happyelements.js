@@ -1,4 +1,4 @@
-// src/client/30-game-happyelements.js —— 乐元素 / Happy Elements：白银之城（Silver Palace，byzc）
+// src/client/30-game-happyelements.js —— 乐元素 / Happy Elements：白银之城（Silver Palace，silver）
 //
 // 源：官网新闻 API（官网 Nuxt 前端自己用的接口；robots.txt 全允许）
 //   GET https://www.silverpalace.cn/server/index.php/home/news_list?lang=zh-cn&type=events&page=1&size=10
@@ -38,53 +38,53 @@
 //
 // ── 失败语义（与全仓一致）──────────────────────────────────────────────────────────
 //   · 列表/详情 HTTP 非 2xx ⇒ fetchText 抛；
-//   · JSON 坏 / code≠0 / 缺 data.list / 列表无有效条目 ⇒ 抛 byzc-official-changed:*；
-//   · 详情缺 id/title/content ⇒ 抛 byzc-official-changed:bad-detail；
-//   · 开场公告详情里找不到 ◇【开放时间】 或其档期解不出 ⇒ 抛 byzc-official-changed:no-window / bad-window；
+//   · JSON 坏 / code≠0 / 缺 data.list / 列表无有效条目 ⇒ 抛 silver-official-changed:*；
+//   · 详情缺 id/title/content ⇒ 抛 silver-official-changed:bad-detail；
+//   · 开场公告详情里找不到 ◇【开放时间】 或其档期解不出 ⇒ 抛 silver-official-changed:no-window / bad-window；
 //   · 单篇详情**抓取失败**容忍（记 firstErr，其余继续）；全部详情失败 ⇒ 抛 firstErr；
 //   · 解析出窗口但没有覆盖 now 的 ⇒ null（未公布，不硬凑过期档期）。
 //
 // ── 请求预算 ───────────────────────────────────────────────────────────────────────
 //   一轮 = events 列表 1 次 + 候选详情（开服 2 篇卡池 + 3 篇活动 = 5 次）；解析结果缓存 6h、
 //   同轮两侧共享（卡池侧与活动侧调同一个 loader，只发一份请求）；若第 1 页没找到在期档期且
-//   total_page > 1 才补 page=2（上限 2 页）。夹具（2026-12-26 真抓）见 test/fixtures/byzc-news-*。
+//   total_page > 1 才补 page=2（上限 2 页）。夹具（2026-12-26 真抓）见 test/fixtures/silver-news-*。
 
 //#region ① 常量
-const ns_byzc_TZ = "Asia/Shanghai";
-const ns_byzc_REFERER = "https://www.silverpalace.cn/zh-cn/news";
-const ns_byzc_LIST_URL = "https://www.silverpalace.cn/server/index.php/home/news_list?lang=zh-cn&type=events&page=1&size=10";
-const ns_byzc_DETAIL_URL_PREFIX = "https://www.silverpalace.cn/server/index.php/home/news_detail?id=";
-const ns_byzc_SOURCE_LABEL = "官网新闻";
-const ns_byzc_ICON = "https://www.silverpalace.cn/apple-touch-icon.png";
-const ns_byzc_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-const ns_byzc_ROUND_TTL_MS = 30000;
-const ns_byzc_MAX_PAGES = 2;
-const ns_byzc_MAX_GACHA_DETAILS = 6;
-const ns_byzc_MAX_EVENT_DETAILS = 6;
+const ns_silver_TZ = "Asia/Shanghai";
+const ns_silver_REFERER = "https://www.silverpalace.cn/zh-cn/news";
+const ns_silver_LIST_URL = "https://www.silverpalace.cn/server/index.php/home/news_list?lang=zh-cn&type=events&page=1&size=10";
+const ns_silver_DETAIL_URL_PREFIX = "https://www.silverpalace.cn/server/index.php/home/news_detail?id=";
+const ns_silver_SOURCE_LABEL = "官网新闻";
+const ns_silver_ICON = "https://www.silverpalace.cn/apple-touch-icon.png";
+const ns_silver_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const ns_silver_ROUND_TTL_MS = 30000;
+const ns_silver_MAX_PAGES = 2;
+const ns_silver_MAX_GACHA_DETAILS = 6;
+const ns_silver_MAX_EVENT_DETAILS = 6;
 // 开服锚点（官方 FAQ id=28：2026年12月14日11:00正式开服，UTC+8）
-const ns_byzc_OPEN_Y = 2026, ns_byzc_OPEN_MO = 12, ns_byzc_OPEN_D = 14, ns_byzc_OPEN_H = 11, ns_byzc_OPEN_MI = 0;
+const ns_silver_OPEN_Y = 2026, ns_silver_OPEN_MO = 12, ns_silver_OPEN_D = 14, ns_silver_OPEN_H = 11, ns_silver_OPEN_MI = 0;
 // 「X」限时剧目/独白开场（卡池）
-const ns_byzc_GACHA_TITLE_RE = /^「([^」]+)」\s*限时(剧目|独白)开场$/;
+const ns_silver_GACHA_TITLE_RE = /^「([^」]+)」\s*限时(剧目|独白)开场$/;
 // 活动侧省请求用的标题排除（不是活动本体：卡池帖 / 版本日历 / 充值返还 / 礼包商城上架）；
 // 真判据仍是详情里的 ◇【活动时间】/◇【开启时间】 标签。
-const ns_byzc_EVENT_SKIP_TITLE_RE = /版本日历|充值返还|特惠|礼包|商城|上架/;
+const ns_silver_EVENT_SKIP_TITLE_RE = /版本日历|充值返还|特惠|礼包|商城|上架/;
 //#endregion
 
 //#region ② 纯解析：JSON / HTML 行 / 标签 / 档期
-function ns_byzc_jsonOf(text) {
+function ns_silver_jsonOf(text) {
 	const src = String(text == null ? "" : text);
-	if (src.trim() === "") throw new Error("byzc-official-changed:empty");
+	if (src.trim() === "") throw new Error("silver-official-changed:empty");
 	let out;
-	try { out = JSON.parse(src); } catch { throw new Error("byzc-official-changed:bad-json"); }
-	if (!out || typeof out !== "object" || Array.isArray(out)) throw new Error("byzc-official-changed:bad-json");
+	try { out = JSON.parse(src); } catch { throw new Error("silver-official-changed:bad-json"); }
+	if (!out || typeof out !== "object" || Array.isArray(out)) throw new Error("silver-official-changed:bad-json");
 	return out;
 }
 // 列表 JSON → { items: [{ id, title, category, showTime, publishDate }], totalPage }
-function ns_byzc_listOf(text) {
-	const data = ns_byzc_jsonOf(text);
-	if (Number(data.code) !== 0) throw new Error("byzc-official-changed:code");
+function ns_silver_listOf(text) {
+	const data = ns_silver_jsonOf(text);
+	if (Number(data.code) !== 0) throw new Error("silver-official-changed:code");
 	const d = data.data;
-	if (!d || typeof d !== "object" || !Array.isArray(d.list)) throw new Error("byzc-official-changed:no-list");
+	if (!d || typeof d !== "object" || !Array.isArray(d.list)) throw new Error("silver-official-changed:no-list");
 	const items = [];
 	for (const it of d.list) {
 		if (!it || typeof it !== "object") continue;
@@ -99,19 +99,19 @@ function ns_byzc_listOf(text) {
 			publishDate: String(it.publish_date == null ? "" : it.publish_date)
 		});
 	}
-	if (items.length === 0) throw new Error("byzc-official-changed:no-list");
+	if (items.length === 0) throw new Error("silver-official-changed:no-list");
 	return { items, totalPage: Math.max(1, Math.floor(Number(d.total_page) || 1)) };
 }
 // 详情 JSON → { id, title, category, html, publishDate, showTime }
-function ns_byzc_detailOf(text) {
-	const data = ns_byzc_jsonOf(text);
-	if (Number(data.code) !== 0) throw new Error("byzc-official-changed:bad-detail");
+function ns_silver_detailOf(text) {
+	const data = ns_silver_jsonOf(text);
+	if (Number(data.code) !== 0) throw new Error("silver-official-changed:bad-detail");
 	const d = data.data;
-	if (!d || typeof d !== "object") throw new Error("byzc-official-changed:bad-detail");
+	if (!d || typeof d !== "object") throw new Error("silver-official-changed:bad-detail");
 	const id = String(d.id == null ? "" : d.id).trim();
 	const title = String(d.title == null ? "" : d.title).replace(/\s+/g, " ").trim();
 	const html = typeof d.content === "string" ? d.content : "";
-	if (!id || !title || html.trim() === "") throw new Error("byzc-official-changed:bad-detail");
+	if (!id || !title || html.trim() === "") throw new Error("silver-official-changed:bad-detail");
 	return {
 		id,
 		title,
@@ -122,7 +122,7 @@ function ns_byzc_detailOf(text) {
 	};
 }
 // 正文 HTML → 行（块级标签与 <br> 转换行；实体解码后压空白、去空行）
-function ns_byzc_linesOf(html) {
+function ns_silver_linesOf(html) {
 	const s = String(html == null ? "" : html)
 		.replace(/<br\s*\/?>/gi, "\n")
 		.replace(/<\/(?:p|div|h[1-6]|li|tr|section|article)\s*>/gi, "\n")
@@ -133,19 +133,19 @@ function ns_byzc_linesOf(html) {
 		.filter(Boolean);
 }
 // 形如 ◇【开放时间】 的标签行 → { label, rest }；不是标签行 ⇒ null
-function ns_byzc_labelLineOf(line) {
+function ns_silver_labelLineOf(line) {
 	const m = /^[◇◆\s]*[【\[]\s*([^】\]]{1,12})\s*[】\]]\s*(.*)$/.exec(String(line == null ? "" : line).trim());
 	return m ? { label: m[1].trim(), rest: m[2].trim() } : null;
 }
 // 档期文本 → { start, end, raw }（按 ~ / ～ / 〜 分两端）；没有分隔符 ⇒ null
-function ns_byzc_splitRangeOf(text) {
+function ns_silver_splitRangeOf(text) {
 	const s = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
 	const m = /\s*[~～〜]\s*/.exec(s);
 	if (!m) return null;
 	return { start: s.slice(0, m.index).trim(), end: s.slice(m.index + m[0].length).trim(), raw: s };
 }
 // 档期后缀里的显式 UTC 偏移（+480 分钟形态）；没写或只写「服务器时间」⇒ 用源站时区 tz
-function ns_byzc_zoneOf(text, tz) {
+function ns_silver_zoneOf(text, tz) {
 	const m = /UTC\s*([+-])\s*(\d{1,2})(?:\s*[:：]?\s*(\d{2}))?/i.exec(String(text == null ? "" : text));
 	if (m) {
 		const mins = Number(m[2]) * 60 + (m[3] ? Number(m[3]) : 0);
@@ -153,18 +153,18 @@ function ns_byzc_zoneOf(text, tz) {
 	}
 	return tz;
 }
-function ns_byzc_launchTsOf(tz = ns_byzc_TZ) {
-	return sourceInstant(ns_byzc_OPEN_Y, ns_byzc_OPEN_MO, ns_byzc_OPEN_D, ns_byzc_OPEN_H, ns_byzc_OPEN_MI, tz);
+function ns_silver_launchTsOf(tz = ns_silver_TZ) {
+	return sourceInstant(ns_silver_OPEN_Y, ns_silver_OPEN_MO, ns_silver_OPEN_D, ns_silver_OPEN_H, ns_silver_OPEN_MI, tz);
 }
 // 档期一端 → 绝对毫秒（拿不到 ⇒ null）。opts = { tz, launchTs }
-function ns_byzc_pointOf(token, isEnd, opts) {
+function ns_silver_pointOf(token, isEnd, opts) {
 	const o = opts || {};
-	const tz = o.tz || ns_byzc_TZ;
+	const tz = o.tz || ns_silver_TZ;
 	const s = String(token == null ? "" : token).replace(/\s+/g, " ").trim();
 	if (!s) return null;
 	// 开服 / 1.0 版本更新后 = 官方 FAQ 的开服时刻（见文件头）；其它版本标签 ⇒ 起点未知
 	if (/^(?:服务器开放后|1\.0\s*版本更新后)$/.test(s)) {
-		return o.launchTs != null ? o.launchTs : ns_byzc_launchTsOf(tz);
+		return o.launchTs != null ? o.launchTs : ns_silver_launchTsOf(tz);
 	}
 	const m = /^(\d{4})\s*(?:年|\/|-|\.)\s*(\d{1,2})\s*(?:月|\/|-|\.)\s*(\d{1,2})\s*日?/.exec(s);
 	if (!m) return null;
@@ -183,29 +183,29 @@ function ns_byzc_pointOf(token, isEnd, opts) {
 		h = isEnd ? 23 : 0;
 		mi = isEnd ? 59 : 0;
 	}
-	const zone = ns_byzc_zoneOf(s, tz);
+	const zone = ns_silver_zoneOf(s, tz);
 	return sourceInstant(y, mo, d, h, mi, zone);
 }
 // 正文里找允许的标签（labels 形如 ["开放时间"]），取下一行（或同行剩余）→ 窗口事实
 // 找不到标签 ⇒ null；标签存在但档期解不出 / 倒挂 ⇒ 抛 bad-window（结构变了，不静默）
-function ns_byzc_windowOf(html, labels, tz, launchTs) {
-	const lines = ns_byzc_linesOf(html);
+function ns_silver_windowOf(html, labels, tz, launchTs) {
+	const lines = ns_silver_linesOf(html);
 	const allowed = Array.isArray(labels) ? labels : [];
 	for (let i = 0; i < lines.length; i++) {
-		const lab = ns_byzc_labelLineOf(lines[i]);
+		const lab = ns_silver_labelLineOf(lines[i]);
 		if (!lab || allowed.indexOf(lab.label) < 0) continue;
 		let text = lab.rest;
 		if (!text && i + 1 < lines.length) {
-			text = ns_byzc_labelLineOf(lines[i + 1]) ? "" : lines[i + 1];
+			text = ns_silver_labelLineOf(lines[i + 1]) ? "" : lines[i + 1];
 		}
 		text = String(text).replace(/^[◆◇•·▪\-\s]+/, "").replace(/\s+/g, " ").trim();
-		const split = ns_byzc_splitRangeOf(text);
-		if (!split) throw new Error("byzc-official-changed:bad-window");
+		const split = ns_silver_splitRangeOf(text);
+		if (!split) throw new Error("silver-official-changed:bad-window");
 		const opts = { tz, launchTs };
-		const startTs = ns_byzc_pointOf(split.start, false, opts);
-		const endTs = ns_byzc_pointOf(split.end, true, opts);
-		if (endTs == null) throw new Error("byzc-official-changed:bad-window");
-		if (startTs != null && !(endTs > startTs)) throw new Error("byzc-official-changed:bad-window");
+		const startTs = ns_silver_pointOf(split.start, false, opts);
+		const endTs = ns_silver_pointOf(split.end, true, opts);
+		if (endTs == null) throw new Error("silver-official-changed:bad-window");
+		if (startTs != null && !(endTs > startTs)) throw new Error("silver-official-changed:bad-window");
 		return {
 			startTs,
 			endTs,
@@ -216,10 +216,10 @@ function ns_byzc_windowOf(html, labels, tz, launchTs) {
 	return null;
 }
 // ◇【概率提升角色】/◇【概率提升动机】 下一行的「…」名单 → 灰姑娘、边沁、尔阁、法索
-function ns_byzc_rolesOf(html) {
-	const lines = ns_byzc_linesOf(html);
+function ns_silver_rolesOf(html) {
+	const lines = ns_silver_linesOf(html);
 	for (let i = 0; i < lines.length; i++) {
-		const lab = ns_byzc_labelLineOf(lines[i]);
+		const lab = ns_silver_labelLineOf(lines[i]);
 		if (!lab || !/^概率提升(?:角色|动机)$/.test(lab.label)) continue;
 		let text = lab.rest;
 		if (!text && i + 1 < lines.length) text = lines[i + 1];
@@ -237,23 +237,23 @@ function ns_byzc_rolesOf(html) {
 	return "";
 }
 // 标题 → 活动名：「拾星入夜」活动说明 → 拾星入夜；「侦探行令」说明 → 侦探行令
-function ns_byzc_nameOf(title) {
+function ns_silver_nameOf(title) {
 	const s = String(title == null ? "" : title).replace(/\s+/g, " ").trim();
 	const m = /「([^」]+)」/.exec(s);
 	if (m) return m[1].trim();
 	return s.replace(/\s*(?:活动)?说明\s*$/, "").trim() || s;
 }
 // 详情 → 卡池行（不是「限时剧目/独白开场」⇒ null；是但找不到窗口标签 ⇒ 抛）
-function ns_byzc_gachaRowOf(detail, tz = ns_byzc_TZ) {
-	const m = ns_byzc_GACHA_TITLE_RE.exec(detail && detail.title);
+function ns_silver_gachaRowOf(detail, tz = ns_silver_TZ) {
+	const m = ns_silver_GACHA_TITLE_RE.exec(detail && detail.title);
 	if (!m) return null;
-	const win = ns_byzc_windowOf(detail.html, ["开放时间"], tz, ns_byzc_launchTsOf(tz));
-	if (!win) throw new Error("byzc-official-changed:no-window");
+	const win = ns_silver_windowOf(detail.html, ["开放时间"], tz, ns_silver_launchTsOf(tz));
+	if (!win) throw new Error("silver-official-changed:no-window");
 	return {
 		id: detail.id,
 		title: detail.title,
 		banner: m[1].trim(),
-		roles: ns_byzc_rolesOf(detail.html),
+		roles: ns_silver_rolesOf(detail.html),
 		kind: m[2],
 		startTs: win.startTs,
 		endTs: win.endTs,
@@ -262,13 +262,13 @@ function ns_byzc_gachaRowOf(detail, tz = ns_byzc_TZ) {
 	};
 }
 // 详情 → 活动行（没有活动时间/开启时间标签 ⇒ null，不抛）
-function ns_byzc_eventRowOf(detail, tz = ns_byzc_TZ) {
-	const win = ns_byzc_windowOf(detail.html, ["活动时间", "开启时间"], tz, ns_byzc_launchTsOf(tz));
+function ns_silver_eventRowOf(detail, tz = ns_silver_TZ) {
+	const win = ns_silver_windowOf(detail.html, ["活动时间", "开启时间"], tz, ns_silver_launchTsOf(tz));
 	if (!win) return null;
 	return {
 		id: detail.id,
 		title: detail.title,
-		event: ns_byzc_nameOf(detail.title),
+		event: ns_silver_nameOf(detail.title),
 		startTs: win.startTs,
 		endTs: win.endTs,
 		raw: win.raw,
@@ -276,7 +276,7 @@ function ns_byzc_eventRowOf(detail, tz = ns_byzc_TZ) {
 	};
 }
 // 列表 URL → 第 page 页（只改 page 参数；参数全是 ASCII，URL 重序列化安全）
-function ns_byzc_pageUrlOf(listUrl, page) {
+function ns_silver_pageUrlOf(listUrl, page) {
 	try {
 		const u = new URL(String(listUrl));
 		u.searchParams.set("page", String(page));
@@ -288,19 +288,19 @@ function ns_byzc_pageUrlOf(listUrl, page) {
 //#endregion
 
 //#region ③ 条目事实 → 载荷（外显 / 悬停 / gacha[] / events[]）
-function ns_byzc_gachaOrderOf(a, b) {
+function ns_silver_gachaOrderOf(a, b) {
 	const kindRank = (k) => (k === "剧目" ? 0 : k === "独白" ? 1 : 2);
 	const sa = a.startTs == null ? Infinity : a.startTs;
 	const sb = b.startTs == null ? Infinity : b.startTs;
 	return (a.endTs - b.endTs) || (sa - sb) || (kindRank(a.kind) - kindRank(b.kind))
 		|| (Number(a.id) - Number(b.id));
 }
-function ns_byzc_gachaPayloadOf(rows, tz, at) {
+function ns_silver_gachaPayloadOf(rows, tz, at) {
 	if (!rows || rows.length === 0) return null;
-	const live = rows.filter((r) => coversNow(r, at)).sort(ns_byzc_gachaOrderOf);
+	const live = rows.filter((r) => coversNow(r, at)).sort(ns_silver_gachaOrderOf);
 	if (live.length === 0) return null;
 	const first = live[0];
-	const hoverItems = rows.filter((r) => coveredOrOpen(r, at)).slice().sort(ns_byzc_gachaOrderOf).map((r) => {
+	const hoverItems = rows.filter((r) => coveredOrOpen(r, at)).slice().sort(ns_silver_gachaOrderOf).map((r) => {
 		const label = r.banner + (r.roles ? "：" + r.roles : "");
 		return { title: label, label, startTs: r.startTs, endTs: r.endTs, raw: r.raw };
 	});
@@ -314,21 +314,21 @@ function ns_byzc_gachaPayloadOf(rows, tz, at) {
 		endTs: first.endTs,
 		...(hover ? { bannerHover: hover } : {})
 	};
-	out.gacha = dataArrayProducedGachaOf(out, hoverItems, { id: "byzc", tz }, at);
+	out.gacha = dataArrayProducedGachaOf(out, hoverItems, { id: "silver", tz }, at);
 	out.gachaHoverItems = hoverItems;
 	return out;
 }
-function ns_byzc_eventOrderOf(a, b) {
+function ns_silver_eventOrderOf(a, b) {
 	const sa = a.startTs == null ? Infinity : a.startTs;
 	const sb = b.startTs == null ? Infinity : b.startTs;
 	return (a.endTs - b.endTs) || (sa - sb) || (Number(a.id) - Number(b.id));
 }
-function ns_byzc_eventPayloadOf(rows, tz, at) {
+function ns_silver_eventPayloadOf(rows, tz, at) {
 	if (!rows || rows.length === 0) return null;
-	const live = rows.filter((r) => coversNow(r, at)).sort(ns_byzc_eventOrderOf);
+	const live = rows.filter((r) => coversNow(r, at)).sort(ns_silver_eventOrderOf);
 	if (live.length === 0) return null;
 	const first = live[0];
-	const hoverItems = rows.filter((r) => coveredOrOpen(r, at)).slice().sort(ns_byzc_eventOrderOf)
+	const hoverItems = rows.filter((r) => coveredOrOpen(r, at)).slice().sort(ns_silver_eventOrderOf)
 		.map((r) => ({ title: r.event, startTs: r.startTs, endTs: r.endTs, raw: r.raw }));
 	const hover = hoverTextFromItems(hoverItems, "event", tz);
 	const out = {
@@ -337,41 +337,41 @@ function ns_byzc_eventPayloadOf(rows, tz, at) {
 		eventDatesRaw: first.raw,
 		...(hover ? { eventHover: hover } : {})
 	};
-	out.events = dataArrayProducedEventsOf(out, hoverItems, { id: "byzc", tz }, at);
+	out.events = dataArrayProducedEventsOf(out, hoverItems, { id: "silver", tz }, at);
 	out.eventHoverItems = hoverItems;
 	return out;
 }
 //#endregion
 
 //#region ④ 抓取器（同一 loader 两侧共享：列表 1 次 + 候选详情；6h 缓存 + 同轮去重）
-let ns_byzc_dataCache = null;                    // { key, at, gacha, event }
-let ns_byzc_roundCache = { round: -1, at: 0, promise: null };
-let ns_byzc_detailCache = new Map();             // id → { at, text }
-function ns_byzc_resetCache() {
-	ns_byzc_dataCache = null;
-	ns_byzc_roundCache = { round: -1, at: 0, promise: null };
-	ns_byzc_detailCache = new Map();
+let ns_silver_dataCache = null;                    // { key, at, gacha, event }
+let ns_silver_roundCache = { round: -1, at: 0, promise: null };
+let ns_silver_detailCache = new Map();             // id → { at, text }
+function ns_silver_resetCache() {
+	ns_silver_dataCache = null;
+	ns_silver_roundCache = { round: -1, at: 0, promise: null };
+	ns_silver_detailCache = new Map();
 }
-async function ns_byzc_detailTextOf(id, signal, at) {
+async function ns_silver_detailTextOf(id, signal, at) {
 	const key = String(id);
-	const hit = ns_byzc_detailCache.get(key);
-	if (hit && at - hit.at < ns_byzc_CACHE_TTL_MS) return hit.text;
-	const text = await fetchText(ns_byzc_DETAIL_URL_PREFIX + encodeURIComponent(key), {
+	const hit = ns_silver_detailCache.get(key);
+	if (hit && at - hit.at < ns_silver_CACHE_TTL_MS) return hit.text;
+	const text = await fetchText(ns_silver_DETAIL_URL_PREFIX + encodeURIComponent(key), {
 		mode: "proxy",
-		referer: ns_byzc_REFERER,
+		referer: ns_silver_REFERER,
 		signal
 	});
-	ns_byzc_detailCache.set(key, { at, text });
+	ns_silver_detailCache.set(key, { at, text });
 	return text;
 }
-async function ns_byzc_loadAll(url, signal, tz, now) {
+async function ns_silver_loadAll(url, signal, tz, now) {
 	const at = now;
-	const key = String(url == null ? "" : url).trim() || ns_byzc_LIST_URL;
-	const hit = ns_byzc_dataCache;
-	if (hit && hit.key === key && at - hit.at < ns_byzc_CACHE_TTL_MS) return hit;
+	const key = String(url == null ? "" : url).trim() || ns_silver_LIST_URL;
+	const hit = ns_silver_dataCache;
+	if (hit && hit.key === key && at - hit.at < ns_silver_CACHE_TTL_MS) return hit;
 	const round = fetchRoundSeqOf();
-	const rc = ns_byzc_roundCache;
-	if (fetchRoundActive() && rc.round === round && rc.promise && at - rc.at < ns_byzc_ROUND_TTL_MS) return rc.promise;
+	const rc = ns_silver_roundCache;
+	if (fetchRoundActive() && rc.round === round && rc.promise && at - rc.at < ns_silver_ROUND_TTL_MS) return rc.promise;
 	const promise = (async () => {
 		const gachaRows = [], eventRows = [];
 		const jobs = [], seenIds = new Set();
@@ -379,13 +379,13 @@ async function ns_byzc_loadAll(url, signal, tz, now) {
 		const addItems = (items) => {
 			for (const it of items) {
 				if (seenIds.has(it.id)) continue;
-				if (ns_byzc_GACHA_TITLE_RE.test(it.title)) {
-					if (gachaCount >= ns_byzc_MAX_GACHA_DETAILS) continue;
+				if (ns_silver_GACHA_TITLE_RE.test(it.title)) {
+					if (gachaCount >= ns_silver_MAX_GACHA_DETAILS) continue;
 					gachaCount++;
 					seenIds.add(it.id);
 					jobs.push({ id: it.id, kind: "gacha" });
-				} else if (!ns_byzc_EVENT_SKIP_TITLE_RE.test(it.title)) {
-					if (eventCount >= ns_byzc_MAX_EVENT_DETAILS) continue;
+				} else if (!ns_silver_EVENT_SKIP_TITLE_RE.test(it.title)) {
+					if (eventCount >= ns_silver_MAX_EVENT_DETAILS) continue;
 					eventCount++;
 					seenIds.add(it.id);
 					jobs.push({ id: it.id, kind: "event" });
@@ -404,14 +404,14 @@ async function ns_byzc_loadAll(url, signal, tz, now) {
 				const job = jobs[processed++];
 				const st = stats[job.kind];
 				let text;
-				try { text = await ns_byzc_detailTextOf(job.id, signal, at); }
+				try { text = await ns_silver_detailTextOf(job.id, signal, at); }
 				catch (e) { if (!st.firstErr) st.firstErr = e; continue; }
 				let detail;
-				try { detail = ns_byzc_detailOf(text); }
+				try { detail = ns_silver_detailOf(text); }
 				catch (e) { if (!st.structureErr) st.structureErr = e; continue; }
 				let row;
 				try {
-					row = job.kind === "gacha" ? ns_byzc_gachaRowOf(detail, tz) : ns_byzc_eventRowOf(detail, tz);
+					row = job.kind === "gacha" ? ns_silver_gachaRowOf(detail, tz) : ns_silver_eventRowOf(detail, tz);
 				} catch (e) {
 					if (!st.structureErr) st.structureErr = e;
 					continue;
@@ -423,15 +423,15 @@ async function ns_byzc_loadAll(url, signal, tz, now) {
 				}
 			}
 		};
-		const listText = await fetchText(key, { mode: "proxy", referer: ns_byzc_REFERER, signal });
-		const parsed = ns_byzc_listOf(listText);
+		const listText = await fetchText(key, { mode: "proxy", referer: ns_silver_REFERER, signal });
+		const parsed = ns_silver_listOf(listText);
 		addItems(parsed.items);
 		await runJobs();
 		const liveGacha = gachaRows.some((r) => coversNow(r, at));
 		const liveEvent = eventRows.some((r) => coversNow(r, at));
 		if (parsed.totalPage > 1 && !(liveGacha && liveEvent)) {
-			const listText2 = await fetchText(ns_byzc_pageUrlOf(key, 2), { mode: "proxy", referer: ns_byzc_REFERER, signal });
-			const parsed2 = ns_byzc_listOf(listText2);
+			const listText2 = await fetchText(ns_silver_pageUrlOf(key, 2), { mode: "proxy", referer: ns_silver_REFERER, signal });
+			const parsed2 = ns_silver_listOf(listText2);
 			addItems(parsed2.items);
 			await runJobs();
 		}
@@ -442,43 +442,43 @@ async function ns_byzc_loadAll(url, signal, tz, now) {
 		const value = { key, at, gacha: gachaRows, event: eventRows, gachaError, eventError };
 		// 任一侧出错就不进 6h 缓存（同轮内仍由 roundCache 去重），下一轮重试；
 		// 全部详情抓取失败且 ok=0 时上面已把 firstErr 记到该侧 error，两侧都出错 ⇒ 两侧各自抛。
-		if (!gachaError && !eventError) ns_byzc_dataCache = value;
+		if (!gachaError && !eventError) ns_silver_dataCache = value;
 		return value;
 	})();
-	ns_byzc_roundCache = { round, at, promise };
+	ns_silver_roundCache = { round, at, promise };
 	promise.catch(() => {
-		if (ns_byzc_roundCache.promise === promise) ns_byzc_roundCache = { round: -1, at: 0, promise: null };
+		if (ns_silver_roundCache.promise === promise) ns_silver_roundCache = { round: -1, at: 0, promise: null };
 	});
 	return promise;
 }
-async function ns_byzc_gacha(url, signal, tz = ns_byzc_TZ, now = nowMs()) {
+async function ns_silver_gacha(url, signal, tz = ns_silver_TZ, now = nowMs()) {
 	const at = now;
-	const data = await ns_byzc_loadAll(url, signal, tz, at);
+	const data = await ns_silver_loadAll(url, signal, tz, at);
 	if (data.gachaError) throw data.gachaError;
-	return ns_byzc_gachaPayloadOf(data.gacha, tz, at);
+	return ns_silver_gachaPayloadOf(data.gacha, tz, at);
 }
-async function ns_byzc_events(url, signal, tz = ns_byzc_TZ, now = nowMs()) {
+async function ns_silver_events(url, signal, tz = ns_silver_TZ, now = nowMs()) {
 	const at = now;
-	const data = await ns_byzc_loadAll(url, signal, tz, at);
+	const data = await ns_silver_loadAll(url, signal, tz, at);
 	if (data.eventError) throw data.eventError;
-	return ns_byzc_eventPayloadOf(data.event, tz, at);
+	return ns_silver_eventPayloadOf(data.event, tz, at);
 }
 //#endregion
 
 //#region ⑤ 条目登记
 registerSource({
-	id: "byzc",
+	id: "silver",
 	defaultHidden: false,
-	tz: ns_byzc_TZ,
+	tz: ns_silver_TZ,
 	name: "白银之城",
-	icon: ns_byzc_ICON,
-	url: ns_byzc_LIST_URL,
-	source: ns_byzc_SOURCE_LABEL,
-	eventUrl: ns_byzc_LIST_URL,
-	eventSource: ns_byzc_SOURCE_LABEL
+	icon: ns_silver_ICON,
+	url: ns_silver_LIST_URL,
+	source: ns_silver_SOURCE_LABEL,
+	eventUrl: ns_silver_LIST_URL,
+	eventSource: ns_silver_SOURCE_LABEL
 });
-GACHA_FETCHERS["byzc"] = (url, signal, tz, now) => ns_byzc_gacha(url, signal, tz, now);
-EVENT_FETCHERS["byzc"] = {
-	default: (url, signal, tz, now) => ns_byzc_events(url, signal, tz, now)
+GACHA_FETCHERS["silver"] = (url, signal, tz, now) => ns_silver_gacha(url, signal, tz, now);
+EVENT_FETCHERS["silver"] = {
+	default: (url, signal, tz, now) => ns_silver_events(url, signal, tz, now)
 };
 //#endregion
