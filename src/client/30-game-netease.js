@@ -416,16 +416,27 @@
 		//    `1.活动卡池 10月22日更新后-…，[画廊]开启「若最后之梦熄灭」卡池复刻` ——
 		//    只要段落里出现「画廊 / 卡池」且**恰有一个**窗口，就按该窗口记（源站把活动与该活动的
 		//    画廊写在同一段；多窗口 ⇒ 归属不明，不产出）。名字依次尝试：「…」/ [..]【..】贴近
-		//    画廊/卡池 的短语；摘不到名字 ⇒ 新路径不产出（不造无名卡池）。
-		//    ⚠️ 卡池段的「X月X日更新后-…」起点没有钟点 ⇒ 与活动段同一套规则：用**同篇**公告的维护/更新时间结束时刻锚定；
+		//    画廊/卡池 的短语 / 配套卡池「…」；摘不到名字 ⇒ 新路径不产出（不造无名卡池）。
+		//    ⚠️ 卡池段的「X月X日更新后-…」起点没有钟点 ⇒ 与活动段同一套规则：用维护/更新时间结束时刻锚定；
+		//    同篇没有维护段时（官方通稿常见），可用**同一轮抓取到的官网公告**里同一天的维护时刻兜底
+		//    （maintenancePool，2026-12-26 补；由 hlrCollectSide 按维护日期精确建池，冲突/对不上不锚定）；
 		//    日期不同 / 没有维护段 ⇒ 不锚定、不猜钟点（见 hlrWindowsWithMaintenanceOf）。
-		function hlrGalleryRowsOf(block, refYear, tz = HLR_TZ, maintenanceText = "") {
+		function hlrGalleryRowsOf(block, refYear, tz = HLR_TZ, maintenanceText = "", maintenancePool = null) {
 			const t = String(block == null ? "" : block);
 			if (!t) return [];
 			const classic = /活动画廊|活动卡池/.test(t);
 			if (!classic && !/画廊|卡池/.test(t)) return [];
 			let wins = hlrWindowsOf(t, refYear, tz);
-			if (wins.length === 0 && maintenanceText) wins = hlrWindowsWithMaintenanceOf(t, maintenanceText, refYear, tz);
+			if (wins.length === 0) {
+				// 同篇维护段优先；**没有同篇维护段**时才尝试同轮抓到的跨篇维护锚点（官方通稿无【更新时间】）
+				const anchors = [];
+				if (maintenanceText) anchors.push(maintenanceText);
+				else if (Array.isArray(maintenancePool)) for (const m of maintenancePool) if (m) anchors.push(m);
+				for (const m of anchors) {
+					const w = hlrWindowsWithMaintenanceOf(t, m, refYear, tz);
+					if (w.length > 0) { wins = w; break; }
+				}
+			}
 			if (wins.length === 0) return [];
 			let banner = "";
 			const nmClassic = /「([^」]+)」\s*(?:活动画廊|活动卡池)/.exec(t);
@@ -437,6 +448,11 @@
 			if (!banner) {
 				const nmQuote = /「([^」]{1,30})」\s*(?:画廊|卡池)/.exec(t);
 				if (nmQuote) banner = nmQuote[1].trim();
+			}
+			if (!banner) {
+				// 2026-12-26：官方通稿写法「…配套卡池「溯影留声·视心」限时开启」（卡池/画廊在引号前）
+				const nmWith = /(?:配套)?(?:卡池|画廊)\s*[「『]([^」』]{1,30})[」』]/.exec(t);
+				if (nmWith) banner = nmWith[1].trim();
 			}
 			if (!classic && (!banner || wins.length > 1)) return [];
 			const roles = hlrRolesOf(t);
@@ -505,6 +521,8 @@
 			if (lists.length === 0) throw shellHit ? new Error("hlr-list-shell") : (firstListErr || new Error("hlr-list-failed"));
 			const rows = [];
 			let okCount = 0, firstHardErr = null;
+			// 先抓完详情再统一解析：官方通稿的「X月X日更新后-…」需要同一轮抓到的学院公告维护时间兜底。
+			const fetched = [];
 			for (const list of lists) {
 				// 配额按类取：没标 kind 的自定义地址用活动侧的学院公告配额（最多，最保险）
 				const cap = list.kind === "official" ? quota.official : quota.update;
@@ -520,46 +538,61 @@
 					const refYear = hlrYearOf(detail, it.url);
 					if (refYear == null) continue;
 					const title = detail.title || it.title;
-					if (want === "gacha") {
-						const maintenanceText = hlrMaintenanceTextOf(detail.contentHtml);
-						for (const block of hlrBlocksOf(detail.contentHtml)) {
-							for (const r of hlrGalleryRowsOf(block, refYear, tz, maintenanceText)) rows.push({ ...r, title, name: hlrNameOf(title) });
-						}
-						continue;
+					fetched.push({ title, detail, refYear, maintenanceText: hlrMaintenanceTextOf(detail.contentHtml) });
+				}
+			}
+			// 跨篇维护锚点池（仅同一轮抓到的官网公告）：key = 维护日期，value = { endTs, text }。
+			// 同一天出现两个不同的维护结束时刻 ⇒ 记冲突（text 置空），该日期不兜底（不猜）。
+			const maintByDay = new Map();
+			for (const f of fetched) {
+				if (!f.maintenanceText) continue;
+				const a = hlrMaintenanceAnchorOf(f.maintenanceText, f.refYear, tz);
+				if (!a) continue;
+				const key = a.y + "-" + a.mo + "-" + a.d;
+				const prev = maintByDay.get(key);
+				if (!prev) maintByDay.set(key, { endTs: a.endTs, text: f.maintenanceText });
+				else if (prev.endTs !== a.endTs) maintByDay.set(key, { endTs: a.endTs, text: "" });
+			}
+			const maintPool = [...maintByDay.values()].filter((v) => v.text).map((v) => v.text);
+			for (const f of fetched) {
+				const { title, detail, refYear, maintenanceText } = f;
+				if (want === "gacha") {
+					for (const block of hlrBlocksOf(detail.contentHtml)) {
+						for (const r of hlrGalleryRowsOf(block, refYear, tz, maintenanceText, maintPool)) rows.push({ ...r, title, name: hlrNameOf(title) });
 					}
-					// 活动侧：一篇可能有多段窗口（10/1 公告里同时有 10/1、10/6、10/9 三段）。
-					// 2026-11-26 修（审计 A / hlr）：公告/维护/更新公告类标题**只能当窗口来源**，
-					// 不能当外显名 ⇒ 逐段按**子标题**成条；摘不到子标题的段不产出（不拿公告标题顶）。
-					if (hlrIsNoticeTitle(title)) {
-						const maintenanceText = hlrMaintenanceTextOf(detail.contentHtml);
-						let pendingMaintenance = "";
-						for (const block of hlrBlocksOf(detail.contentHtml)) {
-							const wins = hlrWindowsOf(block, refYear, tz);
-							const anchored = pendingMaintenance ? hlrWindowsWithMaintenanceOf(block, pendingMaintenance, refYear, tz) : [];
-							const allWins = wins.concat(anchored);
-							if (allWins.length > 0) {
-								const name = hlrNoticeSubNameOf(block);
-								if (name) for (const w of allWins) rows.push({ ...w, title, name });
-							}
-							// 维护锚点只对紧邻的下一段有效；消费或跳过后都清空，避免同篇其他“更新后”误用。
-							const isMaintenance = (!!maintenanceText && block === maintenanceText)
-								|| /^(?:【更新时间】|【维护时间】|维护时间[:：]?)/.test(block);
-							pendingMaintenance = isMaintenance ? block : "";
-						}
-						continue;
-					}
-					// 官方通稿（正常活动名）：行为不变 —— 一篇只产一条，挑"覆盖 now 的那一段"；
-					// 都不覆盖就保留第一段（只用于悬停/过期判断，不冒充在期）。
-					let pickedBlock = "", pickedWin = null;
+					continue;
+				}
+				// 活动侧：一篇可能有多段窗口（10/1 公告里同时有 10/1、10/6、10/9 三段）。
+				// 2026-11-26 修（审计 A / hlr）：公告/维护/更新公告类标题**只能当窗口来源**，
+				// 不能当外显名 ⇒ 逐段按**子标题**成条；摘不到子标题的段不产出（不拿公告标题顶）。
+				if (hlrIsNoticeTitle(title)) {
+					let pendingMaintenance = "";
 					for (const block of hlrBlocksOf(detail.contentHtml)) {
 						const wins = hlrWindowsOf(block, refYear, tz);
-						if (wins.length === 0) continue;
-						if (!pickedWin) { pickedBlock = block; pickedWin = wins[0]; }
-						const hit = wins.find((w) => coversNow(w, at));
-						if (hit) { pickedBlock = block; pickedWin = hit; break; }
+						const anchored = pendingMaintenance ? hlrWindowsWithMaintenanceOf(block, pendingMaintenance, refYear, tz) : [];
+						const allWins = wins.concat(anchored);
+						if (allWins.length > 0) {
+							const name = hlrNoticeSubNameOf(block);
+							if (name) for (const w of allWins) rows.push({ ...w, title, name });
+						}
+						// 维护锚点只对紧邻的下一段有效；消费或跳过后都清空，避免同篇其他“更新后”误用。
+						const isMaintenance = (!!maintenanceText && block === maintenanceText)
+							|| /^(?:【更新时间】|【维护时间】|维护时间[:：]?)/.test(block);
+						pendingMaintenance = isMaintenance ? block : "";
 					}
-					if (pickedWin) rows.push({ ...pickedWin, title, name: hlrEventNameOf(pickedBlock, title) });
+					continue;
 				}
+				// 官方通稿（正常活动名）：行为不变 —— 一篇只产一条，挑"覆盖 now 的那一段"；
+				// 都不覆盖就保留第一段（只用于悬停/过期判断，不冒充在期）。
+				let pickedBlock = "", pickedWin = null;
+				for (const block of hlrBlocksOf(detail.contentHtml)) {
+					const wins = hlrWindowsOf(block, refYear, tz);
+					if (wins.length === 0) continue;
+					if (!pickedWin) { pickedBlock = block; pickedWin = wins[0]; }
+					const hit = wins.find((w) => coversNow(w, at));
+					if (hit) { pickedBlock = block; pickedWin = hit; break; }
+				}
+				if (pickedWin) rows.push({ ...pickedWin, title, name: hlrEventNameOf(pickedBlock, title) });
 			}
 			if (okCount === 0) {
 				if (firstHardErr) throw firstHardErr;

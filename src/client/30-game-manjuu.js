@@ -45,6 +45,7 @@ const NS_PRO_WIKI_URL = "https://promilia.wiki/events";
 const NS_PRO_TAPTAP_URL = "https://www.taptap.cn/app/593829/topic?type=official";
 const NS_PRO_CN_LIST_URL = NS_PRO_CN_API + "/pagelist?type=notice&page=1&pageSize=10";
 const NS_PRO_GL_LIST_URL = NS_PRO_GL_API + "/pagelist?type=notice&page=1&pageSize=10";
+const NS_PRO_EVENT_DETAIL_CONCURRENCY = 3; // 活动候选详情并发（低并发；与同主机上限 3 对齐）
 //#endregion
 
 //#region 官方公告 API 的签名（md5，无密钥）
@@ -301,48 +302,76 @@ async function ns_pro_officialGachaItemsOf(apiBase, lang, now, tz, signal) {
 	return items;
 }
 
-/** 活动条目事实：公告正文里带「活动时间」的条目（国服 notice 里没有；国际服在 activity 类里）。 */
-async function ns_pro_officialEventItemsOf(apiBase, lang, now, tz, signal) {
-	// 国服的「活动」类公告（`activity`）只有创作激励/网页活动，游戏内活动公告在 notice 里也没出现过
-	// （实测 2026-11-27 全 30 条逐一读过）⇒ 这里两类型都扫，扫到什么算什么，扫不到就当"未公布"。
-	const rows = [];
-	for (const type of ["notice", "activity"]) {
-		for (let page = 1; page <= 2; page++) {
-			const json = await ns_pro_apiGetOf(apiBase, "/pagelist", { type, page, pageSize: 10 }, lang, signal);
-			const data = json.data || {};
-			const pageRows = Array.isArray(data.rows) ? data.rows : [];
-			for (const r of pageRows) rows.push(r);
-			if (pageRows.length < 10) break;
-		}
+/** activity 里的展示帖（装扮/奇波装扮/宿舍介绍）没有「活動時間」，不逐条拉详情。 */
+function ns_pro_isShowcasePost(title) {
+	const s = String(title == null ? "" : title).replace(/^[^》]*》\s*/, "").trim();
+	if (!/^(?:裝扮介紹|奇波裝扮|宿舍介紹)(?:\s*[|｜·：:]|\s*$)/.test(s)) return false;
+	// 标题主题（第一个分隔符前）里明确写了活动词的不跳过（例如「裝扮介紹限時活動」）；
+	// 只看分隔符前是为了避免皮肤名里的「歡樂贈禮」把展示帖误判成活动帖。
+	const head = s.split(/[|｜]/)[0];
+	return !/(?:活動|活动|限時|限时|開啟|开启|時間|时间|徵集|征集|簽到|签到|挑戰|挑战|優惠|优惠|禮包|礼包|慶典|庆典|贈送|赠送)/.test(head);
+}
+
+/** 单条活动候选：getdetail → 静态正文 → 「活動時間」窗口（「即日起」起点锚到 getdetail.startTime）。 */
+async function ns_pro_officialEventItemOf(apiBase, lang, r, now, tz, signal) {
+	const det = await ns_pro_apiGetOf(apiBase, "/getdetail", { id: r.id }, lang, signal);
+	const detData = det.data || {};
+	const text = detData.contentUrl ? await ns_pro_noticeTextOf(detData.contentUrl, signal) : "";
+	const win = ns_pro_windowOf(text, now, tz);
+	if (!win) return null;
+	// 「即日起」类起点：锚到**源站自己的发布时间**（`getdetail` 的 `startTime`，不是 now）——
+	// 与 czn 的「即日起～<绝对终点>」锚在 created_time 同一条口径（源站事实，不是猜）。
+	let startTs = win.startTs;
+	if (startTs == null && /即日起|即日|今日起|即刻起|即日開跑|今日開啟/.test(win.raw)) {
+		const pub = Number(detData.startTime);
+		if (Number.isFinite(pub) && pub > 0 && pub < win.endTs) startTs = pub;
 	}
-	const items = [];
-	let i = 0;
-	for (const r of rows) {
-		if (ns_pro_poolOf(r && r.title)) continue;
-		let text = "";
-		let detData = {};
-		try {
-			const det = await ns_pro_apiGetOf(apiBase, "/getdetail", { id: r.id }, lang, signal);
-			detData = det.data || {};
-			text = detData.contentUrl ? await ns_pro_noticeTextOf(detData.contentUrl, signal) : "";
-		} catch { continue; }
-		const win = ns_pro_windowOf(text, now, tz);
-		if (!win) continue;
-		// 「即日起」类起点：锚到**源站自己的发布时间**（`getdetail` 的 `startTime`，不是 now）——
-		// 与 czn 的「即日起～<绝对终点>」锚在 created_time 同一条口径（源站事实，不是猜）。
-		let startTs = win.startTs;
-		if (startTs == null && /即日起|即日|今日起|即刻起|即日開跑|今日開啟/.test(win.raw)) {
-			const pub = Number(detData.startTime);
-			if (Number.isFinite(pub) && pub > 0 && pub < win.endTs) startTs = pub;
+	return {
+		event: String(r.title || "").trim(),
+		startTs,
+		endTs: win.endTs,
+		raw: win.raw,
+		display: fmtWindow(startTs == null ? win.endTs : startTs, win.endTs, tz)
+	};
+}
+
+/** 活动条目事实：只扫 activity 列表，展示帖跳过，候选详情低并发拉取（结果按列表原顺序）。 */
+async function ns_pro_officialEventItemsOf(apiBase, lang, now, tz, signal) {
+	// 2026-12-26 现网核对：notice 20 条里活动命中 0；activity 20 条里 14 条是展示帖
+	// （裝扮介紹/奇波裝扮/宿舍介紹，正文没有活動時間）、其余 6 条里 4 条命中 ⇒ 活动只在 activity 类。
+	// 旧实现把 notice+activity 的非池行全部逐条串行拉详情（4 列表 + 36 行×2 = 76 次/约 15s），
+	// 逼近单条目 25s 预算；现在只扫 activity 2 页 + 跳过展示帖 + 候选 3 路并发。
+	const rows = [];
+	for (let page = 1; page <= 2; page++) {
+		const json = await ns_pro_apiGetOf(apiBase, "/pagelist", { type: "activity", page, pageSize: 10 }, lang, signal);
+		const data = json.data || {};
+		const pageRows = Array.isArray(data.rows) ? data.rows : [];
+		for (const r of pageRows) rows.push(r);
+		if (pageRows.length < 10) break;
+	}
+	const candidates = rows.filter((r) => !ns_pro_poolOf(r && r.title) && !ns_pro_isShowcasePost(r && r.title));
+	const results = new Array(candidates.length);
+	let cursor = 0;
+	const worker = async () => {
+		while (true) {
+			const idx = cursor++;
+			if (idx >= candidates.length) return;
+			const r = candidates[idx];
+			try {
+				results[idx] = await ns_pro_officialEventItemOf(apiBase, lang, r, now, tz, signal);
+			} catch (e) {
+				// 单条坏数据/请求失败仍跳过（与旧实现一致）；取消/超时信号必须上抛，不能吞掉。
+				if (e && (e.name === "AbortError" || /abort/i.test(String((e && e.message) || e)))) throw e;
+				results[idx] = null;
+			}
 		}
-		items.push({
-			_i: i++,
-			event: String(r.title || "").trim(),
-			startTs,
-			endTs: win.endTs,
-			raw: win.raw,
-			display: fmtWindow(startTs == null ? win.endTs : startTs, win.endTs, tz)
-		});
+	};
+	await Promise.all(Array.from({ length: Math.min(NS_PRO_EVENT_DETAIL_CONCURRENCY, candidates.length) }, () => worker()));
+	const items = [];
+	for (const it of results) {
+		if (!it) continue;
+		it._i = items.length;
+		items.push(it);
 	}
 	return items;
 }

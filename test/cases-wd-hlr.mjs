@@ -936,4 +936,139 @@ export default async function runWdHlr() {
 			&& HLR.hlrWindowsOf(block1, 2026, TZ_CN).length === 0,
 			JSON.stringify(block1 && [HLR.hlrWindowsOf(block1, 2026, TZ_CN), HLR.hlrGalleryRowsOf(block1, 2026, TZ_CN, "")]));
 	}
+
+	// ─────────────────────⑯ 2026-12-26 官方通稿「配套卡池「…」+更新后」────────────────────
+	// 现场（_scratch 真机落盘，2026-12-26 08:00 +08）：官方通稿（12-16 列表 / artDate 2026-12-10）
+	//   「全新活动「代号：重燃」现已开启！」正文三段：
+	//   `12月10日更新后 - 12月24日05:00，「代号：重燃」活动开启，配套卡池「溯影留声·视心」限时开启。`
+	//   旧口径两处都解析不出：① 池名只在「配套卡池「…」」（卡池在引号前），三条名字正则都不认；
+	//   ② 本文没有【更新时间】维护块 ⇒ 「更新后」拿不到锚点，0 窗口 ⇒ 整段丢。
+	// 修法：① 名字正则补「配套卡池「…」/ 画廊「…」」；② 同一轮抓到的官网公告里按维护日期建锚点池
+	//   （官方通稿无同篇维护段时才用，日期对不上/冲突不锚定）⇒ 12-10 09:30-10:30 锚定 12月10日更新后。
+	// 夹具（全 2026-12-26 真抓）：hlr-official-list-1226 / hlr-update-list-1226 /
+	//   hlr-official-detail-20261216 / hlr-update-detail-20261215-1322899 / -1322169
+	//   + 既有 hlr-official-detail-20261117。
+	section("时空中的绘旅人 ⑯：官方通稿「配套卡池「…」+更新后」（跨篇同站维护锚点 + 真实夹具端到端）");
+	{
+		const OFF_LIST = "https://hlr.163.com/news/official/";
+		const UPD_LIST = "https://hlr.163.com/news/update/";
+		const D_OFFICIAL = "https://hlr.163.com/news/official/20261216/30882_1323102.html";
+		const D_OFFICIAL_OLD = "https://hlr.163.com/news/official/20261117/30882_1319806.html";
+		const D_UPDATE_1210 = "https://hlr.163.com/news/update/20261215/30883_1322899.html";
+		const D_UPDATE_1203 = "https://hlr.163.com/news/update/20261215/30883_1322169.html";
+		const bodies = {
+			[OFF_LIST]: FIX("hlr-official-list-1226"),
+			[UPD_LIST]: FIX("hlr-update-list-1226"),
+			[D_OFFICIAL]: FIX("hlr-official-detail-20261216"),
+			[D_OFFICIAL_OLD]: FIX("hlr-official-detail-20261117"),
+			[D_UPDATE_1210]: FIX("hlr-update-detail-20261215-1322899"),
+			[D_UPDATE_1203]: FIX("hlr-update-detail-20261215-1322169")
+		};
+		// 纯函数：官方通稿解析出三段「配套卡池」+ 系列池段；本文 maintenanceText 为空
+		const off = HLR.hlrParseDetail(bodies[D_OFFICIAL]);
+		const offYear = HLR.hlrYearOf(off, D_OFFICIAL);
+		const offMaint = HLR.hlrMaintenanceTextOf(off.contentHtml);
+		const offBlocks = HLR.hlrBlocksOf(off.contentHtml);
+		const up10 = HLR.hlrParseDetail(bodies[D_UPDATE_1210]);
+		const up10Maint = HLR.hlrMaintenanceTextOf(up10.contentHtml);
+		const up10Anchor = HLR.hlrMaintenanceAnchorOf(up10Maint, 2026, TZ_CN);
+		check("⑯ 夹具前提：官方通稿标题「全新活动「代号：重燃」现已开启！」date=2026-12-10 且本文无维护段；同日学院公告维护 09:30-10:30",
+			off.title === "全新活动「代号：重燃」现已开启！" && offYear === 2026 && offMaint === ""
+			&& up10Maint === "2026年12月10日09:30 - 10:30"
+			&& !!up10Anchor && up10Anchor.y === 2026 && up10Anchor.mo === 12 && up10Anchor.d === 10
+			&& up10Anchor.endTs === Date.UTC(2026, 11, 10, 2, 30),
+			JSON.stringify([off.title, off.dateText, offMaint, up10Maint, up10Anchor]));
+		const cardBlocks = offBlocks.filter((b) => /配套卡池/.test(b));
+		const rowsOf = (b, mt, pool) => HLR.hlrGalleryRowsOf(b, offYear, TZ_CN, mt, pool);
+		const companionRows = cardBlocks.flatMap((b) => rowsOf(b, "", [up10Maint]));
+		check("⑯ 三条配套卡池都解出（视心/于风暴中、遗痕/万有引力、承忆/暮雨渡河）+ 窗口 12-10 10:30 ~ 12-24 05:00",
+			companionRows.length === 3
+			&& companionRows[0].banner === "溯影留声·视心" && companionRows[0].roles === "于风暴中"
+			&& companionRows[1].banner === "溯影留声·遗痕" && companionRows[1].roles === "万有引力"
+			&& companionRows[2].banner === "溯影留声·承忆" && companionRows[2].roles === "暮雨渡河"
+			&& companionRows.every((r) => r.display === "12-10 10:30 ~ 12-24 05:00"
+				&& r.raw === "12月10日更新后 ~ 12月24日05:00"
+				&& r.startTs === Date.UTC(2026, 11, 10, 2, 30)
+				&& r.endTs === Date.UTC(2026, 11, 23, 21, 0)),
+			JSON.stringify(companionRows.map((r) => [r.banner, r.roles, r.display, r.startTs, r.endTs])));
+		// 系列池段（「溯影留声」卡池开启）同样用跨篇锚点解出
+		const seriesBlock = offBlocks.find((b) => b.includes("「溯影留声」卡池开启"));
+		const seriesRows = seriesBlock ? rowsOf(seriesBlock, "", [up10Maint]) : [];
+		check("⑯ 系列池段「「溯影留声」卡池开启」也由同一跨篇锚点解出（roles = 于风暴中、万有引力、暮雨渡河）",
+			seriesRows.length === 1 && seriesRows[0].banner === "溯影留声"
+			&& seriesRows[0].roles === "于风暴中、万有引力、暮雨渡河"
+			&& seriesRows[0].startTs === Date.UTC(2026, 11, 10, 2, 30),
+			JSON.stringify(seriesRows));
+		// 反证 ①：没有锚点池（第 5 参空数组）⇒ 配套卡池段 0 行（不猜钟点）
+		const firstCard = cardBlocks.find((b) => b.includes("溯影留声·视心"));
+		check("⑯ 反证：没有跨篇锚点池 ⇒ 配套卡池段 0 行（不猜 10:30；hlrWindowsOf 本身 0 窗口）",
+			!!firstCard && rowsOf(firstCard, "", []).length === 0
+			&& HLR.hlrWindowsOf(firstCard, offYear, TZ_CN).length === 0,
+			JSON.stringify(firstCard && [HLR.hlrWindowsOf(firstCard, offYear, TZ_CN), rowsOf(firstCard, "", [])]));
+		// 反证 ②：锚点日期不同（12-11）⇒ 不锚定、0 行（不张冠李戴）
+		const wrongDay = up10Maint.replace("12月10日", "12月11日");
+		check("⑯ 反证：锚点维护日期（12-11）与窗口起点日期（12-10）不同 ⇒ 0 行",
+			!!firstCard && rowsOf(firstCard, "", [wrongDay]).length === 0,
+			JSON.stringify(firstCard && rowsOf(firstCard, "", [wrongDay])));
+		// 反证 ③：把「配套卡池「…」」的池名引号拿掉 ⇒ 摘不到池名 ⇒ 0 行（证明新名字正则必需）
+		const noName = firstCard ? firstCard.replace(/配套卡池「[^」]+」/, "配套卡池") : "";
+		check("⑯ 反证：抹掉「配套卡池「…」」里的池名 ⇒ 摘不到池名、该段 0 行",
+			!!noName && rowsOf(noName, "", [up10Maint]).length === 0,
+			JSON.stringify(noName && rowsOf(noName, "", [up10Maint])));
+		// 反证 ④：同篇维护段存在但日期不同（B3 口径）⇒ 不再尝试跨篇锚点池（同篇优先，不混用）
+		const wrongOwn = up10Maint.replace("12月10日", "12月11日");
+		check("⑯ 反证：同篇维护段日期不对 ⇒ 不退回跨篇锚点池（第 4 参非空时不看第 5 参）",
+			!!firstCard && rowsOf(firstCard, wrongOwn, [up10Maint]).length === 0,
+			JSON.stringify(firstCard && rowsOf(firstCard, wrongOwn, [up10Maint])));
+		// 端到端：真夹具 6 次请求（两列表 + 官方 2 + 学院 2），now = 2026-12-15 12:00（池在期）
+		const calls = [];
+		const transport = {
+			async fetchRaw(u) { throw new Error("hlr 必须走代理：" + u); },
+			async fetchViaProxy(u) {
+				const s = String(u);
+				calls.push(s);
+				const b = bodies[s];
+				if (b == null) throw new Error("unexpected HLR URL " + s);
+				return b;
+			}
+		};
+		const NOW_LIVE = Date.parse("2026-12-15T12:00:00+08:00");
+		const eng = createEngine({ transport, storage: makeStore(), now: () => NOW_LIVE, timer: { setTimeout, clearTimeout } });
+		const entry = eng.__test.SOURCES.find((x) => x.id === "hlr");
+		const g = await eng.__test.GACHA_FETCHERS["hlr"](entry.url, undefined, entry.tz);
+		check("⑯ 端到端：请求 6 次（官方/学院列表 + 各 2 篇详情，顺序不变）",
+			calls.length === 6
+			&& calls[0] === OFF_LIST && calls[1] === UPD_LIST
+			&& calls[2] === D_OFFICIAL && calls[3] === D_OFFICIAL_OLD
+			&& calls[4] === D_UPDATE_1210 && calls[5] === D_UPDATE_1203,
+			JSON.stringify(calls));
+		check("⑯ 端到端：外显切到配套卡池「溯影留声·视心」/ 于风暴中 / 12-10 10:30 ~ 12-24 05:00（旧口径只有系列池）",
+			!!g && g.banner === "溯影留声·视心" && g.roles === "于风暴中"
+			&& g.bannerDates === "12-10 10:30 ~ 12-24 05:00"
+			&& g.bannerDatesRaw === "12月10日更新后 ~ 12月24日05:00"
+			&& g.startTs === Date.UTC(2026, 11, 10, 2, 30) && g.endTs === Date.UTC(2026, 11, 23, 21, 0),
+			JSON.stringify(g && [g.banner, g.roles, g.bannerDates, g.bannerDatesRaw]));
+		const hoverTitles = (g && g.gachaHoverItems || []).map((x) => x.title);
+		check("⑯ 端到端：gacha[] / 悬停 4 条 = 三条配套卡池 + 系列池（同窗口 dedupe 掉学院公告重复的「溯影留声」）",
+			!!g && g.gacha.length === 4 && hoverTitles.length === 4
+			&& hoverTitles[0] === "溯影留声·视心：于风暴中"
+			&& hoverTitles[1] === "溯影留声·遗痕：万有引力"
+			&& hoverTitles[2] === "溯影留声·承忆：暮雨渡河"
+			&& hoverTitles[3] === "溯影留声：于风暴中、万有引力、暮雨渡河"
+			&& g.bannerHover.includes("溯影留声·视心：于风暴中")
+			&& g.bannerHover.includes("溯影留声·遗痕：万有引力")
+			&& g.bannerHover.includes("溯影留声·承忆：暮雨渡河")
+			&& g.bannerHover.includes("12月10日更新后 ~ 12月24日05:00"),
+			JSON.stringify([hoverTitles, g && g.bannerHover]));
+		// 端到端：2026-12-26 08:00（档期已过）⇒ null（本轮修复不会把 12-24 的过期池留在外显）
+		const calls26 = [];
+		const eng26 = createEngine({
+			transport: { async fetchRaw(u) { throw new Error("must proxy " + u); }, async fetchViaProxy(u) { const s = String(u); calls26.push(s); const b = bodies[s]; if (b == null) throw new Error("unexpected " + s); return b; } },
+			storage: makeStore(), now: () => Date.parse("2026-12-26T08:00:00+08:00"), timer: { setTimeout, clearTimeout }
+		});
+		const entry26 = eng26.__test.SOURCES.find((x) => x.id === "hlr");
+		const g26 = await eng26.__test.GACHA_FETCHERS["hlr"](entry26.url, undefined, entry26.tz);
+		check("⑯ 端到端：now = 2026-12-26 08:00（12-24 05:00 已结束）⇒ 卡池侧如实 null（仍是 6 次请求）",
+			g26 === null && calls26.length === 6, JSON.stringify([g26 && g26.banner, calls26.length]));
+	}
 	}

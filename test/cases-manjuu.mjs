@@ -72,14 +72,34 @@ export default async function runManjuu() {
 		const lingzi = M.rolesOf("获得当期限定五星灵子「花之舞（猛攻）」。");
 		check("限定五星灵子抽取", lingzi === "花之舞", lingzi);
 
+		// 活动展示帖标题门控：现网 activity 20 条里 14 条是「裝扮介紹/奇波裝扮/宿舍介紹」
+		check("展示帖识别：裝扮介紹 / 奇波裝扮 / 宿舍介紹 都跳过",
+			M.isShowcasePost("《藍色星原：旅謠》裝扮介紹 | 塗山小玉·桃兔綺樂")
+			&& M.isShowcasePost("《藍色星原：旅謠》奇波裝扮 | 絨心布里尼·歡樂贈禮")
+			&& M.isShowcasePost("《藍色星原：旅謠》宿舍介紹 | 春歸覓處"));
+		check("展示帖识别：皮肤名带「贈禮」不误判（只看第一个分隔符前的主题）",
+			M.isShowcasePost("《藍色星原：旅謠》奇波裝扮 | 絨心布里尼·歡樂贈禮") === true
+			&& M.isShowcasePost("《藍色星原：旅謠》裝扮介紹｜阿比·羽夢頌歌") === true);
+		check("展示帖识别：活动帖 / 主题带活动词的不跳过",
+			!M.isShowcasePost("《藍色星原：旅謠》「公測創作徵集活動」限時開啟！")
+			&& !M.isShowcasePost("《藍色星原：旅謠》裝扮介紹限時活動")
+			&& !M.isShowcasePost("《藍色星原：旅謠》限時優惠禮包")
+			&& !M.isShowcasePost("《藍色星原：旅謠》新露的贈禮"));
+
 	}
 
 	section("蓝色星原：抓取器（夹具）");
 	{
 		// 本批自己装一份"只读夹具"的 transport（不走 useFixtures 的全局状态）：
 		// 代理路径按 harness 的既有约定回 `{status, body}` 包体，直连路径回 WHATWG Response 形态。
+		const seen = [];
+		const targetOf = (u) => {
+			if (!u.startsWith("/api/gacha-calendar-proxy")) return u;
+			try { return new URL("http://x" + u).searchParams.get("url") || u; } catch { return u; }
+		};
 		const fixtureImpl = async (url) => {
 			const u = String(url);
+			seen.push(u);
 			const body = fixtureBody(u, MAP_OVERRIDES);
 			if (u.startsWith("/api/gacha-calendar-proxy")) {
 				const wrapped = JSON.stringify({ status: 200, body });
@@ -126,12 +146,25 @@ export default async function runManjuu() {
 		check("国际服官方公告·卡池：外显含「弦定觀測」与池名", glGacha && String(glGacha.banner).indexOf("弦定觀測") > 0 && String(glGacha.banner).indexOf("桃箋為契") > 0, glGacha && glGacha.banner);
 		check("国际服官方公告·卡池：角色 = 塗山小玉", glGacha && glGacha.roles === "塗山小玉", glGacha && glGacha.roles);
 		check("国际服官方公告·卡池：起止与国服同一时刻（都是 UTC+8）", glGacha && glGacha.startTs === TS_LAUNCH && glGacha.endTs === TS_END);
+		seen.length = 0;
 		const glEv = await grab(T.EVENT_FETCHERS["promilia-global"].default, URL_GL_LIST);
 		check("国际服官方公告·活动：有网页/创作活动（2 条）", glEv && glEv.events.length === 2, glEv && String(glEv.events.length));
 		check("国际服官方公告·活动：「即日起」起点锚到公告发布时间（不是 now）",
 			!!(glEv && glEv.events.every((x) => x.startTs != null && x.startTs < NOW)));
 		check("国际服官方公告·活动：卡池公告不被误收成活动",
 			!!(glEv && glEv.events.every((x) => String(x.title).indexOf("觀測") < 0)));
+		const glTargets = seen.map(targetOf);
+		const glListCalls = glTargets.filter((u) => u.indexOf("/pagelist") >= 0);
+		const glDetailCalls = glTargets.filter((u) => u.indexOf("/getdetail") >= 0);
+		check("国际服官方公告·活动：只扫 activity 列表（不再请求 notice）",
+			glListCalls.length === 1 && glListCalls.every((u) => u.indexOf("type=activity") >= 0),
+			JSON.stringify(glListCalls));
+		check("国际服官方公告·活动：展示帖不发详情请求（夹具 page1 5 条里 2 条展示帖跳过）",
+			glDetailCalls.length === 3
+			&& !glTargets.some((u) => u.indexOf("id=914502096332656640") >= 0 || u.indexOf("id=914293416437878784") >= 0),
+			JSON.stringify(glDetailCalls));
+		check("国际服官方公告·活动：请求数 = 1 页列表 + 3 候选×2 = 7（旧实现 76）",
+			seen.length === 7, "requests=" + seen.length);
 
 		// 反向证明：卡池外显不会选到"未来期"（下一期 12-17 的池还没开）
 		check("卡池外显只取在期（12-17 那期不进 banner）",

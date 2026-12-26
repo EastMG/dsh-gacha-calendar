@@ -1289,6 +1289,46 @@
 				browndust2EventSubjectNameOf: ns_bd2e_subjectNameOf,
 				browndust2OfficialEvents: ns_bd2e_events
 			},
+			// 2026-12-26 白银之城（官网新闻 API，卡池 + 活动同一入口）：导出常量 + 纯解析各步 +
+			// 载荷生成器 + 抓取器 + 缓存复位，回归可以分别钉住：列表 / 详情结构错、HTML 行切分、
+			// 标签行 / 档期拆分 / 时区 / 锚点（服务器开放后 / 1.0版本更新后）、roles、名称、
+			// 卡池两类（剧目 / 独白）、活动只收活动时间/开启时间、请求预算（首轮 6 / 稳态 0）。
+			"byzc": {
+				BYZC_CACHE_TTL_MS: ns_byzc_CACHE_TTL_MS,
+				BYZC_DETAIL_URL_PREFIX: ns_byzc_DETAIL_URL_PREFIX,
+				BYZC_EVENT_SKIP_TITLE_RE: ns_byzc_EVENT_SKIP_TITLE_RE,
+				BYZC_GACHA_TITLE_RE: ns_byzc_GACHA_TITLE_RE,
+				BYZC_ICON: ns_byzc_ICON,
+				BYZC_LIST_URL: ns_byzc_LIST_URL,
+				BYZC_MAX_EVENT_DETAILS: ns_byzc_MAX_EVENT_DETAILS,
+				BYZC_MAX_GACHA_DETAILS: ns_byzc_MAX_GACHA_DETAILS,
+				BYZC_MAX_PAGES: ns_byzc_MAX_PAGES,
+				BYZC_REFERER: ns_byzc_REFERER,
+				BYZC_SOURCE_LABEL: ns_byzc_SOURCE_LABEL,
+				BYZC_TZ: ns_byzc_TZ,
+				byzcDetailOf: ns_byzc_detailOf,
+				byzcEventOrderOf: ns_byzc_eventOrderOf,
+				byzcEventPayloadOf: ns_byzc_eventPayloadOf,
+				byzcEventRowOf: ns_byzc_eventRowOf,
+				byzcEvents: ns_byzc_events,
+				byzcGacha: ns_byzc_gacha,
+				byzcGachaOrderOf: ns_byzc_gachaOrderOf,
+				byzcGachaPayloadOf: ns_byzc_gachaPayloadOf,
+				byzcGachaRowOf: ns_byzc_gachaRowOf,
+				byzcJsonOf: ns_byzc_jsonOf,
+				byzcLabelLineOf: ns_byzc_labelLineOf,
+				byzcLaunchTsOf: ns_byzc_launchTsOf,
+				byzcLinesOf: ns_byzc_linesOf,
+				byzcListOf: ns_byzc_listOf,
+				byzcNameOf: ns_byzc_nameOf,
+				byzcPageUrlOf: ns_byzc_pageUrlOf,
+				byzcPointOf: ns_byzc_pointOf,
+				byzcResetCache: ns_byzc_resetCache,
+				byzcRolesOf: ns_byzc_rolesOf,
+				byzcSplitRangeOf: ns_byzc_splitRangeOf,
+				byzcWindowOf: ns_byzc_windowOf,
+				byzcZoneOf: ns_byzc_zoneOf
+			},
 			// 2026-11-15 第五批：4 款 bwiki 游戏（langrisser / crashfever / bfzy / gwdz）。
 			// 导出纯解析步与条目事实入口，回归可以分别钉住：SMW `_dat` 的 `1/2026/9/10` 形态 /
 			// 历史卡池 wikitext 表格（裸日期与 `[[公告|日期]]` 两种写法）/ `Data:GachaConfig.json`
@@ -1692,6 +1732,7 @@
 				apiHeadersOf: ns_pro_apiHeadersOf,
 				windowOf: ns_pro_windowOf,
 				poolOf: ns_pro_poolOf,
+				isShowcasePost: ns_pro_isShowcasePost,
 				rolesOf: ns_pro_rolesOf,
 				wikiCardsOf: ns_pro_wikiCardsOf,
 				gachaPayloadOf: ns_pro_gachaPayloadOf

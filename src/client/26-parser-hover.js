@@ -142,11 +142,12 @@
 		// 词表来源 = 仓库里**现有**各源真正写过的相对写法（抓取/解析侧逐条可查）：
 		//   星铁/绝区零/战双/少前2  `版本更新后`、`版本结束`      ← 23-parser-time / 30-game-hoyoverse
 		//   无期迷途/物华弥新       `开服后`                        ← 30-game-wqmt / 30-game-bwiki-common
+		//   白银之城               `服务器开放后`                  ← 30-game-happyelements
 		//   BanG Dream / 战双      `维护后`、`更新维护后`、`维护结束后`
 		//   星塔旅人               `维护结束后 / 更新后`           ← 30-game-yostar
 		//   米游社（星铁活动）      `即日起`                        ← 30-game-hoyoverse
 		// ⚠️ 不含 `g` 标志：这是 `.test()` 用的，带 g 会因 lastIndex 变成有状态。
-		const HOVER_RELATIVE_WINDOW_RE = /版本更新后|版本结束后?|更新维护后|维护更新后|维护结束后?|维护完成后|维护后|更新结束后|更新完成后|更新后|开服后|即日起/;
+		const HOVER_RELATIVE_WINDOW_RE = /版本更新后|版本结束后?|更新维护后|维护更新后|维护结束后?|维护完成后|维护后|更新结束后|更新完成后|更新后|服务器开放后|开服后|即日起/;
 		// `raw` 是否含相对表述（→ 悬停必须退回原文）。导出给回归用**同一份**正则，别另写。
 		function hoverRawIsRelative(raw) {
 			const s = String(raw == null ? "" : raw);

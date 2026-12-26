@@ -906,7 +906,9 @@
 			const retryClassOf = (reason) => {
 				const s = String(reason == null ? "" : reason).toLowerCase();
 				if (/http[-_ ]?(?:403|429)\b/.test(s)) return "limited";
-				if (s === "超时"
+				// 超时不再要求整句等于「超时」：内容接口包装后的文案（GameKee …：超时）与底层
+				// timeout / proxy-timeout 都要算瞬时类，才能和裸超时一样拿到退避重试。
+				if (/超时|proxy-timeout|\btimeout\b/.test(s)
 					|| /http[-_ ]?5\d\d\b/.test(s)
 					|| /fetch failed|econnreset|etimedout|network|网络不通/.test(s)) return "transient";
 				return "";

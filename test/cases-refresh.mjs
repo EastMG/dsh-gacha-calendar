@@ -896,6 +896,30 @@ export const remindOffGamesOf = (value, fallback) => (Array.isArray(value) ? val
 					&& roundN.results[0].gachaFail && roundN.results[0].gachaFail.kind === "nomatch",
 					JSON.stringify({ hits, fail: roundN.results[0] && roundN.results[0].gachaFail }));
 			}
+
+			// ⑤ 包装后的 proxy-timeout（GameKee 内容接口失败（…：proxy-timeout））：normErr 归一成「超时」，
+			//    仍进瞬时类重试。首次抛包装超时、第二次回正常页面 ⇒ 成功且请求数恰为 2；
+			//    未修前会被判非瞬时、只发 1 次请求。
+			{
+				let hits = 0;
+				const WRAPPED_PROXY_TIMEOUT = "GameKee 内容接口失败（content CDN：proxy-timeout）";
+				const fxW = makeTransport(async (u) => {
+					if (u.includes("retry-wrapped-timeout")) {
+						hits++;
+						if (hits === 1) throw new Error(WRAPPED_PROXY_TIMEOUT);
+						return respOf(200, FIX_BIWIKI);
+					}
+					return respOf(404, "");
+				});
+				const eW = engineOf(fxW.transport);
+				const roundW = await eW.__test.refreshAll(
+					[{ id: "sim-retry-wrapped-timeout", name: "包装超时重试", custom: true, url: "https://retrywt.example.invalid/sim/retry-wrapped-timeout" }],
+					{}, { entryTimeoutMs: 5000, hardCapMs: 10000, retryDelayMs: 5 });
+				check("⑯⑤ GameKee 包装的 proxy-timeout 算超时：首次失败、重试成功，请求数恰为 2",
+					hits === 2 && roundW.results[0] && roundW.results[0].ok === true
+					&& !!(roundW.results[0].data && roundW.results[0].data.banner),
+					JSON.stringify({ hits, ok: roundW.results[0] && roundW.results[0].ok, fail: roundW.results[0] && roundW.results[0].gachaFail }));
+			}
 		}
 	}
 }

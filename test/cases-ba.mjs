@@ -189,7 +189,7 @@ export default async function run() {
 			}
 		};
 		const title = (s) => JSON.stringify({ data: { title: s } });
-		let failCdn = false;
+		let failCdn = "";
 		const route = (url) => {
 			if (url.includes("/v1/wiki/entry")) return JSON.stringify(tree);
 			if (url.includes("/v1/content/detail/1")) return title("蔚蓝档案国际服 岚过天晴 活动攻略整理【10/13~10/27】");
@@ -198,7 +198,7 @@ export default async function run() {
 			if (url.includes("/v1/content/detail/4")) return title("日服当期卡池：我们是神秘学研究会！【10月7日 ~ 10月21日】");
 			if (url.includes("/v1/content/detail/609133")) return detail609133;
 			if (url.startsWith("https://api-cdn.gamekee.com/")) {
-				if (failCdn) throw new Error("proxy-http-404");
+				if (failCdn) throw new Error(failCdn === "timeout" ? "proxy-timeout" : "proxy-http-404");
 				return JSON.stringify({ content: JSON.stringify(blocks) });
 			}
 			throw new Error("unexpected-url:" + url);
@@ -230,14 +230,26 @@ export default async function run() {
 
 		// 失败路径：CDN 打错（404）→ **必须失败**（抛错），不是"只有池名/未公布"的半成品
 		seen.length = 0;
-		failCdn = true;
+		failCdn = "404";
 		let err = null;
 		try { await T.GACHA_FETCHERS["ba-global"](); } catch (e) { err = String((e && e.message) || e); }
 		check("ba-global：CDN 失败 → 该侧抛错（不产出半成品）",
 			!!err && /^GameKee 内容接口失败（content CDN：proxy-http-404）$/.test(err), err);
 		check("ba-global：失败文案能看出是 GameKee 内容接口失败（normErr 原样透出，不再压成「抓取异常」）",
 			T.normErr(new Error(err || "")) === err, T.normErr(new Error(err || "")));
-		failCdn = false;
+
+		// 宿主代理 15s 超时（proxy-timeout）被内容接口包装后仍算超时：文案保留 GameKee 环节、
+		// token 归一成「超时」；调度层据此进瞬时类重试（回归见 cases-refresh ⑯⑤）。
+		seen.length = 0;
+		failCdn = "timeout";
+		err = null;
+		try { await T.GACHA_FETCHERS["ba-global"](); } catch (e) { err = String((e && e.message) || e); }
+		check("ba-global：CDN 宿主代理超时 → 仍抛 GameKee 内容接口失败（保留失败环节）",
+			!!err && err === "GameKee 内容接口失败（content CDN：proxy-timeout）", err);
+		const wrappedNorm = T.normErr(new Error(err || ""));
+		check("ba-global：包装后的 proxy-timeout 经 normErr 归一成「超时」（不再透出 proxy-timeout）",
+			wrappedNorm === "GameKee 内容接口失败（content CDN：超时）", wrappedNorm);
+		failCdn = "";
 
 		// 日服兜底不加这两次请求（roles 保持空 = 改造前行为；仍是 3 次：目录树 + 卡池标题 + 活动标题）
 		seen.length = 0;

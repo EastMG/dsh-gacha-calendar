@@ -294,11 +294,15 @@
 		};
 		function normErr(err) {
 			const name = String((err && err.name) || "");
-			const msg = String((err && err.message) || err || "");
-			if (name === "AbortError" || /abort/i.test(msg)) return "超时";
+			const rawMsg = String((err && err.message) || err || "");
+			if (name === "AbortError" || /abort/i.test(rawMsg)) return "超时";
 			// 宿主代理自己的 15s 超时（92-dsh-env.js 读 502 {error:"timeout"} 后归类成 `proxy-timeout`）：
 			// 与 AbortError 同文案，让调度层把它算进瞬时类重试（见 50-refresh.js 的 retryClassOf）。
-			if (msg === "proxy-timeout") return "超时";
+			if (rawMsg === "proxy-timeout") return "超时";
+			// 被内容接口包装过的（gkBaPoolFail → `GameKee 内容接口失败（content CDN：proxy-timeout）`）
+			// 也把 token 归一成「超时」，保留前缀说明失败环节；否则 GameKee 分支会原样透出，
+			// retryClassOf 认不出是超时，该类瞬时失败就不会重试。
+			const msg = rawMsg.replace(/\bproxy-timeout\b/g, "超时");
 			// 代理层"目标站非 200"：92-dsh-env.js 抛 `proxy-bad:<目标状态码>` 或 `proxy-bad:<error 文本>`。
 			// 后面的**数字就是目标站的 HTTP 状态码**（403 地区封锁 / 502 网关错误…），必须原样透出——
 			// 从前一律显示"代理响应异常"，用户看不到 403，也就无法判断"是被墙了"还是"源站挂了"。
